@@ -35,9 +35,8 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ${LOG_DIR:-./logs}:/var/log/xetra
 
-  # worker, api, frontend는 아직 없음. 각 단계에서 만들 때 profiles 줄을 지운다.
+  # api, frontend는 아직 없음. 각 단계에서 만들 때 profiles 줄을 지운다.
   worker:
-    profiles: [later]
     build: ./worker
     depends_on:
       db: { condition: service_healthy }
