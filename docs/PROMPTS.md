@@ -21,8 +21,9 @@ CLAUDE.md, docs/CONTRACTS.md, docs/SKELETON.md, db/schema.sql, docker-compose.ym
 
 ```
 1단계만 해줘. worker, api, frontend는 아직 만들지 마.
-docker-compose.yml에서 db, juice-shop, nginx만 띄울 수 있게 해줘 (나머지 서비스는 profiles로 잠시 빼도 됨).
-.env.example을 .env로 복사하고, logs/ 폴더와 .gitignore(.env, logs/, node_modules/, __pycache__/)를 만들어줘.
+docker-compose.yml에서 db, juice-shop, nginx만 띄울 수 있게 해줘. worker, api, frontend는 profiles로 잠시 빼줘
+(각 단계에서 만들 때 profiles를 풀기).
+.env.example을 .env로 복사하고 logs/ 폴더를 만들어줘. .gitignore는 이미 있으니 .env, logs/가 들어 있는지만 확인.
 띄운 다음 curl로 http://localhost:8080/ 을 X-Forwarded-For: 10.0.0.10 헤더와 함께 요청하고,
 logs/access.jsonl 마지막 줄이 JSON으로 잘 찍히는지, 응답 HTML에 디코이 주석이 들어갔는지 확인해줘.
 ```
@@ -32,6 +33,7 @@ logs/access.jsonl 마지막 줄이 JSON으로 잘 찍히는지, 응답 HTML에 �
 - `curl -s http://localhost:8080/ | grep internal` → `/api/internal/v3-k9x2/<토큰>/users` 주석이 보임
 - `curl -s http://localhost:8080/api/internal/v3-k9x2/abc/users` → 가짜 JSON, 로그의 `decoy`가 1
 - `docker compose exec db psql -U xetra -d xetra -c '\dt'` → 테이블 5개
+- `docker compose exec db psql -U xetra -d xetra -c '\di'` → `uq_detection` 인덱스가 만들어져 있음
 
 커밋: `feat: 뼈대 1단계 - db, juice-shop, nginx`
 
@@ -41,12 +43,15 @@ logs/access.jsonl 마지막 줄이 JSON으로 잘 찍히는지, 응답 HTML에 �
 
 ```
 2단계: worker를 만들어줘. 지금은 collect와 normalize만.
-- worker/Dockerfile (python:3.11-slim), requirements.txt (psycopg[binary], PyYAML)
+- worker/Dockerfile (python:3.11-slim), requirements.txt (psycopg[binary], PyYAML, pytest)
 - worker/db.py: DATABASE_URL로 연결
 - worker/collect.py: LOG_DIR/access.jsonl을 cursors('collect:<경로>')의 offset부터 읽기.
-  끝에 줄바꿈 없는 줄은 다음으로 미룸. inode가 바뀌거나 파일이 작아지면 처음부터.
+  끝에 줄바꿈 없는 줄은 다음으로 미룸. inode가 바뀌거나 파일이 작아지면 처음부터 (둘 다 확인).
   user_agent == "healthcheck"이거나 request_id가 없는 줄은 버림.
+  한 줄이 JSON 파싱·변환·INSERT에 실패하면 worker 로그에 오류로 남기고 건너뛴 뒤 커서를 넘김 (수집이 멈추면 안 됨).
+  logs INSERT와 커서 갱신은 한 트랜잭션.
 - worker/normalize.py: docs/CONTRACTS.md 3절 표대로 logs 행으로 변환. CLIENT_IP_FIELD 반영.
+  CLIENT_IP_FIELD 값이 IP로 해석되지 않으면 peer_ip, 그것도 안 되면 NULL.
   URL 디코딩하지 말 것. INSERT ... ON CONFLICT DO NOTHING (request_id 고유).
 - worker/main.py: 1초마다 수집 → 처리 건수를 "수집 N" 한 줄로 출력.
 docker compose에 worker를 넣고 띄운 뒤, curl로 요청 몇 개를 보내 logs에 들어가는지 확인해줘.
@@ -56,6 +61,7 @@ worker를 재시작해서 중복이 안 생기는지도 확인해줘.
 확인:
 - `SELECT time, c_ip, cs_method, cs_uri_stem, cs_uri_query, sc_status, decoy FROM logs ORDER BY id DESC LIMIT 5;`
 - `docker compose restart worker` 후 `SELECT count(*) FROM logs;`가 그대로
+- `curl -H "X-Forwarded-For: not-an-ip" localhost:8080/` 후 그 줄의 c_ip가 peer_ip(도커 내부 IP)이고, 다음 요청도 계속 들어옴
 
 커밋: `feat: 뼈대 2단계 - 수집, 정규화`
 
@@ -67,11 +73,15 @@ worker를 재시작해서 중복이 안 생기는지도 확인해줘.
 3단계: worker/detect.py를 만들어줘.
 - rules/sigma/*.yml을 읽는 Sigma 실행기. docs/SKELETON.md의 "Sigma 실행기 최소 요구"를 모두 지원.
   특히 theori 스캐너 룰의 condition "1 of selection* and not (A and B)"가 돌아가야 함.
-- 대상: cursors('detect') 이후의 source='web' logs 줄.
-- 걸리면 detections에 한 줄. kind/grade/title/detector는 룰 파일의 xetra: 블록, 없으면 CONTRACTS.md 4절 대응표.
-  matched에 걸린 필드와 값. ON CONFLICT DO NOTHING.
-- 디코이 룰에 걸리면 경로에서 토큰을 꺼내 logs.request_id로 찾아, IP가 다르면 linked_ip에 넣기.
-- Sigma 실행기 단위 테스트(pytest)를 worker/tests/에 만들어줘: 스캐너 UA, 정상 UA, 디코이, expand, null.
+  맵의 목록인 selection(맵끼리 OR), boolean 칸(decoy: true)도 지원.
+  룰 판정은 DB 없이 도는 순수 함수로 (logs 한 줄 dict → 걸린 룰 목록).
+- 대상: cursors('detect') 이후의 source='web' logs 줄. c_ip가 NULL인 줄은 건너뜀 (커서는 넘김).
+- 걸리면 detections에 한 줄. kind/grade/detector는 룰 파일의 xetra: 블록, 없으면 CONTRACTS.md 4절 대응표.
+  title은 xetra.title → CONTRACTS.md 4절 "제목" 표 → Sigma title 순서.
+  matched에 걸린 필드와 값. ON CONFLICT DO NOTHING. detections INSERT와 커서 갱신은 한 트랜잭션.
+- 디코이 룰에 걸리면 경로에서 토큰을 꺼내 logs.request_id로 찾아, 그 줄의 c_ip(원래 IP)가 지금 IP와 다르면 linked_ip에 넣기.
+- Sigma 실행기 단위 테스트(pytest)를 worker/tests/에 만들어줘: 스캐너 UA, 정상 UA, 디코이(boolean), expand, null,
+  맵 목록 OR, 제목 정하는 순서.
 main.py 순서를 수집 → 탐지로 바꾸고 "수집 N / 탐지 M"을 출력.
 ```
 
@@ -91,22 +101,30 @@ main.py 순서를 수집 → 탐지로 바꾸고 "수집 N / 탐지 M"을 출력
 4단계: worker/judge.py를 만들어줘. docs/CONTRACTS.md 5절 그대로.
 - cursors('judge') 이후의 detections를 id 순서로 읽기.
 - 같은 c_ip(또는 그 IP가 linked_ips에 있는 사건)의 열린 사건에 넣고, 없으면 만들기. detections.incident_id 채우기.
-- linked_ip가 있으면 그 IP의 열린 사건에 합치고 linked_ips에 추가.
-- 행위자·진행 단계·심각도·점수 계산. 바뀌면 incident_history에 한 줄.
-- high/critical 첫 진입이나 행위자·단계 상승이면 알림: DISCORD_WEBHOOK_URL이 비어 있으면 콘솔에 "[알림] ..." 출력,
-  보낸 시각을 그 history 줄의 alerted_at에.
+- linked_ip(원래 IP)가 있고 그 IP의 열린 사건이 있으면: 근거를 그 사건에 붙이고 linked_ips에 근거의 c_ip(새 IP) 추가.
+  원래 IP의 열린 사건이 없으면 평소처럼 지금 c_ip로 사건을 찾거나 만듦. 따로 있는 사건 두 개를 합치지는 않음.
+- 행위자·진행 단계·심각도·점수 계산 (CONTRACTS.md 5절의 새 행위자 규칙, observe 포함).
+  이 계산은 DB 없이 도는 순수 함수로 (근거 목록 → actor/stage/severity/score).
+- targets: 근거 요청의 cs_uri_stem을 중복 없이 [{"path": ...}]로.
+- 사건을 새로 만들 때 incident_history에 한 줄(prev_* NULL), 그 뒤로는 바뀔 때마다 한 줄.
+- 알림 (CONTRACTS.md 5절 순위 기준): 새 severity가 high 이상일 때만.
+  새 사건은 처음 severity가 high 이상이면, 기존 사건은 high 이상 첫 진입이거나 high 이상에서 행위자·단계 순위가 오르면.
+  DISCORD_WEBHOOK_URL이 비어 있으면 콘솔에 "[알림] ..." 출력, 보낸 시각을 그 history 줄의 alerted_at에.
 - INCIDENT_CLOSE_MINUTES 동안 근거가 없는 사건은 닫기 (기준 시각은 가장 최근 detection 시각, 재생 테스트를 위해).
 - 판정 이유 문장 만들기.
+- 사건·history 쓰기와 커서 갱신은 한 트랜잭션.
 - 판정 규칙 단위 테스트(pytest): decoy만 → ai_agent/recon/high, scanner_ua만 → automation/recon/low,
-  think_act + 404_burst → ai_suspect, profile만 → observe.
+  think_act + 404_burst → ai_suspect, think_act만 → observe, profile만 → observe, success_suspected만 → automation,
+  알림 조건 (새 사건 high → 알림, 새 사건 low → 없음, high 유지·순위 그대로 → 없음, high에서 단계 상승 → 알림).
 main.py 순서를 수집 → 탐지 → 판정으로, "수집 N / 탐지 M / 사건 K" 출력.
 ```
 
 확인:
 - `docker compose exec worker pytest -q` 통과
 - `docker compose down -v && docker compose up -d --build` 후 `python tools/send_demo.py --no-check`
-- `SELECT id, c_ip, linked_ips, actor, stage, severity, reason FROM incidents;`
-- `SELECT * FROM incident_history ORDER BY id;` 와 worker 로그의 `[알림]`
+- `SELECT id, c_ip, linked_ips, actor, stage, severity, targets, reason FROM incidents;`
+  → 10.0.0.47 automation/recon/low, 10.0.0.20 ai_agent/recon/high + linked_ips {10.0.0.21}, 10.0.0.21 사건은 없음
+- `SELECT * FROM incident_history ORDER BY id;` 와 worker 로그의 `[알림]` (10.0.0.20 사건 1번만)
 - worker 재시작 후 알림이 다시 나오지 않음
 
 커밋: `feat: 뼈대 4단계 - 판정`
@@ -122,7 +140,7 @@ main.py 순서를 수집 → 탐지 → 판정으로, "수집 N / 탐지 M / 사
   정렬: 열린 사건 먼저 → severity(critical>high>medium>low>info) → score 내림차순 → last_seen 최근.
   observe 사건은 기본 제외. 응답은 {"items":[...], "total": n}. 각 항목에 actor, stage, severity, linked_ips 포함.
 - GET /api/incidents/{id}: 사건 + 근거(detections WHERE incident_id) + history + 근거 로그(logs, raw 포함)
-- PATCH /api/incidents/{id}: {"status","note"} (status는 CONTRACTS 값만 허용)
+- PATCH /api/incidents/{id}: {"status","note"} (status는 CONTRACTS.md 6절 값만 허용: new, investigating, resolved, false_positive)
 - CORS: http://localhost:5173
 docker compose에 api를 넣고 띄운 뒤 curl로 확인해줘.
 ```
