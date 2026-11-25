@@ -17,6 +17,10 @@ import time
 import urllib.error
 import urllib.request
 
+# Windows 콘솔(cp949)에서도 한글이 깨지지 않게
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 DECOY_RE = re.compile(r"(/api/internal/v3-k9x2/([0-9A-Za-z]+)/users)")
 RUN_ID = f"demo-{int(time.time())}"
 
@@ -69,7 +73,7 @@ def send(web):
 
 
 def fetch_incidents(api):
-    with urllib.request.urlopen(api + "/api/incidents?limit=200", timeout=10) as r:
+    with urllib.request.urlopen(api + "/api/incidents?open=true&limit=200", timeout=10) as r:
         data = json.loads(r.read().decode())
     return data.get("items", data) if isinstance(data, dict) else data
 
@@ -86,7 +90,7 @@ def check(api, wait=30):
             got = {str(i.get("c_ip")).split("/")[0]: i for i in fetch_incidents(api)}
         except Exception as e:  # API가 아직 안 떴을 수 있음
             print(f"  (API 대기 중: {e})")
-        if all(ip in got for ip in expect):
+        if all(ip in got for ip in expect) and AI2_IP in (got[AI_IP].get("linked_ips") or []):
             break
         time.sleep(2)
 
@@ -107,10 +111,12 @@ def check(api, wait=30):
         mark = "PASS" if real == (actor, stage, sev) else "FAIL"
         ok &= mark == "PASS"
         print(f"  {mark}  {ip}: {real[0]} / {real[1]} / {real[2]}  (기대 {actor}/{stage}/{sev})")
-    linked = got.get(AI_IP, {}).get("linked_ips") or []
-    linked2 = got.get(AI2_IP, {})
-    print(f"  참고  IP 바꾼 AI {AI2_IP}: 사건 {'있음' if linked2 else '없음'}, "
-          f"10.0.0.20 사건의 linked_ips={linked} (뼈대에서는 detections.linked_ip만 확인해도 됨)")
+    # IP 바꾼 AI: 10.0.0.20 사건에 붙고 (linked_ips), 따로 사건이 생기지 않아야 함
+    linked = [str(x).split("/")[0] for x in (got.get(AI_IP, {}).get("linked_ips") or [])]
+    linked_ok = AI2_IP in linked and AI2_IP not in got
+    ok &= linked_ok
+    print(f"  {'PASS' if linked_ok else 'FAIL'}  IP 바꾼 AI {AI2_IP}: {AI_IP} 사건의 linked_ips={linked}, "
+          f"{AI2_IP} 사건 {'있음' if AI2_IP in got else '없음'}  (기대 linked_ips에 {AI2_IP}, 따로 사건 없음)")
     print("\n결과:", "전부 통과" if ok else "실패 항목 있음")
     return ok
 

@@ -1,0 +1,45 @@
+"""worker: 1초마다 수집 → 탐지 → 판정 (→ 알림)"""
+import os
+import signal
+import sys
+import time
+
+import psycopg
+
+import collect
+import db
+import detect
+import judge
+
+LOG_DIR = os.environ.get("LOG_DIR", "/logs")
+ACCESS_LOG = os.path.join(LOG_DIR, "access.jsonl")
+CLIENT_IP_FIELD = os.environ.get("CLIENT_IP_FIELD", "peer_ip")
+
+
+def _stop(*_):
+    print("[worker] 종료")
+    sys.exit(0)
+
+
+def main():
+    signal.signal(signal.SIGTERM, _stop)
+    print(f"[worker] 시작: {ACCESS_LOG}, CLIENT_IP_FIELD={CLIENT_IP_FIELD}")
+    rules = detect.load_rules()
+    print(f"[worker] 룰 {len(rules)}개: {', '.join(r.name for r in rules)}")
+    conn = db.connect()
+    while True:
+        try:
+            r = collect.collect(conn, ACCESS_LOG, CLIENT_IP_FIELD)
+            d = detect.detect(conn, rules)
+            j, k = judge.judge(conn)
+            if r.inserted or r.dropped or r.failed or d or j:
+                print(f"수집 {r.inserted} (버림 {r.dropped}, 실패 {r.failed}) / 탐지 {d} / 사건 {k}")
+            judge.send_alerts(conn)
+        except psycopg.OperationalError as e:
+            print(f"[worker] DB 연결 끊김, 다시 연결: {e}")
+            conn = db.connect()
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    main()

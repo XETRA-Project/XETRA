@@ -1,6 +1,6 @@
 # XETRA 뼈대 Docker Compose
 # 실행: docker compose up -d --build
-# 웹(대상 앱): http://localhost:8080   API: http://localhost:8000   화면: http://localhost:5173
+# 웹(대상 앱): http://localhost:8080   API: http://localhost:8000 (.env의 API_PORT)   화면: http://localhost:5173
 # worker, api, frontend의 Dockerfile은 각 폴더에 만든다 (docs/SKELETON.md 참고)
 
 services:
@@ -54,11 +54,14 @@ services:
     environment:
       DATABASE_URL: postgresql://xetra:xetra@db:5432/xetra
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
 
   frontend:
     build: ./frontend
     depends_on: [api]
+    environment:
+      API_PROXY: http://api:8000                                  # vite가 /api를 여기로 전달
+      VITE_DECOY_PATH: ${DECOY_PATH:-/api/internal/v3-k9x2/}     # 화면에서 디코이 경로를 따로 표시
     ports:
       - "5173:5173"
 
