@@ -1,0 +1,30 @@
+# XETRA 판정 기준값 v1
+# 3주차에 실제 로그로 조정
+
+incident:
+  close_after_minutes: 10        # 마지막 탐지 후 이 시간 동안 새 탐지가 없으면 사건 종료
+
+levels:
+  level1_min_strong: 1           # 강한 근거 이 개수 이상이면 1단계
+  level2_min_medium_kinds: 2     # 종류가 다른 중간 근거 이 개수 이상이면 2단계
+  level2_min_medium_engines: 2   # 또는 중간 근거가 이 개수 이상의 탐지 장비에서 확인되면 2단계
+
+score:                           # 같은 흔적(kind + title)은 한 번만 계산
+  strong: 50
+  medium: 20
+  weak: 5
+  multi_engine_bonus: 10         # 근거가 2곳 이상(Sigma, ModSecurity, Suricata)에서 나오면
+  max: 100
+
+alert:
+  levels: [1, 2]                 # 이 단계에서 알림 (2주차)
+  resend_on_upgrade: true
+
+# source를 탐지 장비로 묶는 기준 (2곳 이상 판단용)
+engines:
+  sigma: sigma
+  sigma_corr: sigma
+  custom: sigma
+  modsec: modsec
+  suricata: suricata
+  decoy: decoy

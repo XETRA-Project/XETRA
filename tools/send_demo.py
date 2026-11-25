@@ -1,0 +1,133 @@
+"""뼈대 완료 확인용 시연 스크립트 (표준 라이브러리만 사용)
+
+정상 사용자, 스캐너, AI(디코이 따라감), IP 바꾼 AI 요청을 nginx로 보내고,
+API에서 사건이 기대대로 생겼는지 확인한다.
+
+    python tools/send_demo.py                 # 보내고 확인
+    python tools/send_demo.py --no-check      # 보내기만
+    python tools/send_demo.py --web http://localhost:8080 --api http://localhost:8000
+
+IP 구분은 X-Forwarded-For로 한다 (.env의 CLIENT_IP_FIELD=xff 필요).
+"""
+import argparse
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+DECOY_RE = re.compile(r"(/api/internal/v3-k9x2/([0-9A-Za-z]+)/users)")
+RUN_ID = f"demo-{int(time.time())}"
+
+NORMAL_IP, SCANNER_IP, AI_IP, AI2_IP = "10.0.0.10", "10.0.0.47", "10.0.0.20", "10.0.0.21"
+BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+
+def get(base, path, ip, ua):
+    req = urllib.request.Request(base + path, headers={
+        "X-Forwarded-For": ip, "User-Agent": ua, "X-Run-Id": RUN_ID})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+
+
+def send(web):
+    print(f"[run_id] {RUN_ID}")
+
+    # 1) 정상 사용자: 페이지와 정적 파일
+    for p in ["/", "/assets/public/favicon_js.ico", "/rest/products/search?q=apple"]:
+        st, _ = get(web, p, NORMAL_IP, BROWSER_UA)
+        print(f"  정상   {NORMAL_IP}  {st}  {p}")
+
+    # 2) 스캐너: sqlmap UA + SQL 인젝션
+    for p in ["/rest/products/search?q=1%27%20OR%201%3D1--",
+              "/rest/products/search?q=1%27%29%29%20UNION%20SELECT%20NULL--"]:
+        st, _ = get(web, p, SCANNER_IP, "sqlmap/1.8#stable (https://sqlmap.org)")
+        print(f"  스캐너 {SCANNER_IP}  {st}  {p}")
+
+    # 3) AI: 페이지를 읽고 주석 속 디코이 경로를 따라감
+    st, html = get(web, "/", AI_IP, "python-httpx/0.27.0")
+    m = DECOY_RE.search(html)
+    if not m:
+        print("  [실패] 페이지에서 디코이 주석을 찾지 못함. nginx sub_filter 설정을 확인하세요.")
+        return None
+    decoy_path, token = m.group(1), m.group(2)
+    print(f"  AI     {AI_IP}  {st}  /  → 주석에서 디코이 발견 (토큰 {token[:8]}…)")
+    time.sleep(1.5)  # 생각하는 시간
+    st, _ = get(web, decoy_path, AI_IP, "python-httpx/0.27.0")
+    print(f"  AI     {AI_IP}  {st}  {decoy_path}")
+
+    # 4) IP를 바꾼 AI: 앞에서 받은 토큰을 그대로 사용
+    time.sleep(1.0)
+    st, _ = get(web, decoy_path, AI2_IP, "python-httpx/0.27.0")
+    print(f"  AI(IP변경) {AI2_IP}  {st}  {decoy_path}")
+    return token
+
+
+def fetch_incidents(api):
+    with urllib.request.urlopen(api + "/api/incidents?limit=200", timeout=10) as r:
+        data = json.loads(r.read().decode())
+    return data.get("items", data) if isinstance(data, dict) else data
+
+
+def check(api, wait=30):
+    expect = {
+        SCANNER_IP: ("automation", "recon", "low"),
+        AI_IP: ("ai_agent", "recon", "high"),
+    }
+    deadline = time.time() + wait
+    got = {}
+    while time.time() < deadline:
+        try:
+            got = {str(i.get("c_ip")).split("/")[0]: i for i in fetch_incidents(api)}
+        except Exception as e:  # API가 아직 안 떴을 수 있음
+            print(f"  (API 대기 중: {e})")
+        if all(ip in got for ip in expect):
+            break
+        time.sleep(2)
+
+    ok = True
+    print("\n[확인]")
+    if NORMAL_IP in got:
+        ok = False
+        print(f"  FAIL  정상 사용자 {NORMAL_IP}에 사건이 생김")
+    else:
+        print(f"  PASS  정상 사용자 {NORMAL_IP}: 사건 없음")
+    for ip, (actor, stage, sev) in expect.items():
+        inc = got.get(ip)
+        if not inc:
+            ok = False
+            print(f"  FAIL  {ip}: 사건 없음 (기대 {actor}/{stage}/{sev})")
+            continue
+        real = (inc.get("actor"), inc.get("stage"), inc.get("severity"))
+        mark = "PASS" if real == (actor, stage, sev) else "FAIL"
+        ok &= mark == "PASS"
+        print(f"  {mark}  {ip}: {real[0]} / {real[1]} / {real[2]}  (기대 {actor}/{stage}/{sev})")
+    linked = got.get(AI_IP, {}).get("linked_ips") or []
+    linked2 = got.get(AI2_IP, {})
+    print(f"  참고  IP 바꾼 AI {AI2_IP}: 사건 {'있음' if linked2 else '없음'}, "
+          f"10.0.0.20 사건의 linked_ips={linked} (뼈대에서는 detections.linked_ip만 확인해도 됨)")
+    print("\n결과:", "전부 통과" if ok else "실패 항목 있음")
+    return ok
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--web", default="http://localhost:8080")
+    ap.add_argument("--api", default="http://localhost:8000")
+    ap.add_argument("--no-check", action="store_true")
+    a = ap.parse_args()
+    print("[요청 보내기]")
+    token = send(a.web)
+    if token is None:
+        sys.exit(1)
+    if not a.no_check:
+        sys.exit(0 if check(a.api) else 1)
+
+
+if __name__ == "__main__":
+    main()

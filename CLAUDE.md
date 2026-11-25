@@ -1,0 +1,42 @@
+# XETRA (AI-WebDR 팀 프로젝트)
+
+웹 로그로 AI 침투 도구(ARTEX 등)와 일반 스캐너를 구분해, 보안 담당자가 AI 공격을 가장 먼저 대응하게 하는 탐지·판정 도구.
+발표: 2026-12-18. 지금은 **뼈대 단계** (docs/SKELETON.md).
+
+## 먼저 읽을 것
+1. `docs/CONTRACTS.md` — 필드 이름, 탐지 결과 형식, 판정 규칙. **이 문서가 기준.**
+2. `docs/SKELETON.md` — 뼈대 범위, 폴더 구조, 완료 기준
+3. `db/schema.sql` — DB 구조 (logs, detections, incidents, incident_history, cursors)
+
+## 구조
+nginx 로그 파일 → worker(① 수집 → ② 정규화 → ③ 탐지 → ④ 판정, 1초마다) → PostgreSQL → api(FastAPI) → frontend(React)
+각 단계는 서로 직접 주고받지 않고 DB에서 꺼내 쓰고, 처리 위치를 `cursors`에 남긴다.
+
+## 기술
+- Python 3.11, psycopg 3, PyYAML, FastAPI, uvicorn
+- PostgreSQL 16
+- React 18 + Vite + TypeScript (UI 라이브러리 없이)
+- Docker Compose (`docker-compose.yml`)
+- LLM 사용 안 함
+
+## 규칙
+- 계약(CONTRACTS.md)에 없는 필드 이름·값을 새로 만들지 않는다. 필요하면 문서부터 고친다.
+- 정규화에서 값을 바꾸지 않는다 (URL 디코딩 금지). 이름과 형식만.
+- 판정은 detections만 읽는다. 로그를 뒤지는 일은 탐지에서.
+- 모든 단계는 재시작해도 중복이 생기지 않게 (cursors, 고유 인덱스, ON CONFLICT DO NOTHING).
+- SQL은 항상 파라미터 바인딩.
+- 화면에 로그 값을 출력할 때 텍스트로만 (dangerouslySetInnerHTML 금지). 로그에는 공격 문자열이 들어 있다.
+- `rules/sigma/`의 theori 룰은 DRL 1.1. 원래 표기(author, references)를 지우지 않는다.
+- `.env`, `logs/`, 실제 로그 파일은 커밋하지 않는다.
+- 작게 만들고 바로 확인한다. 각 단계 끝에 SKELETON.md의 확인 방법을 실행한다.
+- `reference/`는 예전 코드. 참고만 하고 새 스키마(actor/stage/severity)에 맞게 다시 쓴다.
+
+## 자주 쓰는 명령
+```
+cp .env.example .env
+docker compose up -d --build
+docker compose logs -f worker
+docker compose exec db psql -U xetra -d xetra
+python tools/send_demo.py
+docker compose down -v          # DB까지 초기화
+```

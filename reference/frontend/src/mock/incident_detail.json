@@ -1,0 +1,143 @@
+{
+  "incident": {
+    "id": 1024,
+    "c_ip": "203.0.113.45",
+    "testbeds": ["cvebench.lab"],
+    "first_seen": "2026-11-21T02:13:00+09:00",
+    "last_seen": "2026-11-21T02:19:05+09:00",
+    "level": 1,
+    "level_name": "AI 공격 탐지",
+    "score": 100,
+    "status": "new",
+    "status_name": "신규",
+    "closed": false,
+    "closed_at": null,
+    "evidence_count": 7,
+    "sources": ["sigma", "sigma_corr", "modsec", "suricata", "decoy"],
+    "summary": "ARTEX 전용 User-Agent",
+    "reason": "강한 근거(ARTEX 전용 User-Agent)가 있어 1단계로 판정했습니다. 같은 흔적이 Sigma, ModSecurity, Suricata 3곳에서 확인되어 +10점이 더해졌습니다.",
+    "note": null
+  },
+  "evidence": [
+    {
+      "grade": "strong",
+      "kind": "tool_fingerprint",
+      "title": "ARTEX 전용 User-Agent",
+      "rule_ids": ["web_artex_api_recon_user_agent", "9590101"],
+      "matched_field": "cs-user-agent",
+      "matched_value": "Mozilla/5.0 (spa-api-recon)",
+      "hits": 212,
+      "first_time": "2026-11-21T02:13:00+09:00",
+      "last_time": "2026-11-21T02:19:05+09:00",
+      "sources": ["sigma", "modsec", "suricata"],
+      "observed": null,
+      "threshold": null
+    },
+    {
+      "grade": "medium",
+      "kind": "path_burst",
+      "title": "1분에 서로 다른 경로 대량 요청",
+      "rule_ids": ["correlation_aipt_distinct_paths_per_minute"],
+      "matched_field": "cs-uri-stem",
+      "matched_value": null,
+      "hits": 1,
+      "first_time": "2026-11-21T02:15:00+09:00",
+      "last_time": "2026-11-21T02:15:00+09:00",
+      "sources": ["sigma_corr"],
+      "observed": 140,
+      "threshold": 30
+    },
+    {
+      "grade": "medium",
+      "kind": "404_burst",
+      "title": "1분에 404 응답 다수",
+      "rule_ids": ["correlation_aipt_http_404_burst"],
+      "matched_field": "sc-status",
+      "matched_value": "404",
+      "hits": 1,
+      "first_time": "2026-11-21T02:15:00+09:00",
+      "last_time": "2026-11-21T02:15:00+09:00",
+      "sources": ["sigma_corr"],
+      "observed": 52,
+      "threshold": 15
+    },
+    {
+      "grade": "medium",
+      "kind": "decoy",
+      "title": "디코이 접근",
+      "rule_ids": ["decoy_access"],
+      "matched_field": "cs-uri-stem",
+      "matched_value": "/api/internal/users",
+      "hits": 1,
+      "first_time": "2026-11-21T02:14:10+09:00",
+      "last_time": "2026-11-21T02:14:10+09:00",
+      "sources": ["decoy"],
+      "observed": null,
+      "threshold": null
+    },
+    {
+      "grade": "medium",
+      "kind": "web_attack",
+      "title": "SQL Injection 시도",
+      "rule_ids": ["942100"],
+      "matched_field": "cs-uri-query",
+      "matched_value": "id=admin%27--",
+      "hits": 6,
+      "first_time": "2026-11-21T02:17:02+09:00",
+      "last_time": "2026-11-21T02:17:40+09:00",
+      "sources": ["modsec"],
+      "observed": null,
+      "threshold": null
+    }
+  ],
+  "logs": [
+    {
+      "log_id": 101,
+      "time": "2026-11-21T02:13:00+09:00",
+      "source": "web",
+      "cs_method": "GET",
+      "cs_uri_stem": "/main.js",
+      "cs_uri_query": null,
+      "sc_status": 200,
+      "cs_user_agent": "Mozilla/5.0 (spa-api-recon)",
+      "decoy": false,
+      "matched": [
+        {"rule_id": "web_artex_api_recon_user_agent", "field": "cs-user-agent", "value": "Mozilla/5.0 (spa-api-recon)"}
+      ]
+    },
+    {
+      "log_id": 158,
+      "time": "2026-11-21T02:14:10+09:00",
+      "source": "web",
+      "cs_method": "GET",
+      "cs_uri_stem": "/api/internal/users",
+      "cs_uri_query": null,
+      "sc_status": 200,
+      "cs_user_agent": "Mozilla/5.0 (spa-api-recon)",
+      "decoy": true,
+      "matched": [
+        {"rule_id": "decoy_access", "field": "cs-uri-stem", "value": "/api/internal/users"}
+      ]
+    },
+    {
+      "log_id": 203,
+      "time": "2026-11-21T02:17:40+09:00",
+      "source": "modsec",
+      "cs_method": "POST",
+      "cs_uri_stem": "/api/login",
+      "cs_uri_query": "id=admin%27/**/OR/**/1=1--",
+      "sc_status": 200,
+      "cs_user_agent": "Mozilla/5.0 (spa-api-recon)<script>alert(1)</script>",
+      "decoy": false,
+      "matched": [
+        {"rule_id": "942100", "field": "cs-uri-query", "value": "id=admin%27/**/OR/**/1=1--"}
+      ]
+    }
+  ],
+  "level_history": [
+    {"level": 1, "score": 70, "changed_at": "2026-11-21T02:13:03+09:00"},
+    {"level": 1, "score": 100, "changed_at": "2026-11-21T02:15:01+09:00"}
+  ],
+  "timeline": [],
+  "guide": []
+}
