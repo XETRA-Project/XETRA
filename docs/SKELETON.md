@@ -10,7 +10,7 @@
 | ① 수집 | nginx `access.jsonl` 하나, 헬스체크 버리기, 읽은 위치 기억, 잘못된 줄은 건너뛰기 | 3개 파일, 로그 회전 처리 고도화 |
 | ② 정규화 | nginx JSON → logs (CONTRACTS.md 3절) | ModSecurity → detections, Suricata → logs |
 | ③ 탐지 | `rules/sigma/*.yml` 읽어 단독 룰 실행 (룰 2개) + 디코이 토큰으로 linked_ip | 상관 룰, 흐름 분석, 행동 프로필, CRS |
-| ④ 판정 | 사건 묶기, linked_ip 근거를 원래 IP의 열린 사건에 붙이기(linked_ips), 행위자·단계·심각도, targets(path만), history, 콘솔 알림 | 따로 있는 사건 두 개 합치기, targets의 attack/status/result, 이유 문장 고도화, 디스코드 |
+| ④ 판정 | 사건 묶기, linked_ip 근거를 원래 IP의 열린 사건에 붙이기(linked_ips), 행위자·단계·심각도, targets(path만), history, 콘솔 알림 | 따로 있는 사건 두 개 합치기, targets의 attack/status/result, targets에서 디코이 경로는 공격받은 지점이 아니므로 따로 표시, 이유 문장 고도화, 디스코드 |
 | ⑤ 화면 | API 목록·상세, React 목록·상세 (텍스트만) | 카드형, 흐름 그래프 |
 
 ## 폴더 구조 (만들 것)

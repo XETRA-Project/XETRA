@@ -9,7 +9,7 @@ DB 구조는 `db/schema.sql`이 기준입니다.
 nginx/ModSecurity/Suricata 로그 파일
   → ① 수집 → ② 정규화 → logs (nginx·Suricata)        ModSecurity 판단 → detections (바로)
   → ③ 탐지 (logs 읽기) → detections
-  → ④ 판정 (detections만 읽기) → incidents, incident_history, detections.incident_id
+  → ④ 판정 (판단은 detections만) → incidents, incident_history, detections.incident_id
   → ⑤ API·화면 (읽기만), 디스코드 알림
 ```
 
@@ -113,6 +113,9 @@ theori 룰의 kind/grade 대응 (룰 파일에 `xetra:` 블록이 없을 때):
 | 상관 룰 kind `ua_rotation` | UA 교체 |
 
 ## 5. 판정
+
+판정은 판단(사건 묶기, 행위자·단계·심각도·점수, 알림)에 detections만 씁니다.
+화면에 보일 정보(경로, 응답 코드 등)는 근거의 `log_id`로 그 줄만 가져올 수 있습니다. 로그를 검색하거나 집계하는 일은 탐지에서 합니다.
 
 ### 사건 묶기
 - 같은 c_ip의 근거를 하나의 열린 사건으로. 사건을 찾을 때 `c_ip = IP` 또는 `IP = ANY(linked_ips)`인 열린 사건을 봄.
