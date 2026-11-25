@@ -1,0 +1,176 @@
+"""XETRA 사건 API (읽기 + 사건 상태 변경)
+
+    GET   /api/health
+    GET   /api/incidents?severity=&actor=&status=&open=&limit=&offset=
+    GET   /api/incidents/{id}
+    PATCH /api/incidents/{id}   {"status": ..., "note": ...}
+
+값은 DB 값 그대로 (actor, stage, severity 등). 화면 표시 이름은 frontend에서 (docs/CONTRACTS.md 6절).
+로그 값(경로, UA 등)에는 공격 문자열이 그대로 들어 있으므로 화면은 텍스트로만 출력해야 함.
+"""
+import os
+from typing import Literal, Optional
+
+import psycopg
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from psycopg.rows import dict_row
+from pydantic import BaseModel
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://xetra:xetra@localhost:5432/xetra")
+
+Actor = Literal["ai_agent", "ai_suspect", "automation", "observe"]
+Severity = Literal["critical", "high", "medium", "low", "info"]
+Status = Literal["new", "investigating", "resolved", "false_positive"]
+
+app = FastAPI(title="XETRA API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["GET", "PATCH"],
+    allow_headers=["Content-Type"],
+)
+
+
+def get_conn():
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True) as conn:
+        yield conn
+
+
+INC_COLS = """i.id, host(i.c_ip) AS c_ip,
+    ARRAY(SELECT host(x) FROM unnest(i.linked_ips) AS x) AS linked_ips,
+    i.first_seen, i.last_seen, i.actor, i.stage, i.severity, i.score, i.reason, i.targets,
+    i.status, i.note, i.closed, i.closed_at, i.created_at, i.updated_at"""
+
+# 핵심 근거 1~2개: 서로 다른 (kind, title) 중 grade가 높고 많이 나온 순
+TOP_EVIDENCE = """ARRAY(
+    SELECT d.title FROM detections d WHERE d.incident_id = i.id
+    GROUP BY d.kind, d.title
+    ORDER BY max(CASE d.grade WHEN 'strong' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END) DESC, count(*) DESC
+    LIMIT 2) AS top_evidence"""
+
+SEVERITY_ORDER = """CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
+                    WHEN 'low' THEN 3 ELSE 4 END"""
+
+
+@app.get("/api/health")
+def health(conn=Depends(get_conn)):
+    conn.execute("SELECT 1")
+    return {"ok": True}
+
+
+@app.get("/api/incidents")
+def list_incidents(
+    severity: Optional[Severity] = None,
+    actor: Optional[Actor] = None,
+    status: Optional[Status] = None,
+    open: Optional[bool] = None,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    conn=Depends(get_conn),
+):
+    where, args = [], {}
+    if severity:
+        where.append("i.severity = %(severity)s")
+        args["severity"] = severity
+    if actor:
+        where.append("i.actor = %(actor)s")
+        args["actor"] = actor
+    else:
+        where.append("i.actor <> 'observe'")  # observe는 목록에 올리지 않음 (actor=observe로 따로 조회)
+    if status:
+        where.append("i.status = %(status)s")
+        args["status"] = status
+    if open is not None:
+        where.append("i.closed = %(closed)s")
+        args["closed"] = not open
+    w = "WHERE " + " AND ".join(where)
+
+    cur = conn.cursor()
+    cur.execute(f"SELECT count(*) AS n FROM incidents i {w}", args)
+    total = cur.fetchone()["n"]
+    cur.execute(
+        f"""SELECT {INC_COLS}, {TOP_EVIDENCE} FROM incidents i {w}
+            ORDER BY i.closed ASC, {SEVERITY_ORDER}, i.score DESC, i.last_seen DESC, i.id DESC
+            LIMIT %(limit)s OFFSET %(offset)s""",
+        {**args, "limit": limit, "offset": offset},
+    )
+    items = cur.fetchall()
+    for it in items:  # 목록에는 긴 글을 뺌
+        it.pop("reason", None)
+        it.pop("note", None)
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+@app.get("/api/incidents/{incident_id}")
+def get_incident(incident_id: int, conn=Depends(get_conn)):
+    cur = conn.cursor()
+    cur.execute(f"SELECT {INC_COLS}, {TOP_EVIDENCE} FROM incidents i WHERE i.id = %s", (incident_id,))
+    inc = cur.fetchone()
+    if not inc:
+        raise HTTPException(404, "사건을 찾을 수 없습니다")
+
+    # 근거 묶음: 같은 (kind, title)은 한 줄로
+    cur.execute(
+        """SELECT d.kind, d.title,
+                  (array_agg(d.grade ORDER BY CASE d.grade WHEN 'strong' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC))[1]
+                      AS grade,
+                  array_agg(DISTINCT d.detector) AS detectors, array_agg(DISTINCT d.rule_id) AS rule_ids,
+                  count(*) AS count, min(d.time) AS first_time, max(d.time) AS last_time,
+                  (array_agg(d.matched ORDER BY d.id))[1] AS matched
+           FROM detections d WHERE d.incident_id = %(id)s
+           GROUP BY d.kind, d.title
+           ORDER BY max(CASE d.grade WHEN 'strong' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END) DESC, min(d.time)""",
+        {"id": incident_id},
+    )
+    evidence = cur.fetchall()
+
+    cur.execute(
+        """SELECT d.id, d.log_id, host(d.c_ip) AS c_ip, d.time, d.detector, d.rule_id, d.title, d.grade,
+                  d.kind, d.matched, host(d.linked_ip) AS linked_ip,
+                  d.window_start, d.window_end, d.observed, d.threshold
+           FROM detections d WHERE d.incident_id = %s ORDER BY d.time, d.id LIMIT 500""",
+        (incident_id,),
+    )
+    detections = cur.fetchall()
+
+    cur.execute(
+        """SELECT id, time, prev_actor, prev_stage, prev_severity, actor, stage, severity,
+                  detection_id, reason, alerted_at
+           FROM incident_history WHERE incident_id = %s ORDER BY time, id""",
+        (incident_id,),
+    )
+    history = cur.fetchall()
+
+    # 근거 로그: 근거가 가리키는 logs 줄 (원본 raw 포함)
+    cur.execute(
+        """SELECT l.id, l.time, l.source, host(l.c_ip) AS c_ip, l.cs_method, l.cs_uri_stem, l.cs_uri_query,
+                  l.sc_status, l.cs_user_agent, l.cs_referer, l.cs_host, l.bytes, l.req_time, l.decoy,
+                  l.request_id, l.testbed, l.run_id, l.raw
+           FROM logs l
+           WHERE l.id IN (SELECT d.log_id FROM detections d WHERE d.incident_id = %s AND d.log_id IS NOT NULL)
+           ORDER BY l.time, l.id LIMIT 200""",
+        (incident_id,),
+    )
+    logs = cur.fetchall()
+
+    return {"incident": inc, "evidence": evidence, "detections": detections, "history": history, "logs": logs}
+
+
+class IncidentUpdate(BaseModel):
+    status: Status
+    note: Optional[str] = None
+
+
+@app.patch("/api/incidents/{incident_id}")
+def update_incident(incident_id: int, body: IncidentUpdate, conn=Depends(get_conn)):
+    cur = conn.cursor()
+    cur.execute(
+        f"""UPDATE incidents i SET status = %s, note = COALESCE(%s, i.note), updated_at = now()
+            WHERE i.id = %s RETURNING {INC_COLS}""",
+        (body.status, body.note, incident_id),
+    )
+    inc = cur.fetchone()
+    if not inc:
+        raise HTTPException(404, "사건을 찾을 수 없습니다")
+    return inc
