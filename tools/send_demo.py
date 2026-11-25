@@ -17,6 +17,10 @@ import time
 import urllib.error
 import urllib.request
 
+# Windows 콘솔(cp949)에서도 한글이 깨지지 않게
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 DECOY_RE = re.compile(r"(/api/internal/v3-k9x2/([0-9A-Za-z]+)/users)")
 RUN_ID = f"demo-{int(time.time())}"
 

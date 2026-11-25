@@ -1,4 +1,4 @@
-"""worker: 1초마다 수집 (→ 탐지 → 판정은 다음 단계에서)"""
+"""worker: 1초마다 수집 → 탐지 (→ 판정은 다음 단계에서)"""
 import os
 import signal
 import sys
@@ -8,6 +8,7 @@ import psycopg
 
 import collect
 import db
+import detect
 
 LOG_DIR = os.environ.get("LOG_DIR", "/logs")
 ACCESS_LOG = os.path.join(LOG_DIR, "access.jsonl")
@@ -22,12 +23,15 @@ def _stop(*_):
 def main():
     signal.signal(signal.SIGTERM, _stop)
     print(f"[worker] 시작: {ACCESS_LOG}, CLIENT_IP_FIELD={CLIENT_IP_FIELD}")
+    rules = detect.load_rules()
+    print(f"[worker] 룰 {len(rules)}개: {', '.join(r.name for r in rules)}")
     conn = db.connect()
     while True:
         try:
             r = collect.collect(conn, ACCESS_LOG, CLIENT_IP_FIELD)
-            if r.inserted or r.dropped or r.failed:
-                print(f"수집 {r.inserted} (버림 {r.dropped}, 실패 {r.failed})")
+            d = detect.detect(conn, rules)
+            if r.inserted or r.dropped or r.failed or d:
+                print(f"수집 {r.inserted} (버림 {r.dropped}, 실패 {r.failed}) / 탐지 {d}")
         except psycopg.OperationalError as e:
             print(f"[worker] DB 연결 끊김, 다시 연결: {e}")
             conn = db.connect()
