@@ -56,11 +56,12 @@ services:
     ports:
       - "${API_PORT:-8000}:8000"
 
-  # frontend는 아직 없음. 6단계에서 만들 때 profiles 줄을 지운다.
   frontend:
-    profiles: [later]
     build: ./frontend
     depends_on: [api]
+    environment:
+      API_PROXY: http://api:8000                                  # vite가 /api를 여기로 전달
+      VITE_DECOY_PATH: ${DECOY_PATH:-/api/internal/v3-k9x2/}     # 화면에서 디코이 경로를 따로 표시
     ports:
       - "5173:5173"
 
