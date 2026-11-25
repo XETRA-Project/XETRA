@@ -3,6 +3,9 @@
 한 단계씩 넣고, **확인 방법이 통과하면 커밋**한 뒤 다음 단계로 갑니다. 한 번에 다 시키지 않습니다.
 각 요청문은 그대로 복사해 붙여 넣으면 됩니다.
 
+브랜치: `dev/이름` → `test`(PR, 리뷰 1명) → `send_demo.py` 전부 통과 → `main`. 뼈대만 예외로 `skeleton` 브랜치에서 만들어 `test`로 PR을 올립니다.
+`main`에는 직접 올리지 않습니다 (README.md "브랜치").
+
 ---
 
 ## 0단계: 계획 확인 (코드 작성 전)
@@ -181,4 +184,9 @@ README.md를 실행 방법 중심으로 정리해줘: 준비물, cp .env.example
 python tools/send_demo.py, 화면 주소, 초기화 방법. docs/ 문서 링크도.
 ```
 
-PR을 올리고 팀원 1명 리뷰 후 main에 합칩니다. 이후 살 붙이기는 GitHub Issue로 나눠서 진행합니다.
+PR과 합치기:
+1. `skeleton` → `test`로 PR을 올리고 팀원 1명 리뷰 후 합칩니다.
+2. `test`에서 초기화(README.md "초기화") 후 `python tools/send_demo.py` → **"결과: 전부 통과"**를 확인합니다.
+3. 통과하면 `test` → `main` PR을 올려 합칩니다.
+
+이후 살 붙이기는 GitHub Issue로 나눠, 각자 `dev/이름` 브랜치에서 작업하고 `test`로 PR을 올립니다.

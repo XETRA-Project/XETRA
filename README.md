@@ -70,8 +70,19 @@ docker compose up -d --build
 - [db/schema.sql](db/schema.sql) DB 구조
 - [rules/sigma/README.md](rules/sigma/README.md) 탐지 룰과 출처
 
+## 브랜치
+
+```
+dev/이름  ──PR(리뷰 1명)──▶  test  ──send_demo.py 전부 통과──▶  main
+```
+
+1. 각자 `dev/이름` 브랜치에서 작업하고 `test`로 PR을 올립니다. 리뷰 1명 후 합칩니다.
+2. `test`에서 초기화 후 `python tools/send_demo.py`를 돌려 **"결과: 전부 통과"**가 나오면 `test` → `main` PR을 올립니다.
+3. `main`에 직접 올리지 않습니다. `main`은 언제나 `docker compose up`으로 돌아가고 `send_demo.py`를 통과합니다.
+
+뼈대는 예외로 `skeleton` 브랜치에서 만들어 `test`로 PR을 올립니다.
+
 ## 규칙
 
-- main은 언제나 `docker compose up`으로 돌아간다. PR과 리뷰 1명.
 - `.env`, `logs/`, 실제 로그 파일은 올리지 않는다.
 - theori 룰(`rules/sigma/web_*.yml`)은 DRL 1.1. 출처 표기 유지.
