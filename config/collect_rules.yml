@@ -1,0 +1,14 @@
+# 수집 룰 (docs/CONTRACTS.md 2절 "수집 룰")
+# 여기에 걸리는 줄은 logs에 넣지 않고 버린다. 커서는 그대로 넘어간다.
+# 바꾼 뒤에는 worker 재시작: docker compose restart worker
+
+# 경로(nginx path, 디코딩 전 원본). 정확히 같거나 "값/"으로 시작하면 버림.
+#   /health → /health, /health/live 는 버림. /healthz 는 안 버림.
+drop_paths:
+  - /health
+  - /ping
+
+# 클라이언트 IP(CLIENT_IP_FIELD로 정한 c_ip). IP 하나 또는 CIDR.
+#   예: - 10.0.0.5
+#       - 192.168.0.0/24
+drop_ips: []

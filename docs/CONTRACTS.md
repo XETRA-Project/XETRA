@@ -27,6 +27,21 @@ nginx/ModSecurity/Suricata 로그 파일
 
 공격처럼 보이는 줄은 수집에서 거르지 않습니다. 판단은 전부 탐지에서.
 
+### 수집 룰 (`config/collect_rules.yml`)
+
+위 표의 노이즈에 더해, 운영 환경마다 다른 노이즈를 설정 파일로 버립니다. 지금은 nginx에만 적용합니다.
+
+| 항목 | 값 | 버리는 조건 | 기본값 |
+|---|---|---|---|
+| `drop_paths` | `/`로 시작하는 문자열 목록 | nginx `path`(디코딩 전 원본, 대소문자 구분)가 값과 **정확히 같거나 `값/`으로 시작** (경로 경계 기준. `/health`는 `/health/live`를 버리고 `/healthz`는 버리지 않음) | `["/health", "/ping"]` |
+| `drop_ips` | IP 또는 CIDR 문자열 목록 (IPv4·IPv6) | 3절 규칙으로 정한 c_ip가 목록에 포함 (c_ip가 NULL이면 버리지 않음) | `[]` |
+
+- 순서: 노이즈 → 수집 룰 → 정규화·INSERT. 버린 줄은 logs에 넣지 않지만 커서는 넘깁니다 (다시 읽지 않음).
+- 항목이 빠지면 그 항목만 기본값. 파일이 없거나 형식이 틀리면(YAML 오류, 목록이 아님, IP가 아님, 모르는 항목) worker 로그에 `[수집 경고]` 한 줄을 남기고 전부 기본값을 씁니다.
+- worker 시작 때 한 번 읽습니다. 바꾸면 `docker compose restart worker`. 경로는 `COLLECT_RULES` 환경 변수로 바꿀 수 있음 (기본 `/app/config/collect_rules.yml`, `./config` 마운트).
+- 배치마다 worker 로그: `[수집] 읽음 N / 버림 M (노이즈 a, 룰 b)` (M = a + b).
+- 공격 경로나 공격자 IP를 여기 넣지 않습니다. 수집 룰은 확실한 노이즈(헬스체크, 모니터링 서버 등)만.
+
 ## 3. 정규화 (nginx JSON → logs)
 
 | logs 칸 | nginx 필드 | 규칙 |
