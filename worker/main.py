@@ -33,11 +33,11 @@ def main():
     conn = db.connect()
     while True:
         try:
-            r = collect.collect(conn, ACCESS_LOG, CLIENT_IP_FIELD, collect_rules)
+            collect.collect(conn, ACCESS_LOG, CLIENT_IP_FIELD, collect_rules)  # 배치 로그는 collect가 출력
             d = detect.detect(conn, rules)
             j, k = judge.judge(conn)
-            if r.inserted or r.dropped or r.failed or d or j:
-                print(f"수집 {r.inserted} (버림 {r.dropped}, 실패 {r.failed}) / 탐지 {d} / 사건 {k}")
+            if d or j:
+                print(f"탐지 {d} / 사건 {k}")
             judge.send_alerts(conn)
         except psycopg.OperationalError as e:
             print(f"[worker] DB 연결 끊김, 다시 연결: {e}")
