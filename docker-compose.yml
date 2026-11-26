@@ -46,6 +46,7 @@ services:
     volumes:
       - ${LOG_DIR:-./logs}:/logs:ro
       - ./rules:/app/rules:ro
+      - ./config:/app/config:ro
 
   api:
     build: ./api

@@ -14,6 +14,7 @@ import judge
 LOG_DIR = os.environ.get("LOG_DIR", "/logs")
 ACCESS_LOG = os.path.join(LOG_DIR, "access.jsonl")
 CLIENT_IP_FIELD = os.environ.get("CLIENT_IP_FIELD", "peer_ip")
+COLLECT_RULES = os.environ.get("COLLECT_RULES", collect.DEFAULT_RULES_PATH)
 
 
 def _stop(*_):
@@ -24,12 +25,15 @@ def _stop(*_):
 def main():
     signal.signal(signal.SIGTERM, _stop)
     print(f"[worker] 시작: {ACCESS_LOG}, CLIENT_IP_FIELD={CLIENT_IP_FIELD}")
+    collect_rules = collect.load_rules(COLLECT_RULES)
+    print(f"[worker] 수집 룰: drop_paths={list(collect_rules.drop_paths)}, "
+          f"drop_ips={[str(n) for n in collect_rules.drop_ips]}")
     rules = detect.load_rules()
     print(f"[worker] 룰 {len(rules)}개: {', '.join(r.name for r in rules)}")
     conn = db.connect()
     while True:
         try:
-            r = collect.collect(conn, ACCESS_LOG, CLIENT_IP_FIELD)
+            r = collect.collect(conn, ACCESS_LOG, CLIENT_IP_FIELD, collect_rules)
             d = detect.detect(conn, rules)
             j, k = judge.judge(conn)
             if r.inserted or r.dropped or r.failed or d or j:
