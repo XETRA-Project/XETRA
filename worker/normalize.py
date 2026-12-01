@@ -1,6 +1,7 @@
-"""nginx JSON → logs 행 (docs/CONTRACTS.md 3절)
+"""nginx JSON → logs 행 (docs/CONTRACTS.md 3절, 이름은 docs/필드_이름표.md)
 
-값은 바꾸지 않고 이름과 형식만 바꾼다. URL 디코딩 금지.
+값은 바꾸지 않고 형식만 바꾼다. URL 디코딩 금지 (풀어 쓴 값은 탐지 엔진이 만듦).
+예전 이름으로 찍힌 로그(xff, response_body_bytes 등)도 읽는다.
 """
 import ipaddress
 from datetime import datetime, timezone
@@ -8,6 +9,11 @@ from datetime import datetime, timezone
 from psycopg.types.json import Jsonb
 
 EMPTY = ("", "-")
+
+# 예전 nginx 로그의 이름 → 새 이름
+OLD_NAMES = {"client_ip": "ip", "req_body": "body", "response_body_bytes": "response_size",
+             "duration_s": "response_time", "xff": "forwarded_ip", "jwt_header": "token_header",
+             "jwt_unsigned": "token_unsigned", "honeytoken": "used_bait_token"}
 
 
 def _val(v):
@@ -28,10 +34,24 @@ def _ip(v):
         return None
 
 
+def rename_old(rec: dict) -> dict:
+    """예전 이름을 새 이름으로 (새 이름이 이미 있으면 그대로)"""
+    rec = dict(rec)
+    if "raw_path" in rec:   # 예전 로그: path=$uri(정리된 주소), raw_path=받은 주소 그대로
+        rec["path_normalized"] = rec.pop("path", None)
+        rec["path"] = rec.pop("raw_path")
+    for a, b in OLD_NAMES.items():
+        if a in rec and b not in rec:
+            rec[b] = rec.pop(a)
+    return rec
+
+
 def client_ip(rec: dict, ip_field: str):
     """CLIENT_IP_FIELD 값 → IP로 안 되면 peer_ip → 그것도 안 되면 None"""
+    rec = rename_old(rec)
+    ip_field = OLD_NAMES.get(ip_field, ip_field)
     v = rec.get(ip_field)
-    if ip_field == "xff" and isinstance(v, str):
+    if ip_field == "forwarded_ip" and isinstance(v, str):
         v = v.split(",")[0]
     return _ip(v) or _ip(rec.get("peer_ip"))
 
@@ -46,32 +66,43 @@ def _float(v):
     return None if v is None else float(v)
 
 
+def _flag(v) -> bool:
+    return v in (1, "1", True)
+
+
 def to_log_row(rec: dict, ip_field: str) -> dict:
-    """nginx JSON 한 줄(dict) → logs INSERT용 dict. 잘못된 값이면 예외."""
+    """nginx JSON 한 줄(dict) → logs INSERT용 dict. 잘못된 값이면 예외. raw는 받은 그대로."""
+    r = rename_old(rec)
     return {
-        "time": datetime.fromtimestamp(float(rec["time_unix_s"]), tz=timezone.utc),
+        "time": datetime.fromtimestamp(float(r["time_unix_s"]), tz=timezone.utc),
         "source": "web",
-        "c_ip": client_ip(rec, ip_field),
-        "cs_method": _val(rec.get("method")),
-        "cs_uri_stem": _val(rec.get("path")),
-        "cs_uri_query": _val(rec.get("query")),
-        "sc_status": _int(rec.get("status")),
-        "cs_user_agent": _val(rec.get("user_agent")),
-        "cs_referer": _val(rec.get("referer")),
-        "cs_host": _val(rec.get("host")),
-        "bytes": _int(rec.get("response_body_bytes")),
-        "req_time": _float(rec.get("duration_s")),
-        "decoy": rec.get("decoy") in (1, "1", True),
-        "request_id": _val(rec.get("request_id")),
-        "testbed": _val(rec.get("target")),
-        "run_id": _val(rec.get("run_id")),
+        "ip": client_ip(r, ip_field),
+        "method": _val(r.get("method")),
+        "path": _val(r.get("path")),
+        "query": _val(r.get("query")),
+        "status": _int(r.get("status")),
+        "user_agent": _val(r.get("user_agent")),
+        "referer": _val(r.get("referer")),
+        "host": _val(r.get("host")),
+        "response_size": _int(r.get("response_size")),
+        "response_time": _float(r.get("response_time")),
+        "forwarded_ip": _val(r.get("forwarded_ip")),
+        "request_bytes": _int(r.get("request_bytes")),
+        "token_header": _val(r.get("token_header")),
+        "token_unsigned": _val(None if r.get("token_unsigned") is None else str(r.get("token_unsigned"))),
+        "body": _val(r.get("body")),
+        "used_bait_token": _flag(r.get("used_bait_token")),
+        "decoy": _flag(r.get("decoy")),
+        "request_id": _val(r.get("request_id")),
+        "testbed": _val(r.get("target")),
+        "run_id": _val(r.get("run_id")),
         "raw": rec,
     }
 
 
-COLUMNS = ["time", "source", "c_ip", "cs_method", "cs_uri_stem", "cs_uri_query", "sc_status",
-           "cs_user_agent", "cs_referer", "cs_host", "bytes", "req_time", "decoy",
-           "request_id", "testbed", "run_id", "raw"]
+COLUMNS = ["time", "source", "ip", "method", "path", "query", "status", "user_agent", "referer", "host",
+           "response_size", "response_time", "forwarded_ip", "request_bytes", "token_header",
+           "token_unsigned", "body", "used_bait_token", "decoy", "request_id", "testbed", "run_id", "raw"]
 
 INSERT_SQL = (
     f"INSERT INTO logs ({', '.join(COLUMNS)}) "
