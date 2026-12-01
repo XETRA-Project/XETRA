@@ -1,6 +1,6 @@
 # XETRA 약속 문서 (단계 사이의 약속)
 
-이 문서가 기준입니다. 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
+이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
 DB 구조는 `db/schema.sql`이 기준입니다.
 
 ## 1. 전체 흐름
@@ -34,7 +34,7 @@ nginx/ModSecurity/Suricata 로그 파일
 | 항목 | 값 | 버리는 조건 | 기본값 |
 |---|---|---|---|
 | `drop_paths` | `/`로 시작하는 문자열 목록 | nginx `path`(디코딩 전 원본, 대소문자 구분)가 값과 **정확히 같거나 `값/`으로 시작** (경로 경계 기준. `/health`는 `/health/live`를 버리고 `/healthz`는 버리지 않음) | `["/health", "/ping"]` |
-| `drop_ips` | IP 또는 CIDR 문자열 목록 (IPv4·IPv6) | 3절 규칙으로 정한 c_ip가 목록에 포함 (c_ip가 NULL이면 버리지 않음) | `[]` |
+| `drop_ips` | IP 또는 CIDR 문자열 목록 (IPv4·IPv6) | 3절 규칙으로 정한 ip가 목록에 포함 (ip가 NULL이면 버리지 않음) | `[]` |
 
 - 순서: 노이즈 → 수집 룰 → 정규화·INSERT. 버린 줄은 logs에 넣지 않지만 커서는 넘깁니다 (다시 읽지 않음).
 - 항목이 빠지면 그 항목만 기본값. 파일이 없거나 형식이 틀리면(YAML 오류, 목록이 아님, IP가 아님, 모르는 항목) worker 로그에 `[수집 경고]` 한 줄을 남기고 전부 기본값을 씁니다.
@@ -44,32 +44,29 @@ nginx/ModSecurity/Suricata 로그 파일
 
 ## 3. 정규화 (nginx JSON → logs)
 
+로그·룰·DB가 **같은 이름**을 씁니다. 전체 이름표와 뜻은 [필드_이름표.md](필드_이름표.md).
+
 | logs 칸 | nginx 필드 | 규칙 |
 |---|---|---|
 | time | time_unix_s | 유닉스 초(소수점 밀리초) → timestamptz |
 | source | - | `'web'` |
-| c_ip | `.env`의 CLIENT_IP_FIELD | xff면 첫 번째 값. 비어 있거나 IP로 해석되지 않으면 peer_ip, 그것도 안 되면 NULL |
-| cs_method | method | |
-| cs_uri_stem | path | URL 인코딩을 풀지 않음 |
-| cs_uri_query | query | 빈 값이면 NULL |
-| sc_status | status | |
-| cs_user_agent | user_agent | 빈 값이면 NULL |
-| cs_referer | referer | 빈 값이면 NULL |
-| cs_host | host | |
-| bytes | response_body_bytes | |
-| req_time | duration_s | |
-| decoy | decoy | 1이면 true |
+| ip | `.env`의 CLIENT_IP_FIELD | forwarded_ip면 첫 번째 값. 비어 있거나 IP로 해석되지 않으면 peer_ip, 그것도 안 되면 NULL |
+| method, path, query, status, user_agent, referer, host | 같은 이름 | path는 URL 인코딩을 풀지 않음. 빈 값이면 NULL |
+| response_size, response_time, forwarded_ip, request_bytes | 같은 이름 | |
+| token_header, token_unsigned, body | 같은 이름 | nginx가 고른 값만 (토큰 앞부분, POST /profile 본문) |
+| used_bait_token, decoy | 같은 이름 | 1이면 true |
 | request_id | request_id | 중복 방지 키 (같으면 넣지 않음) |
 | testbed | target | |
 | run_id | run_id | 빈 값이면 NULL |
 | raw | 원본 JSON 전체 | |
 
-빈 값은 `""`, `"-"` 모두 NULL. 값 자체는 바꾸지 않고 이름과 형식만 바꿉니다.
+빈 값은 `""`, `"-"` 모두 NULL. 값 자체는 바꾸지 않고 형식만 바꿉니다.
+예전 이름으로 찍힌 로그(`xff`, `response_body_bytes`, `duration_s` 등)도 새 이름으로 바꿔 읽습니다.
 
 한 줄이 변환이나 INSERT에 실패해도 수집은 멈추지 않습니다. 그 줄은 worker 로그에 오류로 남기고 건너뛴 뒤 커서를 넘깁니다.
 (XFF처럼 공격자가 마음대로 넣는 값이 있으므로, 잘못된 한 줄 때문에 커서가 멈추면 안 됨)
 
-Sigma 룰은 하이픈 이름(`cs-user-agent`)을 씁니다. 탐지 엔진은 하이픈을 밑줄로 바꿔 logs 칸(`cs_user_agent`)을 읽습니다. `c-ip` → `c_ip`도 같습니다.
+탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음).
 
 ## 4. 탐지 결과 (detections 한 줄)
 
@@ -77,17 +74,17 @@ Sigma 룰은 하이픈 이름(`cs-user-agent`)을 씁니다. 탐지 엔진은 �
 |---|---|
 | log_id | 근거가 된 logs.id (상관 룰은 기준을 넘긴 마지막 요청) |
 | incident_id | 탐지는 NULL. 판정이 채움 |
-| c_ip, time | 그 요청의 IP와 시각 (logs.c_ip가 NULL인 줄은 탐지하지 않고 건너뜀) |
+| ip, time | 그 요청의 IP와 시각 (logs.ip가 NULL인 줄은 탐지하지 않고 건너뜀) |
 | detector | rule / decoy / modsec / suricata / flow / profile |
 | rule_id | 룰 이름 (Sigma `name`, CRS 번호 등) |
 | title | 화면에 보일 이름. 같은 흔적이면 엔진이 달라도 같은 제목 (정하는 순서는 아래 "제목") |
 | grade | strong / medium / weak |
 | kind | 아래 표 |
-| matched | `{"field": "cs_user_agent", "value": "sqlmap/1.8"}` |
+| matched | `{"field": "user_agent", "value": "sqlmap/1.8"}` (상관 룰은 `{"field": "ip", "value": "<묶음 값>"}`) |
 | linked_ip | 디코이 토큰으로 찾은 **원래 IP** (토큰이 든 페이지를 받은 IP. 지금 IP와 같거나 못 찾으면 NULL) |
 | window_start, window_end, observed, threshold | 상관 룰일 때만 |
 
-중복 방지: `(rule_id, c_ip, log_id, window_start)`가 같으면 넣지 않음 (`ON CONFLICT DO NOTHING`).
+중복 방지: `(rule_id, ip, log_id, window_start)`가 같으면 넣지 않음 (`ON CONFLICT DO NOTHING`).
 
 ### kind 목록과 종류
 
@@ -100,8 +97,25 @@ Sigma 룰은 하이픈 이름(`cs-user-agent`)을 씁니다. 탐지 엔진은 �
 | 일반 증거 | web_attack (CRS 942/941/930/932/933 등, 웹 공격 룰) | medium |
 | 일반 증거 | protocol (CRS 920xxx) | weak |
 | 일반 증거 | profile | weak |
+| 일반 증거 | probe | weak |
 | 진행 단계 | success_suspected | medium |
 | 연결 | same_tls_fp | weak |
+
+### 꼬리표(xetra.signal) → detector / kind / grade
+
+XETRA 룰은 `xetra.signal` 꼬리표 하나만 적고, 엔진이 아래 표로 정합니다 (`worker/rules_core.py`의 SIGNAL_MAP).
+`level: informational` 룰은 재료 룰이라 detections에 쓰지 않고 상관 룰 입력으로만 씁니다.
+상관 룰(event_count, value_count, temporal, temporal_ordered)은 같은 묶음(group-by 값)마다 timespan 안에 한 번만 근거를 씁니다.
+
+| 꼬리표 | detector / kind / grade | 뜻 |
+|---|---|---|
+| AI 확정 | decoy / decoy / strong | 미끼를 따라옴 → ai_agent |
+| AI 증거 (level medium 이상) | rule / sequence / medium | 응답을 보고 행동을 바꿈 (AI 행동 증거) |
+| AI 증거 (level low) | rule / profile / weak | 스캐너도 할 수 있는 정도 |
+| 공격 증거 (level medium 이상) | rule / web_attack / medium | 공격 문자열·패턴 → 진행 단계 attempt |
+| 공격 증거 (level low) | rule / probe / weak | 탐색성 요청 (소스맵, API 문서 등) |
+| 약한 신호 | rule / profile / weak | 사람도 걸릴 수 있음 |
+| 참고만 | rule / scanner_ua / weak | UA·XFF처럼 속이기 쉬움 |
 
 theori 룰의 kind/grade 대응 (룰 파일에 `xetra:` 블록이 없을 때):
 - `web_artex_*_user_agent`, `web_cyberstrikeai_user_agent`, `web_hexstrike_user_agent`, `web_pentagi_searcher_user_agent` → tool_fingerprint / strong (`web_artex_norma_webfetch_user_agent`만 medium)
@@ -133,15 +147,15 @@ theori 룰의 kind/grade 대응 (룰 파일에 `xetra:` 블록이 없을 때):
 화면에 보일 정보(경로, 응답 코드 등)는 근거의 `log_id`로 그 줄만 가져올 수 있습니다. 로그를 검색하거나 집계하는 일은 탐지에서 합니다.
 
 ### 사건 묶기
-- 같은 c_ip의 근거를 하나의 열린 사건으로. 사건을 찾을 때 `c_ip = IP` 또는 `IP = ANY(linked_ips)`인 열린 사건을 봄.
+- 같은 ip의 근거를 하나의 열린 사건으로. 사건을 찾을 때 `ip = IP` 또는 `IP = ANY(linked_ips)`인 열린 사건을 봄.
 - 마지막 근거 후 `INCIDENT_CLOSE_MINUTES`(10분) 동안 근거가 없으면 닫음. 기준 시각은 벽시계가 아니라 **가장 최근 detection의 time** (예전 로그를 재생해도 같은 결과가 나오게).
 - 같은 내용(kind + title)은 엔진이 여러 개라도 한 번만 셈.
 
 ### IP 연결 (디코이 토큰)
 - 방향: `detections.linked_ip` = **원래 IP** (토큰이 든 페이지를 받은 IP). `incidents.linked_ips` = 그 사건에 **나중에 연결된 새 IP들**.
-- 근거에 `linked_ip`가 있고 그 IP의 **열린** 사건이 있으면: 근거를 그 사건에 붙이고, 그 사건의 `linked_ips`에 근거의 c_ip를 추가 (이미 있으면 그대로).
+- 근거에 `linked_ip`가 있고 그 IP의 **열린** 사건이 있으면: 근거를 그 사건에 붙이고, 그 사건의 `linked_ips`에 근거의 ip를 추가 (이미 있으면 그대로).
   이후 그 새 IP의 근거도 `IP = ANY(linked_ips)`로 같은 사건에 붙음.
-- 원래 IP의 열린 사건이 없으면 (닫혔거나 처음부터 없음): 평소처럼 지금 c_ip로 사건을 찾거나 만들고, 근거의 `linked_ip`만 남김.
+- 원래 IP의 열린 사건이 없으면 (닫혔거나 처음부터 없음): 평소처럼 지금 ip로 사건을 찾거나 만들고, 근거의 `linked_ip`만 남김.
 - 이미 따로 있는 사건 두 개를 하나로 합치는 것은 하지 않음 (나중에).
 
 ### 행위자 (위에서부터 먼저 맞는 것)
@@ -172,7 +186,7 @@ recon             : 그 밖
 서로 다른 (kind + title)마다 strong 50, medium 20, weak 5. 엔진(detector)이 2종 이상이면 +10. 최대 100.
 
 ### 대상 (targets)
-- 뼈대: 사건 근거 요청들의 `cs_uri_stem`을 중복 없이 `[{"path": "..."}]`로만 채움.
+- 뼈대: 사건 근거 요청들의 `path`을 중복 없이 `[{"path": "..."}]`로만 채움.
 - `attack`, `status`, `result` 칸은 나중에.
 
 ### 순위

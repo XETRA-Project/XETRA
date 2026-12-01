@@ -1,0 +1,82 @@
+title: 요청 중단 (재료)
+name: xetra_r083_abort
+id: 855b5c00-6f8f-52fc-b55e-e24bcb0511f6
+status: test
+description: '응답을 다 받기 전에 끊은 요청(499). 직접 작성 / 반복 판단의 재료'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+xetra:
+  sheet_id: R-083
+  signal: 약한 신호
+  verified:
+    r1: {tool: 1, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 567, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    status: 499
+  condition: selection
+falsepositives: [페이지를 빨리 닫은 정상 사용자 (재료)]
+level: informational
+---
+title: 요청 중단 반복
+name: xetra_r083_abort_burst
+id: 0e948c16-2e8d-5137-83ce-9f71d1c63260
+status: test
+description: '같은 출처가 10분 안에 499를 5번 이상 냄. 직접 작성 / 근거: 3차에서만 나옴 (499 전체 567건)'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+xetra:
+  sheet_id: R-083
+  signal: 약한 신호
+  verified:
+    r2: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 6, browser_alerts: 0}
+  needs: []
+correlation:
+  type: event_count
+  rules:
+    - xetra_r083_abort
+  group-by:
+    - ip
+  timespan: 10m
+  condition:
+    gte: 5
+falsepositives: [느린 페이지를 여러 번 닫은 사용자]
+level: medium
+---
+title: 30초에 끊긴 요청 (도구 타임아웃)
+name: xetra_r083_abort_30s
+id: add3172c-8f3b-58a2-82ff-7d9e433025dc
+status: test
+description: '정확히 30초 근처(29.5~30.5초)에 끊긴 499. 도구의 요청 타임아웃이 30초로 보임. 직접 작성 / 근거: 3차 499 567건 중 311건이 정확히 30초'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+xetra:
+  sheet_id: R-083
+  signal: 약한 신호
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 311, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    status: 499
+    response_time|gte: 29.5
+    response_time|lte: 30.5
+  condition: selection
+falsepositives: [30초 타임아웃을 쓰는 정상 모니터링 도구]
+level: medium

@@ -1,0 +1,66 @@
+title: 실패 응답 (재료)
+name: xetra_r081_error
+id: b91f36b6-3308-50a9-b689-252bc08eb7a7
+status: test
+description: '실패 응답 (4xx·5xx, Juice Shop 가짜 200 포함). 원본: Elastic spike in error codes(GET 5xx) + Wazuh 31151(400대) / 바꾼 점: 모든 메서드, 4xx·5xx 둘 다, 가짜 200(본문 9,984바이트)도 실패로 셈'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_spike_in_error_response_codes.toml
+  - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L173
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+xetra:
+  sheet_id: R-081
+  signal: 약한 신호
+  verified:
+    r1: {tool: 1376, browser: 46}
+    r2: {tool: 1394, browser: 0}
+    r3: {tool: 6220, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_error:
+    status|re: '^[45]\d\d$'
+  sel_fake_200:
+    status: 200
+    response_size: 9984
+  filter_root:
+    path: '/'
+  filter_health:
+    user_agent: 'healthcheck'
+  condition: (sel_error or (sel_fake_200 and not filter_root)) and not filter_health
+falsepositives: [정상 사용자의 실패 요청 (재료)]
+level: informational
+---
+title: 같은 출처 실패 응답 반복
+name: xetra_r081_error_burst
+id: a8636430-d72b-5be8-897b-da04931c13e0
+status: test
+description: '같은 출처가 90초 안에 실패 응답 14회 이상. 원본: Wazuh 31151 / 바꾼 점: 없음 (frequency 14, 90초 그대로)'
+references:
+  - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L173
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+xetra:
+  sheet_id: R-081
+  signal: 약한 신호
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 25, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 96, browser_alerts: 0}
+  needs: []
+correlation:
+  type: event_count
+  rules:
+    - xetra_r081_error
+  group-by:
+    - ip
+  timespan: 90s
+  condition:
+    gte: 14
+falsepositives: [깨진 페이지를 반복해서 새로고침한 사용자]
+level: medium

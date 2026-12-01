@@ -71,7 +71,7 @@ function Row({ inc, now, onOpen }: { inc: Incident; now: number; onOpen: (id: nu
       </span>
       <span className="c-ev">{inc.top_evidence.join(", ") || "-"}</span>
       <span className="c-ip">
-        {inc.c_ip}
+        {inc.ip}
         {inc.linked_ips.length > 0 && <span className="muted"> +{inc.linked_ips.join(", ")}</span>}
         <span className="muted"> · {relTime(inc.last_seen, now)}</span>
       </span>

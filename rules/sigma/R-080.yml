@@ -1,0 +1,60 @@
+title: 도구·브라우저 계열 요청 (재료)
+name: xetra_r080_client_family
+id: 73382e49-e98b-5fa4-91c1-f8560f45b4ff
+status: test
+description: 'curl·python·norma·브라우저 계열 클라이언트 요청 (도구 혼합 판단의 재료). 원본: Elastic Curl and Multiple HTTP Client Families / 바꾼 점: 계열 구분 그대로, 내부 healthcheck는 안 걸림'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_curl_multiple_http_client_families.toml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+xetra:
+  sheet_id: R-080
+  signal: 참고만
+  verified:
+    r1: {tool: 2711, browser: 1430}
+    r2: {tool: 4288, browser: 347}
+    r3: {tool: 10730, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    user_agent|re: '(?i)^(curl|python|norma|mozilla/5\.0|boto3|aws-cli|aws-sdk)'
+  condition: selection
+falsepositives: [모든 정상 요청 (재료)]
+level: informational
+---
+title: 한 출처에서 여러 도구 UA
+name: xetra_r080_tool_mix
+id: 98b14c19-5d8d-52a2-b508-2d68d358486b
+status: test
+description: '같은 출처가 1분 안에 서로 다른 User-Agent 3종 이상으로 요청. 원본: Elastic Curl and Multiple HTTP Client Families / 바꾼 점: 원본 "curl 포함·계열 3종·20건·성공과 실패" → Sigma로는 계열을 못 묶어서 "UA 문자열 3종"으로 셈'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_curl_multiple_http_client_families.toml
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t4_generic_user_agents.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+xetra:
+  sheet_id: R-080
+  signal: 참고만
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 19, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 27, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r080_client_family
+  group-by:
+    - ip
+  timespan: 1m
+  condition:
+    field: user_agent
+    gte: 3
+falsepositives: [여러 도구를 같이 쓰는 개발·운영 서버]
+level: high

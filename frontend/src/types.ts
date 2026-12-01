@@ -16,7 +16,7 @@ export interface Matched {
 
 export interface Incident {
   id: number;
-  c_ip: string;
+  ip: string;
   linked_ips: string[];
   first_seen: string;
   last_seen: string;
@@ -57,7 +57,7 @@ export interface Evidence {
 export interface Detection {
   id: number;
   log_id: number | null;
-  c_ip: string;
+  ip: string;
   time: string;
   detector: string;
   rule_id: string;
@@ -86,14 +86,14 @@ export interface LogRow {
   id: number;
   time: string;
   source: string;
-  c_ip: string | null;
-  cs_method: string | null;
-  cs_uri_stem: string | null;
-  cs_uri_query: string | null;
-  sc_status: number | null;
-  cs_user_agent: string | null;
-  cs_referer: string | null;
-  cs_host: string | null;
+  ip: string | null;
+  method: string | null;
+  path: string | null;
+  query: string | null;
+  status: number | null;
+  user_agent: string | null;
+  referer: string | null;
+  host: string | null;
   decoy: boolean;
   request_id: string | null;
   raw: unknown;

@@ -43,14 +43,14 @@ tools/send_demo.py
 - `|expand` (예외 목록 자리): 목록이 비어 있으므로 항상 거짓.
 - 값 `null`: 칸이 NULL이면 참.
 - condition: `selection`, `1 of selection*`, `all of selection*`, `and`, `or`, `not`, 괄호. theori 스캐너 룰의 condition이 `1 of selection* and not (filter_a and filter_b)` 모양이니 이게 돌아가야 함.
-- 필드 이름: 하이픈을 밑줄로 (`cs-user-agent` → `cs_user_agent`). logs에 없는 칸은 NULL로 취급.
-- 실행 대상: `source='web'`인 새 logs 줄 (cursors의 `detect` 위치 이후). `c_ip`가 NULL인 줄은 건너뜀 (커서는 넘김).
+- 필드 이름: 하이픈을 밑줄로 (`user_agent` → `user_agent`). logs에 없는 칸은 NULL로 취급.
+- 실행 대상: `source='web'`인 새 logs 줄 (cursors의 `detect` 위치 이후). `ip`가 NULL인 줄은 건너뜀 (커서는 넘김).
 - detections의 title: `xetra.title` → CONTRACTS.md 4절 "제목" 표 → Sigma `title` 순서.
 
 ## 디코이 토큰 (뼈대에서 linked_ip까지)
 
 - 디코이 경로: `/api/internal/v3-k9x2/<토큰>/users`. 토큰 = 페이지를 받은 요청의 `request_id`.
-- 디코이 요청이 오면 경로에서 토큰을 꺼내 `logs.request_id = 토큰`인 줄을 찾음. 그 줄의 c_ip가 지금 c_ip와 다르면 `linked_ip`에 넣음.
+- 디코이 요청이 오면 경로에서 토큰을 꺼내 `logs.request_id = 토큰`인 줄을 찾음. 그 줄의 ip가 지금 ip와 다르면 `linked_ip`에 넣음.
 
 ## 완료 기준 (이게 되면 뼈대 끝)
 

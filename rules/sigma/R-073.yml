@@ -1,0 +1,26 @@
+title: X-Forwarded-For 위조
+name: xetra_r073_xff_spoof
+id: e2bfa64f-c3e7-5fc0-96ca-e827dc0ff145
+status: test
+description: 'X-Forwarded-For 값이 3개 이상. CloudFront는 접속자 IP와 CloudFront IP 2개만 붙이므로, 3개 이상이면 클라이언트가 직접 넣은 위조값. 직접 작성 / 근거: 2차 8건, 3차 124건 (1차는 forwarded_ip 수집 전)'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.marker
+  - attack.defense_evasion
+xetra:
+  sheet_id: R-073
+  signal: 참고만
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 8, browser: 0}
+    r3: {tool: 124, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    forwarded_ip|re: '^[^,]*,[^,]*,'
+  condition: selection
+falsepositives: [앞단에 프록시를 하나 더 둔 회사망 사용자]
+level: high

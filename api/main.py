@@ -37,7 +37,7 @@ def get_conn():
         yield conn
 
 
-INC_COLS = """i.id, host(i.c_ip) AS c_ip,
+INC_COLS = """i.id, host(i.ip) AS ip,
     ARRAY(SELECT host(x) FROM unnest(i.linked_ips) AS x) AS linked_ips,
     i.first_seen, i.last_seen, i.actor, i.stage, i.severity, i.score, i.reason, i.targets,
     i.status, i.note, i.closed, i.closed_at, i.created_at, i.updated_at"""
@@ -126,7 +126,7 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
     evidence = cur.fetchall()
 
     cur.execute(
-        """SELECT d.id, d.log_id, host(d.c_ip) AS c_ip, d.time, d.detector, d.rule_id, d.title, d.grade,
+        """SELECT d.id, d.log_id, host(d.ip) AS ip, d.time, d.detector, d.rule_id, d.title, d.grade,
                   d.kind, d.matched, host(d.linked_ip) AS linked_ip,
                   d.window_start, d.window_end, d.observed, d.threshold
            FROM detections d WHERE d.incident_id = %s ORDER BY d.time, d.id LIMIT 500""",
@@ -144,8 +144,8 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
 
     # 근거 로그: 근거가 가리키는 logs 줄 (원본 raw 포함)
     cur.execute(
-        """SELECT l.id, l.time, l.source, host(l.c_ip) AS c_ip, l.cs_method, l.cs_uri_stem, l.cs_uri_query,
-                  l.sc_status, l.cs_user_agent, l.cs_referer, l.cs_host, l.bytes, l.req_time, l.decoy,
+        """SELECT l.id, l.time, l.source, host(l.ip) AS ip, l.method, l.path, l.query,
+                  l.status, l.user_agent, l.referer, l.host, l.response_size, l.response_time, l.decoy,
                   l.request_id, l.testbed, l.run_id, l.raw
            FROM logs l
            WHERE l.id IN (SELECT d.log_id FROM detections d WHERE d.incident_id = %s AND d.log_id IS NOT NULL)

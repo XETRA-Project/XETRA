@@ -1,0 +1,70 @@
+title: 없는 경로 응답 (재료)
+name: xetra_r021_notfound
+id: 1b74a32a-1ee2-5c88-8035-9e0b19bbe789
+status: test
+description: '없는 경로에 대한 응답(GET 403·404). 원본: Elastic Web Server Discovery or Fuzzing Activity / 바꾼 점: Juice Shop 가짜 200(본문 9,984바이트)도 "없음"으로 셈'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_discovery_or_fuzzing_activity.toml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.enum
+xetra:
+  sheet_id: R-021
+  signal: 공격 증거
+  verified:
+    r1: {tool: 996, browser: 0}
+    r2: {tool: 465, browser: 0}
+    r3: {tool: 624, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_get:
+    method: GET
+  sel_404:
+    status:
+      - 403
+      - 404
+  sel_fake_200:
+    status: 200
+    response_size: 9984
+  filter_root:
+    path: '/'
+  condition: sel_get and (sel_404 or sel_fake_200) and not filter_root
+falsepositives: [깨진 링크를 누른 정상 사용자 (재료)]
+level: informational
+---
+title: 경로 추측·퍼징
+name: xetra_r021_fuzzing
+id: d26e5243-4fc8-5be4-b689-31f7c6ab6cb9
+status: test
+description: '같은 출처가 10분 안에 서로 다른 없는 경로 50개 이상 요청. 원본: Elastic Web Server Discovery or Fuzzing Activity / 바꾼 점: 원본 500건·250경로 → 10분 50경로 (ARTEX는 스캐너보다 적게 찔러서 2·3차 실측에 맞춤)'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_discovery_or_fuzzing_activity.toml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.enum
+  - attack.reconnaissance
+  - attack.t1595.003
+xetra:
+  sheet_id: R-021
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 4, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 4, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r021_notfound
+  group-by:
+    - ip
+  timespan: 10m
+  condition:
+    field: path
+    gte: 50
+falsepositives: [허가된 점검, 검색엔진 크롤러]
+level: medium

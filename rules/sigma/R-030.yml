@@ -1,0 +1,67 @@
+title: SQL 주입 문자열
+name: xetra_r030_sqli
+id: 5adf738c-abc3-5d28-bcf7-c3573bed1133
+status: test
+description: 'SQL 주입 문자열이 요청에 들어 있음. 원본: SigmaHQ web_sql_injection_in_access_logs + Elastic SQLi 룰 / 바꾼 점: 디코딩한 query_decoded로 보고, GET만 보던 조건을 뺌 (ARTEX는 PUT·POST로도 보냄). 404 제외는 원본 그대로'
+references:
+  - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_sql_injection_in_access_logs.yml
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/persistence_web_server_potential_sql_injection.toml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-030
+  signal: 공격 증거
+  verified:
+    r1: {tool: 90, browser: 0}
+    r2: {tool: 519, browser: 0}
+    r3: {tool: 833, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_query:
+    query_decoded|re: "(?i)(@@version|'1'\\s*=\\s*'1|=\\s*select[\\s(]|concat_ws\\(|concat\\(0x|innodb_table_stats|group_concat\\(|information_schema\\.|json_arrayagg\\(|\\bor\\s+1\\s*=\\s*1|order\\s+by\\s+\\d|select\\s+\\*\\s|select\\s+(database|version)\\(\\)|sleep\\(\\d|benchmark\\(|selectchar\\(|table_schema|union(\\s+all)?\\s+select|sqlite_master)"
+  sel_path:
+    path_decoded|re: "(?i)('\\s*(or|and)\\s|union(\\s+all)?\\s+select|sqlite_master|'--)"
+  filter_404:
+    status: 404
+  condition: (sel_query or sel_path) and not filter_404
+falsepositives: [SQL 문법을 검색어로 넣은 정상 사용자]
+level: medium
+---
+title: 같은 출처 SQL 주입 반복
+name: xetra_r030_sqli_burst
+id: e92543e3-7d37-52e9-a492-a117477f09f1
+status: test
+description: '같은 출처가 2분 안에 SQL 주입 8회 이상. 원본: Wazuh 31152 / 바꾼 점: 없음 (frequency 8, 120초 그대로)'
+references:
+  - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L184
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-030
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 12, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 19, browser_alerts: 0}
+  needs: []
+correlation:
+  type: event_count
+  rules:
+    - xetra_r030_sqli
+  group-by:
+    - ip
+  timespan: 2m
+  condition:
+    gte: 8
+falsepositives: [허가된 점검]
+level: high

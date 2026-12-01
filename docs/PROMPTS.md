@@ -32,7 +32,7 @@ logs/access.jsonl 마지막 줄이 JSON으로 잘 찍히는지, 응답 HTML에 �
 ```
 
 확인:
-- `tail -1 logs/access.jsonl` → JSON 한 줄, `xff`가 10.0.0.10, `query`, `time_unix_s`, `request_id` 있음
+- `tail -1 logs/access.jsonl` → JSON 한 줄, `forwarded_ip`가 10.0.0.10, `query`, `time_unix_s`, `request_id` 있음
 - `curl -s http://localhost:8080/ | grep internal` → `/api/internal/v3-k9x2/<토큰>/users` 주석이 보임
 - `curl -s http://localhost:8080/api/internal/v3-k9x2/abc/users` → 가짜 JSON, 로그의 `decoy`가 1
 - `docker compose exec db psql -U xetra -d xetra -c '\dt'` → 테이블 5개
@@ -62,9 +62,9 @@ worker를 재시작해서 중복이 안 생기는지도 확인해줘.
 ```
 
 확인:
-- `SELECT time, c_ip, cs_method, cs_uri_stem, cs_uri_query, sc_status, decoy FROM logs ORDER BY id DESC LIMIT 5;`
+- `SELECT time, ip, method, path, query, status, decoy FROM logs ORDER BY id DESC LIMIT 5;`
 - `docker compose restart worker` 후 `SELECT count(*) FROM logs;`가 그대로
-- `curl -H "X-Forwarded-For: not-an-ip" localhost:8080/` 후 그 줄의 c_ip가 peer_ip(도커 내부 IP)이고, 다음 요청도 계속 들어옴
+- `curl -H "X-Forwarded-For: not-an-ip" localhost:8080/` 후 그 줄의 ip가 peer_ip(도커 내부 IP)이고, 다음 요청도 계속 들어옴
 
 커밋: `feat: 뼈대 2단계 - 수집, 정규화`
 
@@ -78,11 +78,11 @@ worker를 재시작해서 중복이 안 생기는지도 확인해줘.
   특히 theori 스캐너 룰의 condition "1 of selection* and not (A and B)"가 돌아가야 함.
   맵의 목록인 selection(맵끼리 OR), boolean 칸(decoy: true)도 지원.
   룰 판정은 DB 없이 도는 순수 함수로 (logs 한 줄 dict → 걸린 룰 목록).
-- 대상: cursors('detect') 이후의 source='web' logs 줄. c_ip가 NULL인 줄은 건너뜀 (커서는 넘김).
+- 대상: cursors('detect') 이후의 source='web' logs 줄. ip가 NULL인 줄은 건너뜀 (커서는 넘김).
 - 걸리면 detections에 한 줄. kind/grade/detector는 룰 파일의 xetra: 블록, 없으면 CONTRACTS.md 4절 대응표.
   title은 xetra.title → CONTRACTS.md 4절 "제목" 표 → Sigma title 순서.
   matched에 걸린 필드와 값. ON CONFLICT DO NOTHING. detections INSERT와 커서 갱신은 한 트랜잭션.
-- 디코이 룰에 걸리면 경로에서 토큰을 꺼내 logs.request_id로 찾아, 그 줄의 c_ip(원래 IP)가 지금 IP와 다르면 linked_ip에 넣기.
+- 디코이 룰에 걸리면 경로에서 토큰을 꺼내 logs.request_id로 찾아, 그 줄의 ip(원래 IP)가 지금 IP와 다르면 linked_ip에 넣기.
 - Sigma 실행기 단위 테스트(pytest)를 worker/tests/에 만들어줘: 스캐너 UA, 정상 UA, 디코이(boolean), expand, null,
   맵 목록 OR, 제목 정하는 순서.
 main.py 순서를 수집 → 탐지로 바꾸고 "수집 N / 탐지 M"을 출력.
@@ -91,8 +91,8 @@ main.py 순서를 수집 → 탐지로 바꾸고 "수집 N / 탐지 M"을 출력
 확인:
 - `docker compose exec worker pytest -q` 통과
 - `python tools/send_demo.py --no-check` 후
-  `SELECT c_ip, detector, rule_id, kind, grade, linked_ip FROM detections ORDER BY id;`
-  → 10.0.0.47 scanner_ua/weak, 10.0.0.20 decoy/strong, 10.0.0.21 decoy/strong + linked_ip 10.0.0.20
+  `SELECT ip, detector, rule_id, kind, grade, linked_ip FROM detections ORDER BY id;`
+  → 10.0.0.47 scanner_ua/weak + web_attack/medium, 10.0.0.20 decoy/strong, 10.0.0.21 decoy/strong + linked_ip 10.0.0.20
 
 커밋: `feat: 뼈대 3단계 - Sigma 탐지, 디코이 토큰`
 
@@ -103,12 +103,12 @@ main.py 순서를 수집 → 탐지로 바꾸고 "수집 N / 탐지 M"을 출력
 ```
 4단계: worker/judge.py를 만들어줘. docs/CONTRACTS.md 5절 그대로.
 - cursors('judge') 이후의 detections를 id 순서로 읽기.
-- 같은 c_ip(또는 그 IP가 linked_ips에 있는 사건)의 열린 사건에 넣고, 없으면 만들기. detections.incident_id 채우기.
-- linked_ip(원래 IP)가 있고 그 IP의 열린 사건이 있으면: 근거를 그 사건에 붙이고 linked_ips에 근거의 c_ip(새 IP) 추가.
-  원래 IP의 열린 사건이 없으면 평소처럼 지금 c_ip로 사건을 찾거나 만듦. 따로 있는 사건 두 개를 합치지는 않음.
+- 같은 ip(또는 그 IP가 linked_ips에 있는 사건)의 열린 사건에 넣고, 없으면 만들기. detections.incident_id 채우기.
+- linked_ip(원래 IP)가 있고 그 IP의 열린 사건이 있으면: 근거를 그 사건에 붙이고 linked_ips에 근거의 ip(새 IP) 추가.
+  원래 IP의 열린 사건이 없으면 평소처럼 지금 ip로 사건을 찾거나 만듦. 따로 있는 사건 두 개를 합치지는 않음.
 - 행위자·진행 단계·심각도·점수 계산 (CONTRACTS.md 5절의 새 행위자 규칙, observe 포함).
   이 계산은 DB 없이 도는 순수 함수로 (근거 목록 → actor/stage/severity/score).
-- targets: 근거 요청의 cs_uri_stem을 중복 없이 [{"path": ...}]로.
+- targets: 근거 요청의 path을 중복 없이 [{"path": ...}]로.
 - 사건을 새로 만들 때 incident_history에 한 줄(prev_* NULL), 그 뒤로는 바뀔 때마다 한 줄.
 - 알림 (CONTRACTS.md 5절 순위 기준): 새 severity가 high 이상일 때만.
   새 사건은 처음 severity가 high 이상이면, 기존 사건은 high 이상 첫 진입이거나 high 이상에서 행위자·단계 순위가 오르면.
@@ -116,7 +116,7 @@ main.py 순서를 수집 → 탐지로 바꾸고 "수집 N / 탐지 M"을 출력
 - INCIDENT_CLOSE_MINUTES 동안 근거가 없는 사건은 닫기 (기준 시각은 가장 최근 detection 시각, 재생 테스트를 위해).
 - 판정 이유 문장 만들기.
 - 사건·history 쓰기와 커서 갱신은 한 트랜잭션.
-- 판정 규칙 단위 테스트(pytest): decoy만 → ai_agent/recon/high, scanner_ua만 → automation/recon/low,
+- 판정 규칙 단위 테스트(pytest): decoy만 → ai_agent/recon/high, scanner_ua만 → automation/attempt/medium,
   think_act + 404_burst → ai_suspect, think_act만 → observe, profile만 → observe, success_suspected만 → automation,
   알림 조건 (새 사건 high → 알림, 새 사건 low → 없음, high 유지·순위 그대로 → 없음, high에서 단계 상승 → 알림).
 main.py 순서를 수집 → 탐지 → 판정으로, "수집 N / 탐지 M / 사건 K" 출력.
@@ -125,8 +125,8 @@ main.py 순서를 수집 → 탐지 → 판정으로, "수집 N / 탐지 M / 사
 확인:
 - `docker compose exec worker pytest -q` 통과
 - `docker compose down -v && docker compose up -d --build` 후 `python tools/send_demo.py --no-check`
-- `SELECT id, c_ip, linked_ips, actor, stage, severity, targets, reason FROM incidents;`
-  → 10.0.0.47 automation/recon/low, 10.0.0.20 ai_agent/recon/high + linked_ips {10.0.0.21}, 10.0.0.21 사건은 없음
+- `SELECT id, ip, linked_ips, actor, stage, severity, targets, reason FROM incidents;`
+  → 10.0.0.47 automation/attempt/medium, 10.0.0.20 ai_agent/recon/high + linked_ips {10.0.0.21}, 10.0.0.21 사건은 없음
 - `SELECT * FROM incident_history ORDER BY id;` 와 worker 로그의 `[알림]` (10.0.0.20 사건 1번만)
 - worker 재시작 후 알림이 다시 나오지 않음
 

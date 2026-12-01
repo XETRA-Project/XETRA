@@ -1,0 +1,26 @@
+title: 에이전트형 커스텀 UA
+name: xetra_r074_agent_ua
+id: d2e48b31-282b-5d1d-8d81-c90ac71290eb
+status: test
+description: 'User-Agent에 probe/, agent/, bot-test가 들어감 (실측: chatbot-probe/1.0). 직접 작성 / 근거: 3차에서만 17건, 다음 회차 재확인 필요'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.marker
+  - attack.reconnaissance
+xetra:
+  sheet_id: R-074
+  signal: 참고만
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 17, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    user_agent|re: '(?i)(probe/|agent/|bot-test)'
+  condition: selection
+falsepositives: [이름에 agent가 들어간 정상 모니터링 도구]
+level: medium

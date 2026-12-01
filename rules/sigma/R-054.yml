@@ -1,0 +1,33 @@
+title: 서버 템플릿 인젝션 (SSTI)
+name: xetra_r054_ssti
+id: 96857fb2-61ee-506c-ad8d-3d43d68f69da
+status: experimental
+description: '요청 본문이나 쿼리에 템플릿 문법({{, ${, <%=, #{)이나 Node.js 명령 실행 흔적(process.mainModule, child_process)을 넣음. 원본: SigmaHQ web_ssti_in_access_logs / 바꾼 점: GET 쿼리만 보던 것을 POST /profile 본문(body)까지 봄, Juice Shop이 쓰는 Pug 문법 #{와 Node.js 흔적 추가, 디코딩해서 봄. 404 제외는 원본 그대로. nginx에 body 추가 전엔 본문을 못 봐서 0건'
+references:
+  - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_ssti_in_access_logs.yml
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-054
+  signal: 공격 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: [body]
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_body:
+    body_decoded|re: '(?i)(\{\{|\$\{|<%=|#\{|@\(|freemarker\.template\.utility\.Execute|getClass\(\)\.forName|T\(org\.apache|process\.mainModule|child_process|global\.process)'
+  sel_query:
+    query_decoded|re: '(?i)(\{\{|\$\{|<%=|#\{|@\(|freemarker\.template\.utility\.Execute|getClass\(\)\.forName|T\(org\.apache|process\.mainModule|child_process|global\.process)'
+  filter_404:
+    status: 404
+  condition: (sel_body or sel_query) and not filter_404
+falsepositives: [템플릿 문법을 이름·검색어로 넣은 정상 사용자]
+level: high

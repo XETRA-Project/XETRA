@@ -1,0 +1,30 @@
+title: AI 침투 도구 고유 UA
+name: xetra_r071_ai_framework_ua
+id: 5d3fd76b-699f-50c2-b053-afd6cb9719ad
+status: experimental
+description: 'ARTEX와 포크·비슷한 AI 침투 도구의 고유 User-Agent. 원본: Elastic LLM-Driven Penetration Testing Framework UA + MalwareMustDie ARTEX 묶음 포크 UA / 바꾼 점: 두 목록을 합침. UA는 바꾸기 쉬워서 안 걸린다고 안전한 건 아님'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/initial_access_llm_pentest_framework_user_agent.toml
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t4_generic_user_agents.yml#L58
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.marker
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-071
+  signal: 참고만
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    user_agent|re: '(?i)(^artex-|^mozilla/\S+ .*artex|\(artex\)|artexverify|^norma/|spa-api-recon|scopeweaver|antifox|cyberstrikeai|hexstrike-(http-framework|browseragent))'
+  condition: selection
+falsepositives: [같은 SDK(norma)를 쓰는 다른 정상 도구]
+level: critical

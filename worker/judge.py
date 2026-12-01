@@ -30,10 +30,10 @@ GRADE_POINTS = {"strong": 50, "medium": 20, "weak": 5}
 GRADE_RANK = {"weak": 0, "medium": 1, "strong": 2}
 
 SEVERITY = {
-    "ai_agent":   {"recon": "high",   "attempt": "critical", "success_suspected": "critical"},
-    "ai_suspect": {"recon": "medium", "attempt": "high",     "success_suspected": "critical"},
-    "automation": {"recon": "low",    "attempt": "medium",   "success_suspected": "high"},
-    "observe":    {"recon": "info",   "attempt": "info",     "success_suspected": "info"},
+    "ai_agent": {"recon": "high", "attempt": "critical", "success_suspected": "critical"},
+    "ai_suspect": {"recon": "medium", "attempt": "high", "success_suspected": "critical"},
+    "automation": {"recon": "low", "attempt": "medium", "success_suspected": "high"},
+    "observe": {"recon": "info", "attempt": "info", "success_suspected": "info"},
 }
 
 ACTOR_NAME = {"ai_agent": "AI 에이전트", "ai_suspect": "AI 의심", "automation": "자동화 도구", "observe": "관찰"}
@@ -63,7 +63,7 @@ class Verdict:
 def actor_of(kinds: set) -> str:
     if kinds & DECISIVE:
         return "ai_agent"
-    if kinds & AI_BEHAVIOR and len(kinds) >= 2:  # AI 행동 증거 + 그것과 다른 kind 1개 이상
+    if kinds & AI_BEHAVIOR and len(kinds) >= 2:   # AI 행동 증거 + 그것과 다른 kind 1개 이상
         return "ai_suspect"
     if len(kinds) == 1 and kinds <= OBSERVE_ONLY:
         return "observe"
@@ -144,10 +144,10 @@ def _close_idle(cur, clock) -> int:
 
 
 def _find_open(cur, ip):
-    """c_ip = ip 또는 ip = ANY(linked_ips)인 열린 사건. c_ip가 같은 쪽을 먼저"""
+    """ip = IP 또는 IP = ANY(linked_ips)인 열린 사건. ip가 같은 쪽을 먼저"""
     cur.execute(
-        "SELECT * FROM incidents WHERE closed = false AND (c_ip = %s OR %s = ANY(linked_ips)) "
-        "ORDER BY (c_ip = %s) DESC, id LIMIT 1",
+        "SELECT * FROM incidents WHERE closed = false AND (ip = %s OR %s = ANY(linked_ips)) "
+        "ORDER BY (ip = %s) DESC, id LIMIT 1",
         (ip, ip, ip),
     )
     return cur.fetchone()
@@ -163,12 +163,12 @@ def _evidence(cur, incident_id) -> list:
 
 
 def _target_path(cur, log_id):
-    """targets용 경로: 근거 줄의 cs_uri_stem 한 칸만 log_id로 가져옴"""
+    """targets용 경로: 근거 줄의 path 한 칸만 log_id로 가져옴"""
     if log_id is None:
         return None
-    cur.execute("SELECT cs_uri_stem FROM logs WHERE id = %s", (log_id,))
+    cur.execute("SELECT path FROM logs WHERE id = %s", (log_id,))
     r = cur.fetchone()
-    return r["cs_uri_stem"] if r else None
+    return r["path"] if r else None
 
 
 def _attach(cur, det) -> tuple:
@@ -176,20 +176,20 @@ def _attach(cur, det) -> tuple:
     if det["linked_ip"] is not None:
         inc = _find_open(cur, det["linked_ip"])
         if inc:
-            if det["c_ip"] != inc["c_ip"] and det["c_ip"] not in inc["linked_ips"]:
+            if det["ip"] != inc["ip"] and det["ip"] not in inc["linked_ips"]:
                 cur.execute(
                     "UPDATE incidents SET linked_ips = array_append(linked_ips, %s) WHERE id = %s "
-                    "RETURNING *", (det["c_ip"], inc["id"]))
+                    "RETURNING *", (det["ip"], inc["id"]))
                 inc = cur.fetchone()
             return inc, False
-    inc = _find_open(cur, det["c_ip"])
+    inc = _find_open(cur, det["ip"])
     if inc:
         return inc, False
     v = evaluate([Evidence(det["kind"], det["title"], det["grade"], det["detector"])])
     cur.execute(
-        "INSERT INTO incidents (c_ip, first_seen, last_seen, actor, stage, severity, score) "
+        "INSERT INTO incidents (ip, first_seen, last_seen, actor, stage, severity, score) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *",
-        (det["c_ip"], det["time"], det["time"], v.actor, v.stage, v.severity, v.score),
+        (det["ip"], det["time"], det["time"], v.actor, v.stage, v.severity, v.score),
     )
     return cur.fetchone(), True
 
@@ -234,7 +234,7 @@ def judge(conn) -> tuple:
         r = cur.fetchone()
         last_id = (r["last_id"] or 0) if r else 0
         cur.execute(
-            "SELECT id, log_id, c_ip, time, detector, title, grade, kind, linked_ip "
+            "SELECT id, log_id, ip, time, detector, title, grade, kind, linked_ip "
             "FROM detections WHERE id > %s ORDER BY id LIMIT %s", (last_id, BATCH))
         dets = cur.fetchall()
         for det in dets:
@@ -252,7 +252,7 @@ def judge(conn) -> tuple:
 def _notify(h) -> None:
     """뼈대: 콘솔 출력. 디스코드(DISCORD_WEBHOOK_URL)는 나중에"""
     prev = f"{h['prev_actor']}/{h['prev_stage']}/{h['prev_severity']} → " if h["prev_actor"] else ""
-    print(f"[알림] 사건 #{h['incident_id']} {h['c_ip']} {prev}{h['actor']}/{h['stage']}/{h['severity']} "
+    print(f"[알림] 사건 #{h['incident_id']} {h['ip']} {prev}{h['actor']}/{h['stage']}/{h['severity']} "
           f"| {h['reason']}")
 
 
@@ -261,7 +261,7 @@ def send_alerts(conn) -> int:
     sent = 0
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "SELECT h.*, i.c_ip FROM incident_history h JOIN incidents i ON i.id = h.incident_id "
+            "SELECT h.*, i.ip FROM incident_history h JOIN incidents i ON i.id = h.incident_id "
             "WHERE h.alerted_at IS NULL AND h.severity IN ('high', 'critical') ORDER BY h.id")
         for h in cur.fetchall():
             prev = (h["prev_actor"], h["prev_stage"], h["prev_severity"]) if h["prev_actor"] else None

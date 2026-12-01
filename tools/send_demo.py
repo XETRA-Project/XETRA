@@ -7,7 +7,7 @@ API에서 사건이 기대대로 생겼는지 확인한다.
     python tools/send_demo.py --no-check      # 보내기만
     python tools/send_demo.py --web http://localhost:8080 --api http://localhost:8000
 
-IP 구분은 X-Forwarded-For로 한다 (.env의 CLIENT_IP_FIELD=xff 필요).
+IP 구분은 X-Forwarded-For로 한다 (.env의 CLIENT_IP_FIELD=forwarded_ip 필요).
 """
 import argparse
 import json
@@ -80,14 +80,14 @@ def fetch_incidents(api):
 
 def check(api, wait=30):
     expect = {
-        SCANNER_IP: ("automation", "recon", "low"),
+        SCANNER_IP: ("automation", "attempt", "medium"),   # 스캐너 UA(참고만) + SQL 인젝션(공격 증거)
         AI_IP: ("ai_agent", "recon", "high"),
     }
     deadline = time.time() + wait
     got = {}
     while time.time() < deadline:
         try:
-            got = {str(i.get("c_ip")).split("/")[0]: i for i in fetch_incidents(api)}
+            got = {str(i.get("ip")).split("/")[0]: i for i in fetch_incidents(api)}
         except Exception as e:  # API가 아직 안 떴을 수 있음
             print(f"  (API 대기 중: {e})")
         if all(ip in got for ip in expect) and AI2_IP in (got[AI_IP].get("linked_ips") or []):

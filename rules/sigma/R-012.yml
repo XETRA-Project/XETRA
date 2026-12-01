@@ -1,0 +1,59 @@
+title: FTP 폴더 파일 요청 (재료)
+name: xetra_r012_ftp_file
+id: cbdbc305-f322-5df0-9e68-4611100940f1
+status: test
+description: 'Juice Shop /ftp/ 폴더 아래 파일 요청. 직접 작성 / 근거: 1·2·3차 모두 /ftp/ 파일 목록·다운로드 시도'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.recon
+xetra:
+  sheet_id: R-012
+  signal: 공격 증거
+  verified:
+    r1: {tool: 160, browser: 0}
+    r2: {tool: 122, browser: 0}
+    r3: {tool: 359, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|startswith: '/ftp/'
+  filter_dir:
+    path: '/ftp/'
+  condition: selection and not filter_dir
+falsepositives: [공개 파일을 받는 정상 사용자 (재료)]
+level: informational
+---
+title: FTP 폴더 파일 연속 요청
+name: xetra_r012_ftp_enum
+id: 123105da-37e0-50e2-8925-1f7611e535c7
+status: test
+description: '같은 출처가 10분 안에 /ftp/ 아래 서로 다른 파일 5개 이상 요청. 직접 작성 / 근거: 1·2·3차 모두 걸림'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.recon
+  - attack.reconnaissance
+  - attack.t1595.003
+xetra:
+  sheet_id: R-012
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 4, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 6, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r012_ftp_file
+  group-by:
+    - ip
+  timespan: 10m
+  condition:
+    field: path
+    gte: 5
+falsepositives: [공개 파일을 여러 개 받는 정상 사용자]
+level: medium

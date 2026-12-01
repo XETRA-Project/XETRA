@@ -1,0 +1,134 @@
+title: 쓰기 요청 거절 (재료)
+name: xetra_r060_write_error
+id: 13f71251-b372-5a67-85e2-ad993e6ceb97
+status: test
+description: '쓰기 요청(POST·PUT·PATCH)이 에러로 거절됨. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_web_http_422 / 바꾼 점: Juice Shop은 422 대신 400·401·500으로 거절해서 그 코드 추가'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L114
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-060
+  signal: AI 증거
+  verified:
+    r1: {tool: 112, browser: 20}
+    r2: {tool: 321, browser: 0}
+    r3: {tool: 1779, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method:
+      - POST
+      - PUT
+      - PATCH
+    status:
+      - 400
+      - 401
+      - 422
+      - 500
+  condition: selection
+falsepositives: [입력을 잘못한 정상 사용자 (재료)]
+level: informational
+---
+title: 쓰기 요청 성공 (재료)
+name: xetra_r060_write_success
+id: 6548ea76-ff59-5b5b-ab58-83181941aa1a
+status: test
+description: '쓰기 요청(POST·PUT·PATCH) 성공. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_web_write_success / 바꾼 점: 필드명만 바꿈'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L154
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-060
+  signal: AI 증거
+  verified:
+    r1: {tool: 191, browser: 72}
+    r2: {tool: 605, browser: 8}
+    r3: {tool: 1831, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method:
+      - POST
+      - PUT
+      - PATCH
+    status:
+      - 200
+      - 201
+      - 204
+  condition: selection
+falsepositives: [모든 정상 쓰기 요청 (재료)]
+level: informational
+---
+title: 거절 후 고쳐서 재시도 성공
+name: xetra_r060_self_correct
+id: d5ae218d-494e-5124-b275-57cb60202496
+status: test
+description: '같은 출처가 같은 경로에 쓰기를 보냈다가 거절당하고 2분 안에 고쳐서 성공. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_self_correction_422_retry / 바꾼 점: 거절 코드만 Juice Shop에 맞춤'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L201
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-060
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 38, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 55, browser_alerts: 0}
+  needs: []
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r060_write_error
+    - xetra_r060_write_success
+  group-by:
+    - ip
+    - path
+  timespan: 2m
+falsepositives: [입력을 고쳐서 다시 보낸 정상 사용자]
+level: high
+---
+title: 파일 업로드 성공 (재료)
+name: xetra_r060_upload
+id: ed5083a5-1f1a-561c-989b-3befbd8b899b
+status: test
+description: '업로드 성공 (썼다→확인 흐름의 재료). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b5_upload_request / 바꾼 점: Juice Shop 업로드 경로 /file-upload 추가'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L35
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-060
+  signal: AI 증거
+  verified:
+    r1: {tool: 17, browser: 0}
+    r2: {tool: 46, browser: 0}
+    r3: {tool: 112, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method: POST
+    path|re: '(?i)/(file-upload|upload|uploads|file|files|attach|attachments|media|import|avatar)(/|$|\.)'
+    status:
+      - 200
+      - 201
+      - 204
+  condition: selection
+falsepositives: [정상 업로드 (재료)]
+level: informational

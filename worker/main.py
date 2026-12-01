@@ -29,11 +29,11 @@ def main():
     print(f"[worker] 수집 룰: drop_paths={list(collect_rules.drop_paths)}, "
           f"drop_ips={[str(n) for n in collect_rules.drop_ips]}")
     rules = detect.load_rules()
-    print(f"[worker] 룰 {len(rules)}개: {', '.join(r.name for r in rules)}")
+    print(f"[worker] 탐지 룰 {len(rules)}개 (단일 {len(rules.singles)}, 상관 {len(rules.corrs)})")
     conn = db.connect()
     while True:
         try:
-            collect.collect(conn, ACCESS_LOG, CLIENT_IP_FIELD, collect_rules)  # 배치 로그는 collect가 출력
+            collect.collect(conn, ACCESS_LOG, CLIENT_IP_FIELD, collect_rules)   # 배치 로그는 collect가 출력
             d = detect.detect(conn, rules)
             j, k = judge.judge(conn)
             if d or j:

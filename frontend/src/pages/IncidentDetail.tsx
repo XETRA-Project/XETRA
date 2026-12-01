@@ -51,7 +51,7 @@ export default function IncidentDetail({ id, onBack }: { id: number; onBack: () 
         </div>
         <dl className="facts">
           <dt>사건</dt><dd>#{inc.id} · 점수 {inc.score}</dd>
-          <dt>IP</dt><dd>{inc.c_ip}</dd>
+          <dt>IP</dt><dd>{inc.ip}</dd>
           {inc.linked_ips.length > 0 && <><dt>연결된 IP</dt><dd>{inc.linked_ips.join(", ")} <span className="muted">(디코이 토큰으로 연결)</span></dd></>}
           <dt>시간</dt><dd>{fmtTime(inc.first_seen)} ~ {fmtTime(inc.last_seen)}</dd>
         </dl>
@@ -113,17 +113,17 @@ export default function IncidentDetail({ id, onBack }: { id: number; onBack: () 
             {logs.map((l) => (
               <tr key={l.id}>
                 <td>{fmtTime(l.time, false)}</td>
-                <td>{l.c_ip ?? "-"}</td>
+                <td>{l.ip ?? "-"}</td>
                 <td>
-                  <code>{l.cs_method ?? ""} {l.cs_uri_stem ?? ""}{l.cs_uri_query ? `?${l.cs_uri_query}` : ""}</code>
+                  <code>{l.method ?? ""} {l.path ?? ""}{l.query ? `?${l.query}` : ""}</code>
                   {l.decoy && <DecoyChip count={1} />}
                   <details>
                     <summary>원본 보기</summary>
                     <pre>{JSON.stringify(l.raw, null, 2)}</pre>
                   </details>
                 </td>
-                <td>{l.sc_status ?? "-"}</td>
-                <td className="ua">{l.cs_user_agent ?? "-"}</td>
+                <td>{l.status ?? "-"}</td>
+                <td className="ua">{l.user_agent ?? "-"}</td>
               </tr>
             ))}
           </tbody>

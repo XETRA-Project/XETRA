@@ -1,0 +1,68 @@
+title: 정찰·스캐너 UA
+name: xetra_r072_recon_ua
+id: 7371e57a-c218-5158-8262-9c4edf4f2c68
+status: test
+description: '정찰·스캐너 도구 User-Agent ("스캐너다" 판별용, ARTEX 확정용 아님). 원본: SigmaHQ web_susp_useragents + Elastic unusual user agents / 바꾼 점: 2차 실측 "Mozilla/5.0 recon" 추가, 오탐이 큰 zap·burp는 뺌'
+references:
+  - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_susp_useragents.yml
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_user_agents.toml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.marker
+  - attack.reconnaissance
+  - attack.t1595.002
+xetra:
+  sheet_id: R-072
+  signal: 참고만
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 202, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_ours:
+    user_agent: 'Mozilla/5.0 recon'
+  sel_scanner:
+    user_agent|re: '(?i)(commix/|feroxbuster/|fuzz faster u fool|^fuzz|gobuster/|nikto|nmap|recon-ng/v|sqlmap/|whatweb/|wfuzz/|wpscan|zgrab/|nessus|masscan|dirbuster|dirsearch|hydra|w3af|arachni|skipfish|openvas|acunetix|nuclei)'
+  condition: sel_ours or sel_scanner
+falsepositives: [회사가 허가한 취약점 점검]
+level: medium
+---
+title: 자동화 브라우저·가짜 UA
+name: xetra_r072_automation_ua
+id: bb69bbe5-773e-5d75-a63d-5c90ade6f485
+status: test
+description: '자동화 브라우저(HeadlessChrome·PhantomJS·Selenium 등)나 실제 브라우저가 보내지 않는 UA(빈 Mozilla/5.0, KHTML 빠진 Chrome, 버전 2자리 이하 Chrome). 원본: Elastic OpenAI ChatGPT Enterprise Authentication from a Suspicious User Agent / 바꾼 점: 인증 로그 → 웹 접근 로그. 목록 중 자동화 브라우저만 가져옴(curl·python은 R-080이 봄). 우리 실측 가짜 UA 3종 추가'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/integrations/openai_chatgpt_enterprise/initial_access_openai_chatgpt_enterprise_suspicious_user_agent.toml#L87
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.marker
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-072
+  signal: 참고만
+  verified:
+    r1: {tool: 468, browser: 0}
+    r2: {tool: 820, browser: 0}
+    r3: {tool: 1493, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_headless:
+    user_agent|re: '(?i)(headlesschrome|phantomjs|selenium|puppeteer|playwright|webdriver)'
+  sel_bare:
+    user_agent: 'Mozilla/5.0'
+  sel_no_khtml:
+    user_agent|re: '^Mozilla/5\.0 \([^)]*\) AppleWebKit/[\d.]+ Chrome/'
+  sel_short_ver:
+    user_agent|re: 'Chrome/\d+(\.\d+)? Safari/'
+  condition: sel_headless or sel_bare or sel_no_khtml or sel_short_ver
+falsepositives: [화면 캡처·모니터링용 헤드리스 브라우저]
+level: medium

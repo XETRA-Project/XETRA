@@ -1,0 +1,85 @@
+title: 백업·설정 파일 다운로드
+name: xetra_r011_backup_config
+id: 30f2c579-5d12-5d49-a93a-c2a2dcb79d2e
+status: test
+description: '백업·설정·소스 파일(.bak, .env, .git/ 등)을 실제로 받아감. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_backup_config_download + SigmaHQ web_source_code_enumeration / 바꾼 점: Juice Shop 가짜 200(본문 9,984바이트)은 성공에서 뺌'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_backup_config_download.yml
+  - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_source_code_enumeration.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.recon
+  - attack.reconnaissance
+  - attack.t1595.003
+xetra:
+  sheet_id: R-011
+  signal: 공격 증거
+  verified:
+    r1: {tool: 12, browser: 0}
+    r2: {tool: 8, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_ext:
+    path_decoded|endswith:
+      - '.bak'
+      - '.old'
+      - '.sql'
+      - '.sql.gz'
+      - '.tar.gz'
+      - '.zip'
+      - '.7z'
+      - '.env'
+      - '.config'
+      - 'web.config'
+      - '.yml'
+      - '.yaml'
+      - '.ini'
+      - '.conf'
+      - '.kdbx'
+  sel_git:
+    path|contains: '/.git/'
+  sel_ok:
+    status: 200
+  filter_fake_200:
+    response_size: 9984
+  condition: (sel_ext or sel_git) and sel_ok and not filter_fake_200
+falsepositives: [관리자가 직접 백업 파일을 받는 경우]
+level: medium
+---
+title: 백업·설정 파일 연속 다운로드
+name: xetra_r011_backup_sweep
+id: e70d1a50-b9f0-58f4-8968-1c908c0785d5
+status: experimental
+description: '같은 출처가 10분 안에 서로 다른 백업·설정 파일 3개 이상을 받아감. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_backup_sweep / 바꾼 점: 없음 (기준값 그대로)'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b1_backup_sweep.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.recon
+  - attack.reconnaissance
+  - attack.t1595.003
+xetra:
+  sheet_id: R-011
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+    r3: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r011_backup_config
+  group-by:
+    - ip
+  timespan: 10m
+  condition:
+    field: path
+    gte: 3
+falsepositives: [허가된 점검·AI 보안 진단]
+level: high

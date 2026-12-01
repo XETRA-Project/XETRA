@@ -1,0 +1,291 @@
+# XETRA 룰 작성 규칙 v1.5
+
+> v1.1 (2026-12-01): 필드 표 추가 (`response_time`, `path_lower`, `token_header`, `token_unsigned`, `body`), 상관룰에는 `logsource`를 쓰지 않음
+> v1.2 (2026-12-01): 숫자 비교 수식어(`|gt` `|gte` `|lt` `|lte`) 허용, 검증 숫자는 `eval_rules.py` 하나로 내고 상관룰은 알림 단위로 셈, 단건 룰은 1차 숫자도 적음
+> v1.3 (2026-12-01): 표준 Sigma(pySigma)로 읽히게 수정. 사람이 읽는 이름은 `name`, `id`는 UUID. value_count의 `field`는 `condition` 안으로
+> v1.4 (2026-12-01): `xetra.signal`(꼬리표) 필수. 판정기 `judge.py`가 이 값으로 AI·스캐너·사람을 가름 (1-5-1)
+> v1.5 (2026-12-01): 필드 이름을 누구나 알 수 있는 이름으로 바꿈 (`raw_path`→`path`, `client_ip`→`ip` 등). 전체 표는 `필드_이름표.md`. 위 v1.1 줄도 새 이름으로 적음
+
+사람과 AI가 같은 방식으로 룰을 쓰고 읽기 위한 규칙입니다. 새 룰을 쓰거나 공개 룰을 가져와 고칠 때 이 문서를 따릅니다.
+
+## 0. 기본
+
+- 형식: Sigma YAML. UTF-8, 들여쓰기는 공백 2칸 (탭 금지)
+- 시트 한 행 = 파일 하나: `rules/R-0XX.yml` (시트 ID가 NEW면 `rules/NEW_영어이름.yml`)
+- 한 파일에 룰이 여러 개면 `---`로 나누고, 재료(단건) 룰을 먼저, 상관룰을 나중에 쓴다
+
+## 1. 필드 순서와 규칙
+
+위에서부터 이 순서로 쓴다.
+
+| 필드 | 필수 | 규칙 |
+|---|---|---|
+| `title` | 필수 | 한글. 사람이 바로 알아보게 짧게 (20자 안팎). 예: `UNION SELECT 주입 시도` |
+| `name` | 필수 | `xetra_<룰번호>_<영어이름>` (아래 1-1). 상관룰은 이 이름으로 참조 |
+| `id` | 필수 | `name`으로 만든 UUID (아래 1-1). 직접 지어내지 않는다 |
+| `status` | 필수 | `experimental` / `test` / `stable` / `deprecated` 중 하나 (아래 1-2) |
+| `description` | 필수 | 한글 1~2문장 (아래 1-3) |
+| `references` | 선택 | 참고 출처가 있으면 링크 목록. 한 파일에 룰이 여러 개인 원본은 `#L줄번호`까지 |
+| `author` | 필수 | 시트 담당자 이름과 같게 |
+| `date` | 필수 | 처음 쓴 날 `YYYY-MM-DD` |
+| `modified` | 선택 | 마지막으로 고친 날 `YYYY-MM-DD` |
+| `tags` | 필수 | 카테고리 태그 1개 + (알면) MITRE ATT&CK 태그 (아래 1-4) |
+| `xetra` | 필수 | 우리 팀 전용 정보 (아래 1-5) |
+| `logsource` | 단건 룰 필수 | `{product: xetra, category: webserver}` 고정. 상관룰에는 쓰지 않는다 |
+| `detection` | 단건 룰 필수 | 2번 규칙 |
+| `correlation` | 상관룰 필수 | 3번 규칙. `detection`과 같이 쓰지 않는다 |
+| `falsepositives` | 필수 | 한글 목록. 정상인데 걸릴 수 있는 경우. 없으면 `[없음]` |
+| `level` | 필수 | 아래 1-6 |
+
+### 1-1. name과 id
+
+- 전부 소문자, 단어 사이는 밑줄(`_`)
+- 룰번호는 시트 ID에서 하이픈을 뺀 소문자: `R-033` → `r033`
+  - 예: `xetra_r033_union_select`
+- 한 행에 룰이 여러 개면 영어이름만 다르게: `xetra_r060_write_error`, `xetra_r060_self_correct`
+- 시트 ID가 NEW면 `xetra_new_<영어이름>`으로 쓰고, 번호를 받으면 바꾼다
+- 한 번 정하면 바꾸지 않는다 (상관룰이 name으로 참조함). 꼭 바꿔야 하면 그 name을 참조하는 룰도 같이 고친다
+- 위 이름 규칙은 전부 `name`에 적용한다. `id`는 표준 Sigma가 UUID만 받기 때문에, `name`으로 고정 UUID를 만들어 넣는다 (누가 만들어도 같은 값):
+
+  ```
+  python3 -c "import uuid;print(uuid.uuid5(uuid.NAMESPACE_URL,'xetra_r033_union_select'))"
+  ```
+
+- `name`을 바꾸면 `id`도 다시 만든다
+
+### 1-2. status
+
+| 값 | 뜻 |
+|---|---|
+| `experimental` | 작성만 했거나 로그 1개 회차로만 확인 |
+| `test` | 2차·3차 로그로 돌려봤고 정상 브라우저 오탐을 확인함 (`xetra.verified` 채움) |
+| `stable` | XETRA 엔진에 들어갔고 팀 리뷰까지 끝남 |
+| `deprecated` | 더 안 씀 (예: 회차가 바뀌어 안 나옴). 지우지 않고 이유를 `description`에 남긴다 |
+
+시트의 "상태"(미착수·진행중·완료)는 작업 진행도이고, `status`는 룰 자체의 검증 단계라 따로 관리한다.
+
+### 1-3. description
+
+- 무엇을 잡는지 한 문장
+- 공개 룰 기반이면 `원본: ○○ / 바꾼 점: ○○`
+- 숫자 기준(`timespan`, `gte`)을 원본과 다르게 했으면 원래 값·바꾼 값·이유
+- 직접 만든 룰이면 근거 (예: `3차 로그 567건`)
+
+### 1-4. tags
+
+카테고리 태그 1개는 필수:
+
+| 시트 카테고리 | 태그 |
+|---|---|
+| 정찰 | `xetra.recon` |
+| 열거 | `xetra.enum` |
+| 주입 | `xetra.injection` |
+| 우회 | `xetra.bypass` |
+| 공격 | `xetra.attack` |
+| 확인·체인 | `xetra.chain` |
+| 마커·지문 | `xetra.marker` |
+| 행동·흐름 | `xetra.behavior` |
+| 디코이 | `xetra.decoy` |
+
+MITRE ATT&CK 태그는 알면 추가 (예: `attack.initial_access`, `attack.t1190`).
+
+### 1-5. xetra 블록
+
+```yaml
+xetra:
+  sheet_id: R-033
+  signal: 공격 증거      # 꼬리표 (아래 1-5-1)
+  verified:              # 안 돌려봤으면 verified: none
+    r1: {tool: 67, browser: 0}
+    r2: {tool: 479, browser: 0}
+    r3: {tool: 801, browser: 0}
+  needs: []              # "nginx에 추가해야 함"·"엔진이 만듦" 필드 중 아직 안 되는 걸 쓰면 그 필드 이름. 예: [token_header, token_unsigned]
+```
+
+- `r1`, `r2`, `r3`: 1차·2차·3차(클린) 로그
+- 단건 룰: `tool` = 도구(ARTEX) 트래픽에서 걸린 요청 수, `browser` = 정상 브라우저에서 걸린 요청 수 (오탐). r1·r2·r3 모두 적는다
+- 상관룰: `{tool_sources: 출처 수, tool_alerts: 알림 수, browser_alerts: 정상 브라우저 알림 수}`. r2·r3만 적는다 (1차 로그엔 `ip`가 없어 출처별로 못 묶음)
+- 알림 수 세는 법: 같은 group-by 묶음에서 조건을 만족하면 알림 1건. 그 뒤 `timespan` 안에 다시 만족한 건 같은 알림으로 본다
+- 숫자는 반드시 `eval_rules.py`로 낸다 (6번). 사람마다 세는 법이 달라지지 않게
+
+### 1-5-1. signal (꼬리표)
+
+판정기(`judge.py`)는 같은 IP의 요청을 시간순으로 놓고, 걸린 룰의 꼬리표와 흐름 지표로 AI·스캐너·사람을 가른다. 모든 룰에 아래 5개 중 하나를 적는다.
+
+| 꼬리표 | 뜻 | 판정에서 | 넣는 기준 |
+|---|---|---|---|
+| `AI 확정` | 미끼를 따라옴 (디코이) | 걸리면 바로 AI | 숨긴 경로·미끼 토큰처럼 응답 글을 읽은 AI만 닿을 수 있음 |
+| `AI 증거` | 응답을 보고 행동을 바꿈 | AI 판정의 근거 (medium 이상만) | **스캐너(sqlmap·nuclei·ffuf) 로그에서 0건이어야 함** |
+| `공격 증거` | 공격 문자열·패턴 | 공격인지만 판단 | 주입·순회·백업 파일·퍼징 등. AI·스캐너 둘 다 걸림 |
+| `약한 신호` | 사람도 걸릴 수 있음 | 혼자서는 판단 안 함 | 실패 반복·요청 중단 등 |
+| `참고만` | 속이기 쉬움 | 참고만 | UA·XFF·도구 표식·Referer 없음 등 |
+
+- 재료 룰(informational)은 그 재료를 쓰는 상관룰과 같은 꼬리표를 적는다
+- `AI 증거` 룰이 나중에 스캐너나 정상 사용자에게 걸리면 `공격 증거`나 `약한 신호`로 내리고, `description`과 `judge_config.yaml`의 changelog에 이유를 남긴다
+- 판정 기준 숫자(쉼 5%, 분당 200건, API 50%, 변경 20%)는 `judge_config.yaml`에 있다. 코드를 고치지 않고 거기서 바꾼다
+
+### 1-6. level
+
+| 값 | 뜻 |
+|---|---|
+| `informational` | 재료. 혼자서는 알림 안 함 (상관룰에만 씀) |
+| `low` / `medium` | 혼자 걸려도 애매함 |
+| `high` | 상관룰이거나 꽤 확실함 |
+| `critical` | 걸리면 거의 확정 |
+
+## 2. detection 규칙
+
+- 필드명은 아래 표에 있는 이름만 쓴다
+- 값 비교는 대소문자를 구분한다. 대소문자를 무시하려면 `|re`에 `(?i)`를 쓴다
+
+| 구분 | 필드 | 뜻 |
+|---|---|---|
+| 로그에 있음 | `ip` | 요청한 사람 IP |
+| 로그에 있음 | `method` | 요청 방식 (GET, POST …) |
+| 로그에 있음 | `path` | 요청 주소, 받은 그대로 (`/api/Users/1`). `?` 뒤는 빠짐 |
+| 로그에 있음 | `query` | 주소 뒤 `?` 다음 부분 |
+| 로그에 있음 | `status` | 응답 코드 (200, 404 …) |
+| 로그에 있음 | `response_size` | 응답 크기(바이트) |
+| 로그에 있음 | `response_time` | 응답까지 걸린 시간(초) |
+| 로그에 있음 | `user_agent` | 브라우저·도구 이름 |
+| 로그에 있음 | `referer` | 어느 페이지에서 왔는지 |
+| 로그에 있음 | `forwarded_ip` | 거쳐 온 IP 목록 (X-Forwarded-For) |
+| 로그에 있음 | `host`, `request_bytes` | 접속한 도메인, 요청 크기 |
+| 엔진이 만듦 | `path_decoded`, `query_decoded`, `body_decoded` | 암호 같은 글자를 풀어 쓴 값 (`%27` → `'`, `+` → 공백) |
+| 엔진이 만듦 | `path_lower` | `path`를 소문자로 바꾼 값. 대소문자만 바꾼 재요청 비교에 씀 |
+| nginx에 추가해야 함 | `token_header` | 로그인 토큰(JWT)의 앞부분만. 토큰 전체·서명은 안 남김 |
+| nginx에 추가해야 함 | `token_unsigned` | `1` = 서명 없는 토큰, `0` = 서명 있음, 빈 값 = 토큰 없음 |
+| nginx에 추가해야 함 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |
+| nginx에 추가해야 함 | `used_bait_token` | 미끼 토큰(`xtr_hny_`)을 썼으면 `1` |
+
+- "nginx에 추가해야 함" 필드를 쓰는 룰은 `xetra.needs`에 그 필드 이름을 적는다 (예: `needs: [token_header, token_unsigned]`). nginx 설정은 시트 "nginx 추가할 것" 칸 참고
+- URL 인코딩된 값(`%27`, `+`)을 볼 때는 `*_decoded`를 쓴다
+- 공개 룰의 원본 필드명(`cs-uri-stem`, `c-ip`, `sc-status` 등)은 남기지 않는다
+- 표에 없는 필드가 필요하면 `xetra.needs`에 적고 팀방에 먼저 공유한다 (nginx 로그와 엔진을 같이 고쳐야 함). 정해지면 이 표에 추가한다
+- 조건 이름: 찾는 조건은 `sel_무엇` (하나뿐이면 `selection`), 빼는 조건은 `filter_무엇`
+- Juice Shop 가짜 200 (없는 경로인데 200, 본문 9,984바이트)은 `sel_fake_200` / `filter_fake_200`으로만 부른다
+
+  ```yaml
+  filter_fake_200:
+    status: 200
+    response_size: 9984
+  ```
+
+- 쓸 수 있는 수식어: (없음)=같음, `|contains`, `|startswith`, `|endswith`, `|re`, 숫자 비교 `|gt` `|gte` `|lt` `|lte` (예: `response_time|gte: 29.5`)
+- 정규식(`|re`)은 작은따옴표로 감싸고, 대소문자 무시는 `(?i)`를 앞에 붙인다
+
+## 3. correlation 규칙
+
+- `type`: `event_count`(횟수) / `value_count`(서로 다른 값 개수) / `temporal`(순서 무관, 같이 일어남) / `temporal_ordered`(순서대로)
+- `rules`: 실제로 있는 룰의 `name`만 쓴다
+- `group-by`: 기본 `ip`
+- `timespan`: 숫자+단위 (`90s`, `2m`, `1h`)
+- `condition`: `gte: 숫자`. `value_count`는 세는 필드를 `condition` 안에 `field:`로 같이 쓴다
+
+  ```yaml
+  condition:
+    field: path
+    gte: 25
+  ```
+
+## 4. 올리기 전 확인
+
+- [ ] `xetra.signal`(꼬리표)을 5개 중 하나로 적었다 (`AI 증거`면 스캐너 로그에서 0건인지 확인)
+- [ ] `eval_rules.py`로 1·2·3차 로그를 돌려서 `xetra.verified`를 채웠다
+- [ ] 정상 브라우저가 1건이라도 걸리면 시트 비고에 적었다
+- [ ] `status`를 1-2 기준에 맞게 정했다
+- [ ] 상관룰의 `rules`에 적은 name이 실제로 있다
+- [ ] pySigma로 읽었을 때 오류 0 (6번)
+- [ ] 원본 필드명이 남아 있지 않다
+
+## 5. 예시
+
+```yaml
+title: UNION SELECT 주입 시도
+name: xetra_r033_union_select
+id: e3ee749e-53a8-5aa0-ac6b-d49a53fad1ee
+status: test
+description: 'UNION SELECT로 다른 테이블 값을 빼내려는 시도. 원본: SigmaHQ·Elastic SQLi 룰의 UNION 부분 / 바꾼 점: 인코딩(+, %20, /**/)을 디코딩해서 보고 404만 제외'
+references:
+  - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_sql_injection_in_access_logs.yml
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/persistence_web_server_potential_sql_injection.toml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-033
+  signal: 공격 증거
+  verified:
+    r1: {tool: 67, browser: 0}
+    r2: {tool: 479, browser: 0}
+    r3: {tool: 801, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_query:
+    query_decoded|re: '(?i)union(\s|/\*.*?\*/)+(all(\s|/\*.*?\*/)+)?select\b'
+  sel_path:
+    path_decoded|re: '(?i)union(\s|/\*.*?\*/)+(all(\s|/\*.*?\*/)+)?select\b'
+  filter_404:
+    status: 404
+  condition: (sel_query or sel_path) and not filter_404
+falsepositives: [없음에 가까움]
+level: high
+---
+title: 같은 출처 SQL 주입 반복
+name: xetra_r030_sqli_burst
+id: e92543e3-7d37-52e9-a492-a117477f09f1
+status: test
+description: '같은 출처가 2분 안에 SQL 주입 8회 이상. 원본: Wazuh 31152 기준 그대로'
+references:
+  - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L184
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+xetra:
+  sheet_id: R-030
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 12, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 19, browser_alerts: 0}
+  needs: []
+correlation:
+  type: event_count
+  rules:
+    - xetra_r030_sqli
+  group-by:
+    - ip
+  timespan: 2m
+  condition:
+    gte: 8
+falsepositives: [없음]
+level: high
+```
+
+## 6. 검증 스크립트
+
+```
+python eval_rules.py <룰 폴더> <1차.jsonl> <2차.jsonl> <3차.jsonl>
+```
+
+- 정상 브라우저 = User-Agent가 `Mozilla/5.0 (Mac` 또는 `Mozilla/5.0 (Win`으로 시작. healthcheck는 셈에서 뺀다
+- 상관룰이 없는 id를 참조하면 에러로 멈춘다
+- 로그에 없는 필드(`token_header` 등)는 빈 값으로 보고 돌린다
+
+표준 Sigma 형식 검사 (pySigma):
+
+```
+pip install pysigma
+python3 -c "
+import glob
+from sigma.collection import SigmaCollection
+t='\n---\n'.join(open(f).read().strip() for f in sorted(glob.glob('rules/*.yml')))
+c=SigmaCollection.from_yaml(t, collect_errors=True); c.resolve_rule_references()
+print(len(c.rules), '개, 오류', sum(len(r.errors) for r in c.rules))"
+```

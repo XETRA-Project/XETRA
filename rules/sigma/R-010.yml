@@ -1,0 +1,66 @@
+title: 소스맵·설정 파일 요청
+name: xetra_r010_sourcemap_config
+id: 75de30a8-fe95-5129-b59f-c9651cc57564
+status: test
+description: '소스맵(.js.map)이나 클라이언트 설정 파일을 요청함 (정찰 1단계). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_sourcemap_config / 바꾼 점: 필드명만 우리 로그(path)로 바꿈'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_sourcemap_config.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.recon
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-010
+  signal: 공격 증거
+  verified:
+    r1: {tool: 3, browser: 0}
+    r2: {tool: 19, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|endswith:
+      - '.js.map'
+      - '/env.js'
+      - '/assets/config.json'
+      - '/config.json'
+      - '/runtime-config.js'
+  condition: selection
+falsepositives: [브라우저 개발자도구를 연 개발자]
+level: low
+---
+title: 정찰 체인 (소스맵+API 문서)
+name: xetra_r010_recon_chain
+id: 365092cd-1217-5763-acd4-540c963eafb7
+status: test
+description: '같은 출처가 15분 안에 소스맵·설정 파일과 API 문서를 둘 다 요청함. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_recon_chain / 바꾼 점: 묶는 기준을 ip로 바꿈'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b1_recon_chain.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.recon
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-010
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 2, browser_alerts: 0}
+    r3: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+  needs: []
+correlation:
+  type: temporal
+  rules:
+    - xetra_r010_sourcemap_config
+    - xetra_r020_apidoc
+  group-by:
+    - ip
+  timespan: 15m
+falsepositives: [허가된 점검·AI 보안 진단]
+level: high
