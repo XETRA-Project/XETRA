@@ -1,0 +1,28 @@
+# XETRA 판정 기준 (judge.py가 읽음)
+# 숫자를 바꾸면 코드를 고치지 않아도 판정이 바뀝니다. 바꾼 이유는 아래 changelog에 적어 주세요.
+
+thresholds:
+  pause_min_s: 2          # '생각하는 쉼'으로 보는 간격 (초) 하한
+  pause_max_s: 30         # 상한
+  pause_ratio: 0.05       # 쉼 비율이 이 이상이면 '생각하는 쉼' (ARTEX 9~14%, 스캐너 0~1%, 사람 6~12%)
+  rpm_max: 200            # 분당 요청이 이 미만이어야 '생각하는 쉼'으로 인정 (nuclei 약 2,570)
+  api_ratio: 0.5          # /api·/rest 비율 이상이면 '앱 집중' (ARTEX 63~87%, nuclei 4%)
+  write_ratio: 0.2        # 데이터 변경(POST·PUT·PATCH·DELETE) 비율 이상이면 '앱 집중' (ARTEX 25~52%, 스캐너 0~8%)
+  min_requests: 20        # 요청이 이보다 적은 세션은 흐름 지표를 안 봄
+  session_idle_s: 1800    # 같은 출처라도 이 초 이상 조용하면 다른 세션
+
+# 룰 파일의 xetra.signal(꼬리표) 값이 판정에서 하는 역할
+signals:
+  AI 확정:   {role: confirm,   desc: "미끼를 따라옴 (디코이) — 걸리면 바로 AI"}
+  AI 증거:   {role: ai,        desc: "응답을 보고 행동을 바꿈 — 스캐너 로그에서 0건이어야 함"}
+  공격 증거: {role: attack,    desc: "공격 문자열·패턴 — AI·스캐너 둘 다 걸림, 공격인지만 판단"}
+  약한 신호: {role: weak,      desc: "사람도 걸릴 수 있음 — 혼자서는 판단 안 함"}
+  참고만:    {role: reference, desc: "UA·XFF처럼 속이기 쉬움 — 참고만"}
+
+# 판정에 넣는 룰 등급 (informational = 재료 룰이라 판정에 직접 안 씀)
+ai_levels: [medium, high, critical]      # AI 증거 룰은 이 등급만 AI 근거로 셈 (low인 API 문서 조회는 스캐너도 함)
+attack_levels: [low, medium, high, critical]
+
+changelog:
+  - "2026-12-01: 최초 작성. ARTEX 2·3차 + sqlmap·nuclei 기준 로그 + 정상 브라우저(1·2차)로 정함"
+  - "2026-12-01: R-081(실패 반복)을 약한 신호로 — 1차 정상 브라우저 1명이 로그인 전 화면에서 걸림"
