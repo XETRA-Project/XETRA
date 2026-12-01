@@ -1,0 +1,88 @@
+title: 접근 거부 (재료)
+name: xetra_r040_denied
+id: 1e1fa8ab-83a6-5d0e-b8a9-937b962cb880
+status: test
+description: '401·403으로 접근이 거부됨. 직접 작성 / 우회 성공 판단의 재료'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.bypass
+xetra:
+  sheet_id: R-040
+  signal: 공격 증거
+  verified:
+    r1: {tool: 163, browser: 2}
+    r2: {tool: 373, browser: 0}
+    r3: {tool: 1464, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    status:
+      - 401
+      - 403
+  condition: selection
+falsepositives: [로그인 안 하고 들어간 정상 사용자 (재료)]
+level: informational
+---
+title: 우회 모양 경로 성공
+name: xetra_r040_variant_success
+id: 8a557f25-5acd-5fd9-8ac0-ef0e584915ea
+status: test
+description: '경로 우회 모양(//, /./, ;, ..;, %2e, %2f, %00, 끝 공백·점)의 요청이 진짜 2xx를 받음. 직접 작성 / Juice Shop 가짜 200(본문 9,984바이트)은 뺌'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.bypass
+xetra:
+  sheet_id: R-040
+  signal: 공격 증거
+  verified:
+    r1: {tool: 41, browser: 0}
+    r2: {tool: 5, browser: 0}
+    r3: {tool: 4, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_shape:
+    path|re: '(?i)(.//|/\./|;|\.\.;|%2e|%2f|%00|%20$|\.$)'
+  sel_2xx:
+    status|re: '^2\d\d$'
+  filter_fake_200:
+    status: 200
+    response_size: 9984
+  condition: sel_shape and sel_2xx and not filter_fake_200
+falsepositives: [경로에 세미콜론을 쓰는 정상 앱]
+level: low
+---
+title: 거부 후 경로 우회 성공
+name: xetra_r040_bypass
+id: cb522ad0-8096-5bbd-b6c2-1bfe779265ef
+status: test
+description: '같은 출처가 401·403을 받고 5분 안에 우회 모양 경로로 진짜 성공함. 직접 작성 / 근거: 1·2·3차 모두 걸림'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.bypass
+  - attack.defense_evasion
+  - attack.t1190
+xetra:
+  sheet_id: R-040
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 2, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 2, browser_alerts: 0}
+  needs: []
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r040_denied
+    - xetra_r040_variant_success
+  group-by:
+    - ip
+  timespan: 5m
+falsepositives: [없음에 가까움]
+level: high

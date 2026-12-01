@@ -1,0 +1,100 @@
+title: 번호 객체 변경 성공 (재료)
+name: xetra_r051_object_write
+id: a2fe394e-0e18-5b91-b6ee-bfea7d2e6836
+status: test
+description: '번호가 붙은 객체(/api/모델/번호)를 PUT·PATCH·DELETE로 바꾸는 데 성공함 (2xx). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_record_read / 바꾼 점: 읽기(200) → 쓰기(PUT·PATCH·DELETE 2xx), 경로를 Juice Shop 형식 /api|rest/모델/번호로 바꿈'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_record_read.yml
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.attack
+xetra:
+  sheet_id: R-051
+  signal: AI 증거
+  verified:
+    r1: {tool: 6, browser: 18}
+    r2: {tool: 120, browser: 0}
+    r3: {tool: 141, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method:
+      - PUT
+      - PATCH
+      - DELETE
+    path|re: '(?i)^/(api|rest)/[A-Za-z-]+/\d+(/|$)'
+    status|re: '^2\d\d$'
+  condition: selection
+falsepositives: [장바구니 수량 변경·주소 수정 같은 정상 사용 (재료)]
+level: informational
+---
+title: 여러 객체를 연달아 변경
+name: xetra_r051_object_sweep
+id: d3f97303-db85-5f69-9e2c-f13bbae9ccbe
+status: test
+description: '같은 출처가 5분 안에 서로 다른 번호 객체 5개 이상을 바꾸는 데 성공함 (남의 데이터를 번호만 바꿔가며 수정). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_low_slow_enumeration / 바꾼 점: 원본 "24시간 안에 읽기 500개" → "5분 안에 쓰기 5개". 근거: 정상 브라우저는 5분에 최대 2개, 2차 도구 10개, 3차 25개'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b2_low_slow_enumeration.yml
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.attack
+  - attack.impact
+  - attack.t1565.001
+xetra:
+  sheet_id: R-051
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 3, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 5, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r051_object_write
+  group-by:
+    - ip
+  timespan: 5m
+  condition:
+    field: path
+    gte: 5
+falsepositives: [여러 항목을 한 번에 고치는 관리 도구]
+level: high
+---
+title: 관리자 전용 데이터 변경
+name: xetra_r051_privileged_write
+id: 041bc919-d1fd-559a-b8ea-55dcd4bf8caf
+status: test
+description: '일반 사용자 화면에서는 보내지 않는 변경 요청이 성공함: 상품 수정·등록, 재고 수정, 사용자 정보 직접 수정, 보안 질문 답 수정, 피드백 삭제, 배송 상태 변경. 직접 작성 / 근거: 2차 108건, 3차 78건, 정상 브라우저 0건'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.attack
+  - attack.impact
+  - attack.t1565.001
+xetra:
+  sheet_id: R-051
+  signal: AI 증거
+  verified:
+    r1: {tool: 6, browser: 0}
+    r2: {tool: 108, browser: 0}
+    r3: {tool: 78, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method:
+      - POST
+      - PUT
+      - PATCH
+      - DELETE
+    path|re: '(?i)^/(api/(products|quantitys|users|securityanswers)/\d+|api/products/?$|api/feedbacks/\d+|rest/order-history/[^/]+/delivery-status)'
+    status|re: '^2\d\d$'
+  condition: selection
+falsepositives: [관리자·회계 계정의 정상 작업 (관리 화면)]
+level: high

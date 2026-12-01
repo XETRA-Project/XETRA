@@ -1,0 +1,58 @@
+title: Referer 없는 API 요청 (재료)
+name: xetra_r082_api_no_referer
+id: 1ca569fc-7607-58fd-8a89-85597a9506b2
+status: test
+description: '/api·/rest 요청에 Referer가 없음. 브라우저 앱(SPA)이 보내는 API 요청은 항상 Referer가 붙음. 직접 작성 / 근거: Referer 빠진 비율 정상 브라우저 0% (1·2차), 도구 80%·88%·100% (1·2·3차)'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+xetra:
+  sheet_id: R-082
+  signal: 참고만
+  verified:
+    r1: {tool: 775, browser: 0}
+    r2: {tool: 2369, browser: 0}
+    r3: {tool: 9507, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|re: '(?i)^/(api|rest)/'
+    referer:
+      - ''
+      - '-'
+  condition: selection
+falsepositives: [Referer를 지우는 브라우저 설정·확장 프로그램 (재료)]
+level: informational
+---
+title: Referer 없는 API 요청 반복
+name: xetra_r082_no_referer_burst
+id: 379a1d24-7ecd-589a-8cf6-db473df49f58
+status: test
+description: '같은 출처가 1분 안에 Referer 없는 API 요청 20회 이상. 직접 작성 / 근거: 정상 브라우저는 Referer 없는 API 요청 0건. 304(캐시 재검증)가 한 번도 없는 것도 같은 신호지만 "없음"은 Sigma로 못 써서 엔진 쪽 비율 계산으로 남김 (304 수: 정상 브라우저 1차 720·2차 234, 도구 27·0·0)'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.behavior
+  - attack.reconnaissance
+xetra:
+  sheet_id: R-082
+  signal: 참고만
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 40, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 103, browser_alerts: 0}
+  needs: []
+correlation:
+  type: event_count
+  rules:
+    - xetra_r082_api_no_referer
+  group-by:
+    - ip
+  timespan: 1m
+  condition:
+    gte: 20
+falsepositives: [API를 직접 부르는 연동 서버·모바일 앱]
+level: high

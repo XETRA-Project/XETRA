@@ -1,0 +1,104 @@
+title: API 문서 요청
+name: xetra_r020_apidoc
+id: 1e54b2be-0f45-5842-9af6-bb861eb70580
+status: test
+description: 'swagger·openapi 같은 API 문서를 요청함 (정찰 2단계). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_apidoc / 바꾼 점: 필드명만 바꿈'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_apidoc.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.enum
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-020
+  signal: 공격 증거
+  verified:
+    r1: {tool: 20, browser: 0}
+    r2: {tool: 48, browser: 0}
+    r3: {tool: 73, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|contains:
+      - '/swagger'
+      - '/openapi.json'
+      - '/openapi.yaml'
+      - '/api-docs'
+  condition: selection
+falsepositives: [API 문서를 보는 개발자]
+level: low
+---
+title: API 권한 실패 (재료)
+name: xetra_r020_authz_failure
+id: f8da7cb5-26af-5f73-8fde-d0cbf721188e
+status: test
+description: 'API 경로에서 401·403을 받음. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_api_authz_failures / 바꾼 점: Juice Shop API 경로 /rest/ 추가'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_api_authz_failures.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.enum
+xetra:
+  sheet_id: R-020
+  signal: AI 증거
+  verified:
+    r1: {tool: 88, browser: 2}
+    r2: {tool: 313, browser: 0}
+    r3: {tool: 1373, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|contains:
+      - '/api/'
+      - '/rest/'
+      - '/internal/'
+      - '/admin/'
+      - '/v1/'
+      - '/v2/'
+    status:
+      - 401
+      - 403
+  condition: selection
+falsepositives: [권한 없는 페이지를 잘못 누른 정상 사용자 (재료라 단독 알림 없음)]
+level: informational
+---
+title: API 경로 대량 탐색
+name: xetra_r020_route_discovery
+id: 920ab68d-5b7e-5d47-bcb0-bde7d129c650
+status: test
+description: '같은 출처가 5분 안에 서로 다른 API 경로 25개 이상에서 권한 실패. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_a2b_route_discovery / 바꾼 점: 없음 (기준값 그대로)'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b1_a2b_route_discovery.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.enum
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-020
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 1, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 3, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r020_authz_failure
+  group-by:
+    - ip
+  timespan: 5m
+  condition:
+    field: path
+    gte: 25
+falsepositives: [허가된 API 점검]
+level: high

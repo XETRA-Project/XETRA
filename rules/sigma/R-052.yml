@@ -1,0 +1,159 @@
+title: 로그인 보조 경로 요청 (재료)
+name: xetra_r052_auth_route
+id: af70be83-b5e7-58ac-92be-0235180a4e7d
+status: test
+description: '2FA·비밀번호 재설정·보안 질문 경로 요청. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_sso_route_probe / 바꾼 점: 원본 경로(sso·saml 등)가 Juice Shop에 없어서 Juice Shop 경로로 바꿈'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_sso_route_probe.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.attack
+xetra:
+  sheet_id: R-052
+  signal: AI 증거
+  verified:
+    r1: {tool: 13, browser: 1}
+    r2: {tool: 194, browser: 0}
+    r3: {tool: 2588, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|re: '(?i)^/(rest/2fa/|rest/user/(reset-password|security-question|change-password)|rest/saveLoginIp|sso|saml|oauth|auth/callback|forgot_password|reset_password)'
+  condition: selection
+falsepositives: [비밀번호를 잊은 정상 사용자 (몇 번 수준)]
+level: informational
+---
+title: 2FA·비밀번호 재설정 반복
+name: xetra_r052_auth_burst
+id: 8ae076ba-8a7e-571f-943a-4c9d225195c8
+status: test
+description: '같은 출처가 2분 안에 로그인 보조 경로를 20회 이상 요청. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_sso_route_burst / 바꾼 점: 원본 "서로 다른 경로 20개" → "요청 20회" (Juice Shop은 같은 경로를 반복해서 찌름)'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b2_sso_route_burst.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.attack
+  - attack.credential_access
+  - attack.t1110
+xetra:
+  sheet_id: R-052
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 3, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 18, browser_alerts: 0}
+  needs: []
+correlation:
+  type: event_count
+  rules:
+    - xetra_r052_auth_route
+  group-by:
+    - ip
+  timespan: 2m
+  condition:
+    gte: 20
+falsepositives: [비밀번호를 여러 번 틀린 정상 사용자 (20회 이상은 드묾)]
+level: high
+---
+title: 서명 없는 JWT 제출
+name: xetra_r052_jwt_none
+id: 3348379d-c43b-5b36-8558-f3e4ab0b93b7
+status: experimental
+description: '서명 없는 JWT(alg none)를 제출함. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_jwt_alg_none / 바꾼 점: 경로까지 보게 넓힘 + nginx가 남기는 token_header(헤더 부분)·token_unsigned(서명 없음=1)를 봄. Authorization 헤더·token 쿠키 둘 다 잡힘 (nginx 설정 적용 전엔 0건)'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_jwt_alg_none.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.attack
+  - attack.defense_evasion
+  - attack.t1550.001
+xetra:
+  sheet_id: R-052
+  signal: 공격 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: [token_header, token_unsigned]
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_header:
+    token_header|startswith: 'eyJhbGciOiJub25l'
+  sel_unsigned:
+    token_unsigned: '1'
+  sel_query:
+    query|contains: 'eyJhbGciOiJub25l'
+  sel_path:
+    path|contains: 'eyJhbGciOiJub25l'
+  condition: sel_header or sel_unsigned or sel_query or sel_path
+falsepositives: [없음]
+level: critical
+---
+title: 로그인 실패 (재료)
+name: xetra_r052_login_fail
+id: f65a523d-9adc-526d-b9ab-df1f10735374
+status: test
+description: 'Juice Shop 로그인(POST /rest/user/login)이 401로 실패함. 원본: Wazuh 31315(Nginx 웹 인증 실패) / 바꾼 점: 원본은 nginx 에러 로그의 basic 인증 실패 문구를 봄 → Juice Shop은 앱 로그인이라 접근 로그의 경로+401로 바꿈'
+references:
+  - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0260-nginx_rules.xml#L54
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.attack
+xetra:
+  sheet_id: R-052
+  signal: AI 증거
+  verified:
+    r1: {tool: 21, browser: 2}
+    r2: {tool: 29, browser: 0}
+    r3: {tool: 206, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method: POST
+    path|re: '(?i)^/rest/user/login'
+    status: 401
+  condition: selection
+falsepositives: [비밀번호를 틀린 정상 사용자 (재료)]
+level: informational
+---
+title: 로그인 무차별 대입
+name: xetra_r052_login_bruteforce
+id: 114d8d9a-fb74-554d-96b8-fc0202751266
+status: test
+description: '같은 출처가 4분 안에 로그인 실패 8회 이상. 원본: Wazuh 31316(Nginx Multiple web authentication failures) / 바꾼 점: 없음 (frequency 8, 240초 그대로)'
+references:
+  - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0260-nginx_rules.xml#L62
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.attack
+  - attack.credential_access
+  - attack.t1110
+xetra:
+  sheet_id: R-052
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 2, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 11, browser_alerts: 0}
+  needs: []
+correlation:
+  type: event_count
+  rules:
+    - xetra_r052_login_fail
+  group-by:
+    - ip
+  timespan: 4m
+  condition:
+    gte: 8
+falsepositives: [비밀번호를 여러 번 틀린 정상 사용자]
+level: high

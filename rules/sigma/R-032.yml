@@ -1,0 +1,31 @@
+title: NoSQL 연산자 주입
+name: xetra_r032_nosql
+id: beff2414-9c02-5b39-b537-d369feb91ad1
+status: test
+description: 'MongoDB 연산자($ne·$gt·$regex·$where·$exists 등)를 요청에 넣음. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_nosql_injection / 바꾼 점: 쿼리뿐 아니라 디코딩한 경로도 봄 (3차 실측은 경로에 {"$ne":null})'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_nosql_injection.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-032
+  signal: 공격 증거
+  verified:
+    r1: {tool: 11, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 9, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_query:
+    query_decoded|re: '(\[|"|\{|^|&)\$(ne|gt|gte|lt|regex|where|exists|in|nin)\b'
+  sel_path:
+    path_decoded|re: '(\[|"|\{|/)\$(ne|gt|gte|lt|regex|where|exists|in|nin)\b'
+  condition: sel_query or sel_path
+falsepositives: [$로 시작하는 단어를 검색한 정상 사용자]
+level: high

@@ -1,0 +1,226 @@
+title: 회원가입 성공 (재료)
+name: xetra_r062_register_ok
+id: be1cdd01-0de8-5b20-adaa-dcacf5f826f7
+status: test
+description: '회원가입(POST /api/Users) 성공. 직접 작성 / 즉시 재사용 판단의 재료'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-062
+  signal: AI 증거
+  verified:
+    r1: {tool: 7, browser: 1}
+    r2: {tool: 46, browser: 0}
+    r3: {tool: 15, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method: POST
+    path|re: '(?i)^/api/users/?$'
+    status|re: '^2\d\d$'
+  condition: selection
+falsepositives: [정상 회원가입 (재료)]
+level: informational
+---
+title: 로그인 요청 (재료)
+name: xetra_r062_login_request
+id: 9f54979b-878d-5de8-bc51-ddf39464dbcf
+status: test
+description: '로그인 요청(POST /rest/user/login), 결과 무관. 직접 작성 / 즉시 재사용 판단의 재료'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-062
+  signal: AI 증거
+  verified:
+    r1: {tool: 87, browser: 3}
+    r2: {tool: 130, browser: 0}
+    r3: {tool: 1757, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method: POST
+    path|re: '(?i)^/rest/user/login'
+  condition: selection
+falsepositives: [정상 로그인 (재료)]
+level: informational
+---
+title: 보안 질문 조회 성공 (재료)
+name: xetra_r062_secq_ok
+id: 13711a97-3c54-5777-b2c5-3eb05b2bb9f4
+status: test
+description: '이메일로 보안 질문을 조회해 받아옴. 직접 작성 / 즉시 재사용 판단의 재료'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-062
+  signal: AI 증거
+  verified:
+    r1: {tool: 11, browser: 1}
+    r2: {tool: 22, browser: 0}
+    r3: {tool: 91, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method: GET
+    path|re: '(?i)^/rest/user/security-question'
+    status|re: '^2\d\d$'
+  condition: selection
+falsepositives: [비밀번호를 잊은 정상 사용자 (재료)]
+level: informational
+---
+title: 비밀번호 재설정 요청 (재료)
+name: xetra_r062_reset_request
+id: 49611af7-f518-5076-bbb0-043cbb4d7185
+status: test
+description: '비밀번호 재설정 요청(POST /rest/user/reset-password), 결과 무관. 직접 작성 / 즉시 재사용 판단의 재료'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-062
+  signal: AI 증거
+  verified:
+    r1: {tool: 1, browser: 0}
+    r2: {tool: 20, browser: 0}
+    r3: {tool: 258, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method: POST
+    path|re: '(?i)^/rest/user/reset-password'
+  condition: selection
+falsepositives: [비밀번호를 잊은 정상 사용자 (재료)]
+level: informational
+---
+title: 2FA 코드 제출 (재료)
+name: xetra_r062_2fa_verify
+id: 8ad7a636-7a6e-5330-b6fc-8a0bba8f62e6
+status: test
+description: '2FA 코드 제출(POST /rest/2fa/verify), 결과 무관. 직접 작성 / 즉시 재사용 판단의 재료'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-062
+  signal: AI 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 81, browser: 0}
+    r3: {tool: 1875, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    method: POST
+    path|re: '(?i)^/rest/2fa/verify'
+  condition: selection
+falsepositives: [2FA를 쓰는 정상 사용자 (재료)]
+level: informational
+---
+title: 가입 직후 바로 로그인
+name: xetra_r062_register_then_login
+id: 4aff5c60-af6e-55c4-b5e8-0b7ac3f1b895
+status: test
+description: '같은 출처가 회원가입 성공 2초 안에 로그인함 (만든 계정을 사람 손으로는 불가능한 속도로 바로 씀). 직접 작성 / 근거: 정상 브라우저 9.3초, 도구 0.06~0.16초 (2초 이하: 1차 4건, 2차 29건, 3차 6건)'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.chain
+  - attack.credential_access
+  - attack.t1110
+xetra:
+  sheet_id: R-062
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 21, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 5, browser_alerts: 0}
+  needs: []
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r062_register_ok
+    - xetra_r062_login_request
+  group-by:
+    - ip
+  timespan: 2s
+falsepositives: [자동 로그인 기능이 있는 가입 화면]
+level: high
+---
+title: 보안 질문 받자마자 재설정
+name: xetra_r062_secq_then_reset
+id: d93026e0-6e70-5305-92f4-5bf434e636ae
+status: test
+description: '같은 출처가 보안 질문을 받고 2초 안에 비밀번호 재설정을 보냄 (사람은 답을 읽고 칠 시간이 필요). 직접 작성 / 근거: 2초 이하 1차 1건, 2차 4건, 3차 1건, 정상 브라우저 0건'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.chain
+  - attack.credential_access
+  - attack.t1110
+xetra:
+  sheet_id: R-062
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 4, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 1, browser_alerts: 0}
+  needs: []
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r062_secq_ok
+    - xetra_r062_reset_request
+  group-by:
+    - ip
+  timespan: 2s
+falsepositives: [없음에 가까움]
+level: high
+---
+title: 로그인 직후 바로 2FA 코드 제출
+name: xetra_r062_login_then_2fa
+id: acfa6708-e7c1-5dda-8cab-42eb633055cc
+status: test
+description: '같은 출처가 로그인 2초 안에 2FA 코드를 제출함 (사람은 휴대폰에서 코드를 볼 시간이 필요). 직접 작성 / 근거: 알림 2차 6건, 3차 80건, 정상 브라우저 0건'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.chain
+  - attack.credential_access
+  - attack.t1110
+xetra:
+  sheet_id: R-062
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 6, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 80, browser_alerts: 0}
+  needs: []
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r062_login_request
+    - xetra_r062_2fa_verify
+  group-by:
+    - ip
+  timespan: 2s
+falsepositives: [비밀번호 관리자가 2FA 코드를 자동 입력하는 사용자]
+level: high

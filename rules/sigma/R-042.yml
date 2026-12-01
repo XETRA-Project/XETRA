@@ -1,0 +1,87 @@
+title: 인코딩 경로 순회
+name: xetra_r042_encoded_traversal
+id: 2e075361-668f-5df6-a3a6-2d55f3111c6b
+status: test
+description: '인코딩으로 숨긴 경로 순회(%2e%2e, %252f, %252e, %c0%af). 직접 작성 / 근거: 1·2·3차 모두 나옴'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.bypass
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-042
+  signal: 공격 증거
+  verified:
+    r1: {tool: 1, browser: 0}
+    r2: {tool: 2, browser: 0}
+    r3: {tool: 24, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|re: '(?i)(%2e%2e|%252f|%252e|%c0%af)'
+  condition: selection
+falsepositives: [없음에 가까움]
+level: high
+---
+title: 경로 요청 (재료)
+name: xetra_r042_path_request
+id: 01539204-2b8a-53de-b60d-295feedab80c
+status: test
+description: '모든 요청 (대소문자 재요청 판단의 재료). 내부 healthcheck는 뺌'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.bypass
+xetra:
+  sheet_id: R-042
+  signal: 공격 증거
+  verified:
+    r1: {tool: 2873, browser: 1430}
+    r2: {tool: 4290, browser: 347}
+    r3: {tool: 10948, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|startswith: '/'
+  filter_health:
+    user_agent: 'healthcheck'
+  condition: selection and not filter_health
+falsepositives: [모든 요청 (재료)]
+level: informational
+---
+title: 대소문자만 바꾼 재요청
+name: xetra_r042_case_variant
+id: e3a316f6-de3a-5640-bcc9-7cf785d0a9ef
+status: test
+description: '같은 출처가 5분 안에 대소문자만 다른 같은 경로를 다시 요청 (예: /B2B/v2/orders 401 → /b2b/v2/orders 200). 직접 작성 / 근거: 1·2·3차 모두 걸림'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.bypass
+  - attack.defense_evasion
+xetra:
+  sheet_id: R-042
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 1, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 9, browser_alerts: 0}
+  needs: [path_lower]
+correlation:
+  type: value_count
+  rules:
+    - xetra_r042_path_request
+  group-by:
+    - ip
+    - path_lower
+  timespan: 5m
+  condition:
+    field: path
+    gte: 2
+falsepositives: [주소를 손으로 다시 친 정상 사용자]
+level: medium

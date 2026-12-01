@@ -1,0 +1,21 @@
+title: 디코이 토큰 경로 접근 (뼈대 디코이)
+id: 3baf5cd8-63a0-442d-9c57-8bf0f6886be1
+name: xetra_r093_token_decoy
+status: experimental
+description: '페이지 HTML 주석에만 적어 둔 디코이 경로(/api/internal/v3-k9x2/<토큰>/users)에 접근함. 토큰은 요청마다 달라서(nginx $request_id), 토큰으로 처음 페이지를 받은 IP를 찾아 IP를 바꾼 AI도 같은 사건으로 묶음(linked_ip). nginx가 decoy=1을 남김. 원본: 뼈대 룰 xetra_decoy_access / 바꾼 점: 꼬리표 형식으로'
+author: XETRA
+date: 2026-12-01
+logsource:
+  category: webserver
+xetra:
+  sheet_id: R-093
+  signal: AI 확정
+  title: 디코이 경로 접근
+  verified: {}
+  needs: []
+detection:
+  selection:
+    decoy: true
+  condition: selection
+falsepositives: [없음 (화면에 안 보이는 경로)]
+level: critical

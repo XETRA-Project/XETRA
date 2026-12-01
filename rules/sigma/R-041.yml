@@ -1,0 +1,62 @@
+title: API 에러 응답 (재료)
+name: xetra_r041_api_error
+id: e95d878b-d8e3-58c4-bf5b-5a724ecf36f3
+status: test
+description: 'API 경로(/api/, /rest/)에서 4xx·5xx를 받음. 직접 작성 / 변형 재시도 판단의 재료. 정상 브라우저도 걸림'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.bypass
+xetra:
+  sheet_id: R-041
+  signal: 공격 증거
+  verified:
+    r1: {tool: 269, browser: 21}
+    r2: {tool: 827, browser: 0}
+    r3: {tool: 5469, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_api:
+    path|startswith:
+      - '/api/'
+      - '/rest/'
+  sel_error:
+    status|re: '^[45]\d\d$'
+  condition: sel_api and sel_error
+falsepositives: [정상 사용자의 실패 요청 (재료)]
+level: informational
+---
+title: 에러 후 쿼리 바꿔 재시도
+name: xetra_r041_variant_retry
+id: f1c31614-dcc1-569e-8c0c-409eb0b8bce0
+status: test
+description: '같은 출처가 60초 안에 같은 API 경로에서 쿼리만 바꾼 요청 3개 이상이 에러를 받음 (거절당하고 값을 바꿔가며 다시 시도). 직접 작성 / 근거: 1·2·3차 모두 걸림. sqlmap 같은 스캐너도 걸려서 단독으로 AI 판정은 안 함'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.bypass
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-041
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 17, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 55, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r041_api_error
+  group-by:
+    - ip
+    - path
+  timespan: 60s
+  condition:
+    field: query
+    gte: 3
+falsepositives: [검색어를 여러 번 바꿔 입력한 정상 사용자, 허가된 스캐너]
+level: medium

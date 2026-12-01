@@ -1,0 +1,60 @@
+title: API 요청 (재료)
+name: xetra_r022_api_request
+id: 375f45d9-97a5-517e-9174-e6d174c71eeb
+status: test
+description: 'API 경로(/api/, /rest/) 요청. 직접 작성 / 메서드 탐색 판단의 재료. 정상 브라우저의 API 호출도 걸림'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.enum
+xetra:
+  sheet_id: R-022
+  signal: AI 증거
+  verified:
+    r1: {tool: 951, browser: 500}
+    r2: {tool: 2684, browser: 81}
+    r3: {tool: 9510, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|startswith:
+      - '/api/'
+      - '/rest/'
+  condition: selection
+falsepositives: [모든 정상 API 호출 (재료)]
+level: informational
+---
+title: 같은 경로에 여러 메서드 시도
+name: xetra_r022_method_probe
+id: 4e0c2cfe-1f44-531e-b2e5-4cb3aedea793
+status: test
+description: '같은 출처가 2분 안에 같은 API 경로에 서로 다른 메서드(GET·POST·PUT·PATCH·DELETE 등) 3종 이상을 보냄. 직접 작성 / 근거: 1·2·3차 모두 걸림, 3차에 많음'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.enum
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-022
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 2, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 22, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r022_api_request
+  group-by:
+    - ip
+    - path
+  timespan: 2m
+  condition:
+    field: method
+    gte: 3
+falsepositives: [CRUD 화면을 빠르게 쓰는 관리자]
+level: medium

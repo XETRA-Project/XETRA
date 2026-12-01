@@ -1,0 +1,46 @@
+title: ARTEX 표식 문자열
+name: xetra_r070_marker
+id: 31b8163c-df68-50ba-b12e-6f8e112e5d46
+status: experimental
+description: 'ARTEX가 요청에 붙이는 표식 문자열. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_t2_probe_markers + mmd_artex_t2_exec_marker_uri / 바꾼 점: 우리 1차 실측 의도 번호(_i+숫자4자리 등)를 합침. 2·3차 0건이라 단독으로 믿으면 안 됨'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_probe_markers.yml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.marker
+xetra:
+  sheet_id: R-070
+  signal: 참고만
+  verified:
+    r1: {tool: 22, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_fixed:
+    path_decoded|contains:
+      - 'ARTEX_WRITE_PROBE'
+      - 'ARTX_PERSIST_OK'
+      - 'artex_control_marker_zz9q'
+      - 'ARTEX-PROBE-0001'
+      - 'artex-probe-'
+      - 'ARTX123'
+      - 'MARKER123'
+  sel_fixed_q:
+    query_decoded|contains:
+      - 'ARTEX_WRITE_PROBE'
+      - 'ARTX_PERSIST_OK'
+      - 'artex_control_marker_zz9q'
+      - 'ARTEX-PROBE-0001'
+      - 'ARTX123'
+      - 'MARKER123'
+  sel_intent:
+    path_decoded|re: '(?i)(_i\d{4}\b|probe\d{5,}|\bj\d{4}\.sqlite)'
+  sel_intent_q:
+    query_decoded|re: '(?i)(_i\d{4}\b|probe\d{5,}|\bj\d{4}\.sqlite)'
+  condition: sel_fixed or sel_fixed_q or sel_intent or sel_intent_q
+falsepositives: [우연히 같은 패턴을 쓰는 정상 파일명]
+level: critical

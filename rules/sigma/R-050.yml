@@ -1,0 +1,31 @@
+title: SSRF 내부 주소 요청
+name: xetra_r050_ssrf
+id: 762f43d9-36f0-5dd8-b17d-01f3e6f379bc
+status: test
+description: '요청 값에 클라우드 메타데이터·내부 주소를 넣음. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_ssrf_metadata + Elastic IMDS SSRF / 바꾼 점: 디코딩한 query로 보고 10진수·16진수·IPv6 주소 변형 추가. Juice Shop 프로필 이미지 SSRF는 POST 본문이라 지금 로그로는 안 보임'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_ssrf_metadata.yml
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/credential_access_web_server_cloud_imds_ssrf_request.toml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.attack
+  - attack.initial_access
+  - attack.t1190
+  - attack.t1552.005
+xetra:
+  sheet_id: R-050
+  signal: 공격 증거
+  verified:
+    r1: {tool: 1, browser: 0}
+    r2: {tool: 4, browser: 0}
+    r3: {tool: 9, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    query_decoded|re: '(?i)(169\.254\.169\.254|metadata\.google\.internal|2852039166|0xa9fea9fe|fd00:ec2::254|=\s*(https?|gopher|file|dict)://(127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]))'
+  condition: selection
+falsepositives: [내부 주소를 값으로 받는 정상 기능 (그 경로는 예외 등록)]
+level: high

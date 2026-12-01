@@ -1,0 +1,25 @@
+title: 디코이 경로 접근
+name: xetra_r090_decoy_path
+id: bae47895-9e79-584a-9f4d-48d0d10ba716
+status: experimental
+description: 'robots.txt에 "들어가지 마시오"로만 적어 둔 가짜 관리 경로(/backup-admin/)에 들어옴. 화면 어디에도 링크가 없어서 사람은 올 일이 없음. robots.txt를 읽는 일반 스캐너도 올 수 있어서 AI 확정은 아님. 직접 작성 / 근거: nginx 디코이 로컬 시험. 디코이 경로·토큰 값은 nginx default.conf와 맞춰야 함 (바꾸면 둘 다 고칠 것)'
+author: 클로드
+date: 2026-12-01
+modified: 2026-12-01
+tags:
+  - xetra.decoy
+xetra:
+  sheet_id: R-090
+  signal: 공격 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|re: '(?i)^/backup-admin(/|$)'
+  condition: selection
+falsepositives: [robots.txt를 보고 손으로 들어가 본 사람]
+level: medium

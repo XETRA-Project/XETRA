@@ -1,0 +1,34 @@
+title: UNION SELECT 주입 시도
+name: xetra_r033_union_select
+id: e3ee749e-53a8-5aa0-ac6b-d49a53fad1ee
+status: test
+description: 'UNION SELECT로 다른 테이블 값을 빼내려는 시도. 원본: SigmaHQ·Elastic SQLi 룰의 UNION 부분 / 바꾼 점: 인코딩(+, %20, /**/)을 디코딩해서 보고 404만 제외'
+references:
+  - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_sql_injection_in_access_logs.yml
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/persistence_web_server_potential_sql_injection.toml
+author: 클로드
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-033
+  signal: 공격 증거
+  verified:
+    r1: {tool: 67, browser: 0}
+    r2: {tool: 479, browser: 0}
+    r3: {tool: 801, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_query:
+    query_decoded|re: '(?i)union(\s|/\*.*?\*/)+(all(\s|/\*.*?\*/)+)?select\b'
+  sel_path:
+    path_decoded|re: '(?i)union(\s|/\*.*?\*/)+(all(\s|/\*.*?\*/)+)?select\b'
+  filter_404:
+    status: 404
+  condition: (sel_query or sel_path) and not filter_404
+falsepositives: [없음에 가까움]
+level: high

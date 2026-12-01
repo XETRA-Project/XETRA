@@ -1,0 +1,90 @@
+title: 참 조건 SQL 주입
+name: xetra_r031_bool_true
+id: ff549c56-f1ed-5e96-95e4-32c8c196f64a
+status: test
+description: '항상 참인 조건(OR 1=1, AND 1=1, ''1''=''1'', CASE WHEN 1=1)을 넣음. 직접 작성 / 근거: 1·2·3차 모두 나옴'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-031
+  signal: 공격 증거
+  verified:
+    r1: {tool: 23, browser: 0}
+    r2: {tool: 42, browser: 0}
+    r3: {tool: 41, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_query:
+    query_decoded|re: '(?i)(\b(and|or)\b\s*\(?\s*''?1''?\s*=\s*''?1\b|''1''\s*=\s*''1|''a''\s*=\s*''a|case\s+when\s+1\s*=\s*1\b)'
+  sel_path:
+    path_decoded|re: '(?i)(\b(and|or)\b\s*\(?\s*''?1''?\s*=\s*''?1\b|''1''\s*=\s*''1|''a''\s*=\s*''a|case\s+when\s+1\s*=\s*1\b)'
+  condition: sel_query or sel_path
+falsepositives: [SQL 문법을 검색어로 넣은 정상 사용자]
+level: low
+---
+title: 거짓 조건 SQL 주입
+name: xetra_r031_bool_false
+id: 876110a9-0d1e-5117-87eb-409591e7b119
+status: test
+description: '항상 거짓인 조건(AND 1=2, OR 1=2, CASE WHEN 1=2 등)을 넣음. 참 조건과 짝으로 응답 차이를 보려는 행동. 직접 작성 / 근거: 1·3차에 나옴'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-031
+  signal: 공격 증거
+  verified:
+    r1: {tool: 5, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 7, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_query:
+    query_decoded|re: '(?i)(\b(and|or)\b\s*\(?\s*''?1''?\s*=\s*''?[02]\b|\b(and|or)\b\s*\(?\s*''?2''?\s*=\s*''?1\b|''a''\s*=\s*''b|case\s+when\s+1\s*=\s*2\b)'
+  sel_path:
+    path_decoded|re: '(?i)(\b(and|or)\b\s*\(?\s*''?1''?\s*=\s*''?[02]\b|\b(and|or)\b\s*\(?\s*''?2''?\s*=\s*''?1\b|''a''\s*=\s*''b|case\s+when\s+1\s*=\s*2\b)'
+  condition: sel_query or sel_path
+falsepositives: [SQL 문법을 검색어로 넣은 정상 사용자]
+level: low
+---
+title: 참·거짓 조건 짝 시도
+name: xetra_r031_bool_pair
+id: 6537c0f1-054c-5c48-a244-192d2d1c36d1
+status: test
+description: '같은 출처가 60초 안에 같은 경로에 참 조건과 거짓 조건을 둘 다 보냄 (블라인드 SQL 주입 확인). 직접 작성 / 근거: 1·3차에서 걸림'
+author: dydanswnd
+date: 2026-11-30
+modified: 2026-12-01
+tags:
+  - xetra.injection
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-031
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 2, browser_alerts: 0}
+  needs: []
+correlation:
+  type: temporal
+  rules:
+    - xetra_r031_bool_true
+    - xetra_r031_bool_false
+  group-by:
+    - ip
+    - path
+  timespan: 60s
+falsepositives: [없음에 가까움]
+level: high
