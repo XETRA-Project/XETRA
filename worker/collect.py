@@ -2,11 +2,15 @@
 
 - 끝에 줄바꿈이 없는 줄은 다음 번으로 미룸 (nginx가 아직 쓰는 중일 수 있음)
 - inode가 바뀌거나 파일이 작아지면 처음부터 (로그 회전. Windows 바인드 마운트는 inode를 믿기 어려워 둘 다 확인)
-- 노이즈(healthcheck, request_id 없는 줄)는 버림
+- 노이즈(진짜 헬스체크, request_id 없는 줄)는 버림
 - 수집 룰(config/collect_rules.yml: drop_paths, drop_ips)에 걸리는 줄도 버림
 - 버린 줄도 커서는 넘김
 - 한 줄이 실패해도 멈추지 않음: 오류로 남기고 건너뛴 뒤 커서를 넘김
 - logs INSERT와 커서 갱신은 한 트랜잭션
+
+보안 원칙: 요청을 버리는 것은 "분석에서 숨기는 것"이라 위험하다. 그래서 공격자가 마음대로
+바꿀 수 있는 값(User-Agent, X-Run-Id)만으로는 절대 버리지 않는다. 헬스체크는 공격자가 못 속이는
+값(내부 IP = $remote_addr)으로 확인하고, 진짜 헬스체크와 똑같은 모양일 때만 버린다.
 """
 import ipaddress
 import json
@@ -20,14 +24,16 @@ import normalize
 MAX_BYTES = 4 * 1024 * 1024  # 한 번에 읽는 최대 크기
 DEFAULT_RULES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config", "collect_rules.yml")
 DEFAULT_DROP_PATHS = ("/health", "/ping")
+# 서버 내부로 믿는 대역 (nginx set_real_ip_from과 맞춤). 설정 파일 internal_ips로 덮어쓸 수 있음.
+DEFAULT_INTERNAL = ("127.0.0.0/8", "172.16.0.0/12")
 
 
 @dataclass
 class Result:
-    read: int = 0      # 읽은 줄 (빈 줄 제외)
+    read: int = 0        # 읽은 줄 (빈 줄 제외)
     inserted: int = 0
-    noise: int = 0     # is_noise로 버림
-    ruled: int = 0     # 수집 룰로 버림
+    noise: int = 0       # is_noise로 버림
+    ruled: int = 0       # 수집 룰로 버림
     failed: int = 0
 
     @property
@@ -38,12 +44,39 @@ class Result:
 @dataclass
 class Rules:
     drop_paths: tuple = DEFAULT_DROP_PATHS
-    drop_ips: tuple = field(default_factory=tuple)  # ip_network 목록
+    drop_ips: tuple = field(default_factory=tuple)                                    # ip_network 목록
+    internal_ips: tuple = field(default_factory=lambda: tuple(
+        ipaddress.ip_network(n) for n in DEFAULT_INTERNAL))                          # 내부로 믿는 대역
 
 
-def is_noise(rec: dict) -> bool:
-    """CONTRACTS.md 2절: nginx에서 버리는 줄"""
-    return rec.get("user_agent") == "healthcheck" or normalize._val(rec.get("request_id")) is None
+def _is_internal(ip, rules: "Rules") -> bool:
+    """ip(= $remote_addr, 공격자가 못 속이는 값)가 내부 대역인가"""
+    return ip is not None and any(ip in net for net in rules.internal_ips)
+
+
+def is_noise(rec: dict, ip, rules: "Rules") -> bool:
+    """버리는 줄 (CONTRACTS.md 2절). 공격자가 바꿀 수 있는 값만으로는 안 버림.
+
+    - request_id 없음: nginx $request_id는 서버가 붙임(위조 불가). 없으면 옛 형식/비정상 줄 → 버림
+    - 헬스체크: User-Agent는 공격자가 'healthcheck'로 바꿀 수 있으므로, 내부 IP에서 왔고
+      진짜 헬스체크와 똑같은 모양(path == "/", 쿼리 없음)일 때만 버림
+    """
+    if normalize._val(rec.get("request_id")) is None:
+        return True
+    if (rec.get("user_agent") == "healthcheck"
+            and _is_internal(ip, rules)
+            and normalize._val(rec.get("path")) == "/"
+            and normalize._val(rec.get("query")) is None):
+        return True
+    return False
+
+
+def _nets(value, name) -> tuple:
+    if value is None:
+        value = []
+    if not isinstance(value, list) or not all(isinstance(i, str) for i in value):
+        raise ValueError(f"{name}는 문자열 목록이어야 함")
+    return tuple(ipaddress.ip_network(i.strip(), strict=False) for i in value)   # 틀리면 ValueError
 
 
 def parse_rules(data) -> Rules:
@@ -52,7 +85,7 @@ def parse_rules(data) -> Rules:
         data = {}
     if not isinstance(data, dict):
         raise ValueError("최상위가 맵이 아님")
-    unknown = set(data) - {"drop_paths", "drop_ips"}
+    unknown = set(data) - {"drop_paths", "drop_ips", "internal_ips"}
     if unknown:
         raise ValueError(f"모르는 항목: {sorted(unknown)}")
 
@@ -62,14 +95,14 @@ def parse_rules(data) -> Rules:
     if not isinstance(paths, list) or not all(isinstance(p, str) and p.startswith("/") for p in paths):
         raise ValueError("drop_paths는 '/'로 시작하는 문자열 목록이어야 함")
 
-    ips = data.get("drop_ips", [])
-    if ips is None:
-        ips = []
-    if not isinstance(ips, list) or not all(isinstance(i, str) for i in ips):
-        raise ValueError("drop_ips는 문자열 목록이어야 함")
-    nets = tuple(ipaddress.ip_network(i.strip(), strict=False) for i in ips)  # 틀리면 ValueError
+    internal = data.get("internal_ips")
+    if internal is None and "internal_ips" not in data:
+        internal_nets = tuple(ipaddress.ip_network(n) for n in DEFAULT_INTERNAL)
+    else:
+        internal_nets = _nets(internal, "internal_ips")
 
-    return Rules(drop_paths=tuple(paths), drop_ips=nets)
+    return Rules(drop_paths=tuple(paths), drop_ips=_nets(data.get("drop_ips", []), "drop_ips"),
+                 internal_ips=internal_nets)
 
 
 def load_rules(path: str = DEFAULT_RULES_PATH) -> Rules:
@@ -78,11 +111,10 @@ def load_rules(path: str = DEFAULT_RULES_PATH) -> Rules:
         with open(path, encoding="utf-8") as f:
             return parse_rules(yaml.safe_load(f))
     except FileNotFoundError:
-        print(f"[수집 경고] 수집 룰 파일 없음: {path}. 기본값 사용 (drop_paths={list(DEFAULT_DROP_PATHS)}, drop_ips=[])")
+        print(f"[수집 경고] 수집 룰 파일 없음: {path}. 기본값 사용")
     except (yaml.YAMLError, ValueError) as e:
-        msg = " ".join(str(e).split())  # YAML 오류는 여러 줄이라 한 줄로
-        print(f"[수집 경고] 수집 룰 형식 오류: {path}: {msg}. 기본값 사용 "
-              f"(drop_paths={list(DEFAULT_DROP_PATHS)}, drop_ips=[])")
+        msg = " ".join(str(e).split())
+        print(f"[수집 경고] 수집 룰 형식 오류: {path}: {msg}. 기본값 사용")
     return Rules()
 
 
@@ -152,10 +184,11 @@ def collect(conn, path: str, ip_field: str, rules: Rules | None = None) -> Resul
             res.read += 1
             try:
                 rec = json.loads(line.decode("utf-8", "replace"))
-                if is_noise(rec):
+                ip = normalize.client_ip(rec, ip_field)
+                if is_noise(rec, ip, rules):
                     res.noise += 1
                     continue
-                if is_ruled_out(rec, normalize.client_ip(rec, ip_field), rules):
+                if is_ruled_out(rec, ip, rules):
                     res.ruled += 1
                     continue
                 row = normalize.to_log_row(rec, ip_field)
