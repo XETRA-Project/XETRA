@@ -70,6 +70,65 @@ docker compose up -d --build
 - [db/schema.sql](db/schema.sql) DB 구조
 - [rules/sigma/README.md](rules/sigma/README.md) 탐지 룰과 출처
 
+## 탐지 룰 출처
+
+`rules/sigma/R-*.yml` 가운데 공개 룰을 가져와 고친 룰은 파일의 `references`에 원본 링크를, `description`에 "원본: … / 바꾼 점: …"을 적었습니다.
+출처는 아래 4곳입니다. 나머지 17개 항목(R-012, 022, 023, 031, 040, 041, 042, 053, 062, 073, 074, 082, 083, 090~093)은 XETRA에서 직접 작성했습니다.
+
+| 출처 | 저장소 | 라이선스 | 원본 룰 수 |
+|---|---|---|---:|
+| MalwareMustDie ARTEX 묶음 | [unixfreaxjp/malwaremustdie](https://github.com/unixfreaxjp/malwaremustdie/tree/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara) | DRL 1.1 | 18 |
+| Elastic Detection Rules | [elastic/detection-rules](https://github.com/elastic/detection-rules) | Elastic License 2.0 | 8 |
+| SigmaHQ | [SigmaHQ/sigma](https://github.com/SigmaHQ/sigma) | DRL 1.1 | 4 |
+| Wazuh 룰셋 (v4.14.11) | [wazuh/wazuh](https://github.com/wazuh/wazuh/tree/v4.14.11/ruleset/rules) | GPLv2 | 4 |
+
+### MalwareMustDie ARTEX 묶음
+
+| 원본 룰 | 쓰는 항목 |
+|---|---|
+| mmd_artex_b1_sourcemap_config, b1_recon_chain | R-010 |
+| mmd_artex_b1_backup_config_download, b1_backup_sweep | R-011 |
+| mmd_artex_b1_apidoc, b1_api_authz_failures, b1_a2b_route_discovery | R-020 |
+| mmd_artex_b2_nosql_injection | R-032 |
+| mmd_artex_b1_ssrf_metadata | R-050 |
+| mmd_artex_b2_record_read, b2_low_slow_enumeration | R-051 |
+| mmd_artex_b2_sso_route_probe, b2_sso_route_burst, b2_jwt_alg_none | R-052 |
+| mmd_artex_t2_dropped_script_access 안의 web_http_422, web_write_success, self_correction_422_retry, b5_upload_request | R-060 |
+| mmd_artex_t2_control404_probe | R-061 |
+| mmd_artex_t2_probe_markers | R-070 |
+| mmd_artex_t4_generic_user_agents | R-071, R-080 |
+
+### Elastic Detection Rules
+
+| 원본 룰 | 쓰는 항목 |
+|---|---|
+| Web Server Discovery or Fuzzing Activity | R-021 |
+| Web Server Potential SQL Injection | R-030, R-033 |
+| Web Server Cloud IMDS SSRF Request | R-050 |
+| LLM-Driven Penetration Testing Framework User-Agent | R-071 |
+| Web Server Unusual User Agents | R-072 |
+| OpenAI ChatGPT Enterprise Suspicious User Agent | R-072 |
+| Curl and Multiple HTTP Client Families | R-080 |
+| Web Server Unusual Spike in Error Response Codes | R-081 |
+
+### SigmaHQ
+
+| 원본 룰 | 쓰는 항목 |
+|---|---|
+| web_source_code_enumeration | R-011 |
+| web_sql_injection_in_access_logs | R-030, R-033 |
+| web_ssti_in_access_logs | R-054 |
+| web_susp_useragents | R-072 |
+
+### Wazuh 룰셋
+
+| 원본 룰 | 쓰는 항목 |
+|---|---|
+| 31151 (웹 400대 응답 반복) | R-081 |
+| 31152 (SQL 주입 반복) | R-030 |
+| 31315 (Nginx 웹 인증 실패) | R-052 |
+| 31316 (Nginx 웹 인증 실패 반복) | R-052 |
+
 ## 브랜치
 
 ```
