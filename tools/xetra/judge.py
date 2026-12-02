@@ -9,10 +9,32 @@
     --key  : 묶는 기준 (기본 ip). 기준 도구 시험처럼 한 IP에서 여러 도구를 돌렸으면 run_id
     --idle : 이 초 이상 요청이 없으면 다른 세션으로 나눔 (기본 1800 = 30분)
 """
-import sys, json, re, statistics, collections as C
+import sys, json, re, statistics, ipaddress, collections as C
 from eval_rules import load_rules, norm, hit, secs
 
 import os, yaml
+
+# 서버 내부로 믿는 대역 (collect_rules.yml의 internal_ips와 맞춤)
+INTERNAL_NETS = [ipaddress.ip_network(n) for n in ('127.0.0.0/8', '172.16.0.0/12')]
+# 분석에서 빼는 시험 run_id 접두사 (운영 엔진에선 run_id로 안 버림: 공격자가 헤더를 바꿀 수 있음)
+TEST_RUN_PREFIXES = ('manual-', 'cfcheck-', 'xetra-cd-')
+
+
+def _in_internal(ipstr):
+    try:
+        return any(ipaddress.ip_address(str(ipstr)) in n for n in INTERNAL_NETS)
+    except ValueError:
+        return False
+
+
+def is_real_healthcheck(r):
+    """진짜 헬스체크(버려도 되는 것)인가. User-Agent만 보지 않고, 내부 IP에서 왔고
+    진짜 헬스체크와 똑같은 모양(path == '/', 쿼리 없음)일 때만 참. 공격자가 UA를 healthcheck로
+    바꿔 탐지를 피하는 것을 막는다."""
+    if r.get('user_agent') != 'healthcheck':
+        return False
+    path = r.get('raw_path') or r.get('path') or ''
+    return _in_internal(r.get('ip', '')) and path in ('/', '') and not r.get('query')
 CFG = yaml.safe_load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'judge_config.yaml'), encoding='utf-8'))
 TH = CFG['thresholds']
 ROLE = {k: v['role'] for k, v in CFG['signals'].items()}
@@ -148,14 +170,26 @@ def main():
         i = args.index('--key'); key = args[i + 1]; del args[i:i + 2]
     if '--idle' in args:
         i = args.index('--idle'); idle = int(args[i + 1]); del args[i:i + 2]
+    keep_all = '--all' in args          # 노이즈(내부 IP·시험 요청)까지 다 판정
+    if keep_all:
+        args.remove('--all')
     rules = load_rules(args[0])
     rows = []
+    dropped = C.Counter()
     for p in args[1:]:
         for l in open(p, encoding='utf-8'):
-            if l.strip():
-                r = norm(json.loads(l))
-                if r.get('user_agent') != 'healthcheck':
-                    rows.append(r)
+            if not l.strip():
+                continue
+            r = norm(json.loads(l))
+            if is_real_healthcheck(r):
+                dropped['헬스체크'] += 1; continue
+            if not keep_all and _in_internal(r.get('ip', '')):
+                dropped['내부IP'] += 1; continue           # 내부에서 돌린 시험 트래픽
+            if not keep_all and str(r.get('run_id') or '').startswith(TEST_RUN_PREFIXES):
+                dropped['시험요청'] += 1; continue           # manual-/cfcheck-/xetra-cd-
+            rows.append(r)
+    if dropped:
+        print(f"[제외] {dict(dropped)}  (--all 로 포함 가능)")
     print(f"{'출처':24} {'요청':>6} {'분':>6} {'분당':>6} {'쉼':>5} {'API':>5} {'변경':>5}  판정 / 근거")
     for k, s in sessions(rows, key, idle):
         label, f, ai, attack, why = judge(rules, s)
