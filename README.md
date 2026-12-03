@@ -70,6 +70,7 @@ docker compose up -d --build
 - [docs/CONTRACTS.md](docs/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
 - [docs/SKELETON.md](docs/SKELETON.md) 뼈대 범위, 완료 기준, 구현하면서 확인할 것
 - [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드(상황판) 화면 구성, API 응답 형식, 목업 모드
+- [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버(테스트베드)에 붙이는 방법, 설정 항목, 설치 파일 계획
 - [docs/PROMPTS.md](docs/PROMPTS.md) Claude Code 단계별 요청문
 - [db/schema.sql](db/schema.sql) DB 구조
 - [rules/sigma/README.md](rules/sigma/README.md) 탐지 룰과 출처
