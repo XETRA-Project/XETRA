@@ -1,6 +1,8 @@
 """XETRA 사건 API (읽기 + 사건 상태 변경)
 
     GET   /api/health
+    GET   /api/dashboard?range=                 대시보드 (dashboard.py, docs/DASHBOARD.md)
+    GET   /api/incidents/{id}/storyline         사건 스토리라인 (dashboard.py)
     GET   /api/incidents?severity=&actor=&status=&open=&limit=&offset=
     GET   /api/incidents/{id}
     PATCH /api/incidents/{id}   {"status": ..., "note": ...}
@@ -49,8 +51,16 @@ TOP_EVIDENCE = """ARRAY(
     ORDER BY max(CASE d.grade WHEN 'strong' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END) DESC, count(*) DESC
     LIMIT 2) AS top_evidence"""
 
+# 그 사건의 근거 수 (목록용)
+HITS = "(SELECT count(*) FROM detections d WHERE d.incident_id = i.id) AS hits"
+
 SEVERITY_ORDER = """CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
                     WHEN 'low' THEN 3 ELSE 4 END"""
+
+
+from dashboard import router as dashboard_router  # noqa: E402  (get_conn 을 먼저 정의한 뒤 불러옴)
+
+app.include_router(dashboard_router)
 
 
 @app.get("/api/health")
@@ -90,7 +100,7 @@ def list_incidents(
     cur.execute(f"SELECT count(*) AS n FROM incidents i {w}", args)
     total = cur.fetchone()["n"]
     cur.execute(
-        f"""SELECT {INC_COLS}, {TOP_EVIDENCE} FROM incidents i {w}
+        f"""SELECT {INC_COLS}, {TOP_EVIDENCE}, {HITS} FROM incidents i {w}
             ORDER BY i.closed ASC, {SEVERITY_ORDER}, i.score DESC, i.last_seen DESC, i.id DESC
             LIMIT %(limit)s OFFSET %(offset)s""",
         {**args, "limit": limit, "offset": offset},

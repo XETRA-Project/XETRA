@@ -28,13 +28,14 @@
 
 - "확인 안 한 사건"은 상태를 바꾼 기록이 DB에 없어서 추세를 계산할 수 없습니다. 상태 변경 기록은 사건 페이지 작업 때 정합니다(5절).
 - 추세선은 기간을 칸으로 나눠 각 칸 끝 시각에 열려 있던 사건 수입니다. actor·severity는 **지금 값**으로 셉니다(그 시각의 값이 아님).
+- "열린 사건"은 DB의 `closed = false`입니다. 판정은 **새 근거가 들어올 때** 10분 넘게 조용한 사건을 닫습니다(CONTRACTS.md 5절, 기준 시각이 가장 최근 근거 시각). 그래서 트래픽이 없으면 오래된 사건이 계속 열린 것으로 보일 수 있습니다. 운영에서는 요청이 계속 들어오므로 문제가 작지만, 판정 쪽에서 정할 일입니다.
 - 전체 상태 표시: 열린 사건 중 가장 높은 severity가 critical·high이면 "즉시 대응 필요", medium이면 "주의", 그 밖은 "이상 없음".
 
 ### 근거 추이
 
 - 칸마다 detections 수를 셉니다. 두 선은 **그 근거가 붙은 사건의 판정**으로 나눕니다: AI 근거 = 사건 actor가 ai_agent·ai_suspect, 자동화 근거 = actor가 automation. observe 사건과 아직 판정 전(incident_id가 NULL)인 근거는 넣지 않습니다.
 - 판정이 나중에 바뀌면 지난 칸의 선도 바뀝니다.
-- 칸 크기: 15분 → 30초, 1시간 → 2분, 24시간 → 1시간, 7일 → 6시간.
+- 칸 크기: 15분 → 30초, 1시간 → 2분, 24시간 → 1시간, 7일 → 6시간. 칸 경계는 정각에 맞추고, 마지막 칸이 지금을 포함합니다.
 - 그래프 위에 AI 사건이 시작된 시각을 세로 점선으로 표시합니다(기간 안에 생긴 high 이상 AI 사건).
 
 ### 열린 사건 목록
@@ -81,7 +82,7 @@
   "summary": {
     "ai_open":    {"value": 4,  "ai_agent": 2, "ai_suspect": 2, "prev": 2,  "trend": [0, 1, 2]},
     "urgent":     {"value": 3,  "critical": 1, "high": 2,       "prev": 2,  "trend": [0, 1, 2]},
-    "automation": {"value": 17, "medium": 5, "low": 12,          "prev": 20, "trend": [9, 12]},
+    "automation": {"value": 17, "high": 0, "medium": 5, "low": 12, "prev": 20, "trend": [9, 12]},
     "unreviewed": {"value": 6}
   },
   "matrix": [{"actor": "ai_agent", "stage": "recon", "count": 1}],
@@ -101,7 +102,7 @@
 
 - `prev`: 기간 시작 시각의 값. 화면의 "직전 대비"는 `value - prev`.
 - `trend`: 칸마다 그 칸 끝 시각에 열려 있던 사건 수(1절 요약 숫자 설명 참고).
-- `top_evidence`: 기간 안의 detections를 제목별로 셈, 많은 순 4개씩. `ai`는 꼬리표가 AI 확정·AI 증거이거나 kind가 decoy·tool_fingerprint·think_act·retry·sequence인 것, 나머지는 `general`.
+- `top_evidence`: 기간 안의 detections를 제목별로 셈, 많은 순 4개씩. `ai`는 kind가 decoy·tool_fingerprint·think_act·retry·sequence인 것(판정에서 AI 근거로 쓰는 kind), 나머지는 `general`. 꼬리표가 AI 증거여도 level이 low이면 kind가 profile이라 `general`입니다.
 - `changes`: incident_history 최근 5줄(기간과 상관없이).
 - `pipeline`: 마지막으로 들어온 로그 시각, 탐지·판정이 아직 처리하지 않은 줄 수. 0이 아니고 늘어나면 처리가 밀리는 것입니다.
 
