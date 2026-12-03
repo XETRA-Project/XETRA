@@ -5,6 +5,7 @@ import Dashboard from "./pages/Dashboard";
 import IncidentDetail from "./pages/IncidentDetail";
 import IncidentList from "./pages/IncidentList";
 import Placeholder from "./pages/Placeholder";
+import Settings from "./pages/Settings";
 import "./theme.css";
 import "./shell.css";
 import "./styles.css";
@@ -27,7 +28,7 @@ function route(h: string): { section: Section; title: string; page: JSX.Element 
   if (detail) return { section: "incidents", title: `사건 #${detail[1]}`, page: <div className="legacy"><IncidentDetail id={Number(detail[1])} onBack={() => go("#/incidents")} /></div> };
   if (h.startsWith("#/incidents")) return { section: "incidents", title: "사건", page: <div className="legacy"><IncidentList onOpen={(id) => go(`#/incidents/${id}`)} /></div> };
   if (h.startsWith("#/rules")) return { section: "rules", title: "탐지 룰", page: <Placeholder title="탐지 룰" note="룰 목록과 걸린 횟수를 보는 화면입니다. 상황판 다음에 만듭니다." /> };
-  if (h.startsWith("#/settings")) return { section: "settings", title: "설정", page: <Placeholder title="설정" note="화면 밝기와 알림 같은 설정을 모아 둘 화면입니다. 화면 밝기는 지금 왼쪽 메뉴 아래에서 바꿀 수 있습니다." /> };
+  if (h.startsWith("#/settings")) return { section: "settings", title: "설정", page: <Settings /> };
   return { section: "dashboard", title: "상황판", page: <Dashboard /> };
 }
 

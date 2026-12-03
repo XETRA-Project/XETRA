@@ -52,3 +52,14 @@
 .page-head h1 { font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
 .empty-card { background: var(--card); border: 1px dashed var(--line-2); border-radius: var(--r-lg); padding: 28px 24px; color: var(--muted); }
 .empty-card b { display: block; color: var(--ink); font-weight: 600; margin-bottom: 4px; }
+
+/* 목업 모드 표시: 실제 데이터와 헷갈리지 않게 늘 맨 위에 */
+.mock-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 16px; border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--med) 16%, var(--card)); border: 1px solid color-mix(in oklab, var(--med) 45%, transparent); font-size: 14px; }
+.mock-bar .icon { color: var(--med); }
+.mock-bar a { margin-left: auto; font-weight: 600; color: var(--accent); text-underline-offset: 3px; }
+.mode-box { display: grid; gap: 10px; justify-items: start; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 22px 24px; }
+.mode-box h2 { font-size: 16px; font-weight: 600; }
+.mode-box p { color: var(--text-2); max-width: 64ch; }
+.mode-box a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--r-sm); border: 1px solid var(--line-2); font-weight: 600; text-decoration: none; }
+.mode-box a:hover { background: var(--fill-2); }

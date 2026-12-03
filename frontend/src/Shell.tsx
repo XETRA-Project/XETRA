@@ -1,6 +1,7 @@
 // 화면 틀: 왼쪽 메뉴(로고, 메뉴, 처리 상태, 화면 전환)와 본문
 import { useEffect, useState, type ReactNode } from "react";
 import { getPipeline } from "./api";
+import { isMock } from "./mock";
 import { Icon, type IconName } from "./icons";
 import { useTheme, type ThemePref } from "./theme";
 import type { Pipeline } from "./types";
@@ -119,7 +120,15 @@ export default function Shell({ section, children }: { section: Section; childre
         <PipelineStatus data={data} failed={failed} />
         <ThemeSwitch />
       </aside>
-      <main id="main" className="page" tabIndex={-1}>{children}</main>
+      <main id="main" className="page" tabIndex={-1}>
+        {isMock && (
+          <p className="mock-bar" role="note">
+            <Icon name="alert" size={16} /><b>목업 데이터</b>시연용 가짜 데이터를 보고 있습니다. 실제 탐지 결과가 아닙니다.
+            <a href={location.pathname + location.hash}>실제 데이터로 돌아가기</a>
+          </p>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

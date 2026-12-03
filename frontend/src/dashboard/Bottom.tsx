@@ -9,10 +9,10 @@ const STAGES: Stage[] = ["recon", "attempt", "success_suspected"];
 
 export function Matrix({ data }: { data: DashboardData }) {
   const count = (a: Actor, s: Stage) => data.matrix.find((m) => m.actor === a && m.stage === s)?.count ?? 0;
-  const total = data.matrix.reduce((n, m) => n + m.count, 0) + data.observe;
+  const open = data.matrix.reduce((n, m) => n + m.count, 0);   // 관찰은 목록·메뉴 숫자처럼 따로 셈
   return (
     <section className="card s4" aria-labelledby="mx-title">
-      <header><h2 id="mx-title">행위자 × 진행 단계</h2><span className="muted">열린 사건 {total}건</span></header>
+      <header><h2 id="mx-title">행위자 × 진행 단계</h2><span className="muted">열린 사건 {open}건 · 관찰 {data.observe}건</span></header>
       <div className="matrix">
         <table>
           <caption className="sr-only">행위자와 진행 단계별 열린 사건 수</caption>
