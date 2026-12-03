@@ -4,8 +4,7 @@
 
 .side { --card: var(--d-side); background: var(--d-side); color: var(--ink); padding: 16px 12px; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 8px 16px; border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; font-size: 19px; font-weight: 600; letter-spacing: 0.02em; text-decoration: none; }
-.brand i { width: 22px; height: 22px; border-radius: 50%; background: var(--hl); display: grid; place-items: center; }
-.brand i::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--hl-ink); }
+.brand .logo { flex: none; color: var(--ink); }   /* 낚시바늘은 --accent (theme.css) */
 .side nav { order: 3; flex: 1 0 100%; }
 .side nav ul { display: flex; flex-wrap: wrap; gap: 2px; }
 .side nav a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: var(--r-md); font-size: 15px; font-weight: 500; color: var(--muted); text-decoration: none; white-space: nowrap; transition: background-color .2s ease-out, color .2s ease-out; }

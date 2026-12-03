@@ -159,5 +159,5 @@
 ## 6. 보류·범위 밖
 
 - 로그인(접근 제한): 보류. 운영 때는 AWS에서 접속 IP를 제한하는 것을 전제로 합니다.
-- 로고: 팀에서 정하는 중. 정해질 때까지 임시 표식을 씁니다.
+- 로고: 로봇 5. 육각 머리(2026-12-04 확정). 머리·눈은 글자색, 이마의 낚시바늘은 강조색(`--accent`). 원본은 `frontend/src/Logo.tsx`, 탭 아이콘은 `frontend/public/favicon.svg`, 배경 없는 이미지는 `docs/brand/`.
 - worker 수정(흐름 지표를 판정에 반영), ModSecurity·Suricata, `run_id`·`testbed` 구분, 설치 파일.
