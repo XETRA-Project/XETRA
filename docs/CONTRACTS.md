@@ -1,7 +1,7 @@
 # XETRA 약속 문서 (단계 사이의 약속)
 
 이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
-DB 구조는 `db/schema.sql`이 기준입니다.
+DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응답 형식은 [DASHBOARD.md](DASHBOARD.md)가 기준입니다.
 
 ## 1. 전체 흐름
 
@@ -10,7 +10,7 @@ nginx/ModSecurity/Suricata 로그 파일
   → ① 수집 → ② 정규화 → logs (nginx·Suricata)        ModSecurity 판단 → detections (바로)
   → ③ 탐지 (logs 읽기) → detections
   → ④ 판정 (판단은 detections만) → incidents, incident_history, detections.incident_id
-  → ⑤ API·화면 (읽기만), 디스코드 알림
+  → ⑤ API·화면 (읽기 + 사건 상태·메모 변경), 디스코드 알림
 ```
 
 - 각 단계는 서로 직접 주고받지 않고 DB에서 꺼내 씁니다. 처리 위치는 `cursors`에 남깁니다.
