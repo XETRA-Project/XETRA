@@ -2,6 +2,7 @@
 
     GET /api/dashboard?range=15m|1h|24h|7d
     GET /api/incidents/{id}/storyline?limit=8
+    GET /api/pipeline                       왼쪽 메뉴의 처리 상태 (가벼움)
 
 읽기만 한다. 로그 값(경로, matched 값)은 그대로 돌려주므로 화면은 텍스트로만 출력해야 함.
 """
@@ -27,6 +28,23 @@ def _get_conn():
     # main.py 의 get_conn 을 쓰되, 순환 import 를 피하려고 여기서 불러옴
     from main import get_conn
     yield from get_conn()
+
+
+def _pipeline(cur) -> dict:
+    """처리 상태: 마지막 로그 시각, 탐지·판정이 아직 처리하지 않은 줄 수(최대 10001까지 셈), 열린 사건 수"""
+    cur.execute(
+        """SELECT now() AS now, (SELECT max(time) FROM logs) AS last_log_at,
+             (SELECT count(*) FROM (SELECT 1 FROM logs WHERE id > coalesce((SELECT last_id FROM cursors WHERE name = 'detect'), 0)
+                                    LIMIT 10001) s) AS pending_detect,
+             (SELECT count(*) FROM (SELECT 1 FROM detections WHERE id > coalesce((SELECT last_id FROM cursors WHERE name = 'judge'), 0)
+                                    LIMIT 10001) s) AS pending_judge,
+             (SELECT count(*) FROM incidents WHERE closed = false AND actor <> 'observe') AS open_incidents""")
+    return cur.fetchone()
+
+
+@router.get("/api/pipeline")
+def pipeline(conn=Depends(_get_conn)):
+    return _pipeline(conn.cursor())
 
 
 @router.get("/api/dashboard")
@@ -133,14 +151,7 @@ def dashboard(rng: Range = Query("1h", alias="range"), conn=Depends(_get_conn)):
            ORDER BY h.time DESC, h.id DESC LIMIT 5""")
     changes = cur.fetchall()
 
-    # 처리 상태: 마지막 로그 시각, 탐지·판정이 아직 처리하지 않은 줄 수
-    cur.execute(
-        """SELECT (SELECT max(time) FROM logs) AS last_log_at,
-             (SELECT count(*) FROM (SELECT 1 FROM logs WHERE id > coalesce((SELECT last_id FROM cursors WHERE name = 'detect'), 0)
-                                    LIMIT 10001) s) AS pending_detect,
-             (SELECT count(*) FROM (SELECT 1 FROM detections WHERE id > coalesce((SELECT last_id FROM cursors WHERE name = 'judge'), 0)
-                                    LIMIT 10001) s) AS pending_judge""")
-    pipeline = cur.fetchone()
+    pipeline = _pipeline(cur)
 
     return {"generated_at": now, "range": rng, "bucket_seconds": bucket, "overall": overall,
             "summary": summary, "matrix": matrix, "observe": c["observe"], "timeline": timeline, "marks": marks,

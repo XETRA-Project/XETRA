@@ -1,4 +1,4 @@
-import type { Incident, IncidentDetail, IncidentList, Status } from "./types";
+import type { Incident, IncidentDetail, IncidentList, Pipeline, Status } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
@@ -19,4 +19,8 @@ export function getIncident(id: number): Promise<IncidentDetail> {
 
 export function updateIncident(id: number, status: Status, note?: string): Promise<Incident> {
   return req(`/api/incidents/${id}`, { method: "PATCH", body: JSON.stringify({ status, note }) });
+}
+
+export function getPipeline(): Promise<Pipeline> {
+  return req("/api/pipeline");
 }

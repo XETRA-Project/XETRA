@@ -106,3 +106,12 @@ export interface IncidentDetail {
   history: History[];
   logs: LogRow[];
 }
+
+// GET /api/pipeline (docs/DASHBOARD.md 3절)
+export interface Pipeline {
+  now: string;
+  last_log_at: string | null;
+  pending_detect: number;
+  pending_judge: number;
+  open_incidents: number;
+}

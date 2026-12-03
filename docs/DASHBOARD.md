@@ -96,7 +96,7 @@
   "changes": [{"id": 31, "incident_id": 1042, "ip": "203.0.113.47", "time": "…",
                "prev_actor": "ai_agent", "prev_stage": "recon", "prev_severity": "high",
                "actor": "ai_agent", "stage": "attempt", "severity": "critical", "alerted_at": "…"}],
-  "pipeline": {"last_log_at": "…", "pending_detect": 0, "pending_judge": 0}
+  "pipeline": {"now": "…", "last_log_at": "…", "pending_detect": 0, "pending_judge": 0, "open_incidents": 30}
 }
 ```
 
@@ -122,6 +122,16 @@
 
 - `evidence` 단계의 `detail`: 그 묶음의 첫 근거가 가리키는 로그 줄의 경로(없으면 matched 값).
 - `verdict` 단계: incident_history에서 행위자·진행 단계가 바뀐 줄, 최근 3개까지.
+
+### `GET /api/pipeline`
+
+왼쪽 메뉴의 처리 상태와 "사건" 옆 숫자용. 5초마다 부릅니다.
+
+```json
+{"now": "…", "last_log_at": "…", "pending_detect": 0, "pending_judge": 0, "open_incidents": 30}
+```
+
+`/api/dashboard`의 `pipeline`도 같은 값입니다.
 
 ### 기존 API에 더하는 것
 
