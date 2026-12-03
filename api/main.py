@@ -6,6 +6,7 @@
     GET   /api/incidents?severity=&actor=&status=&open=&limit=&offset=
     GET   /api/incidents/{id}
     PATCH /api/incidents/{id}   {"status": ..., "note": ...}
+    /                            STATIC_DIR 가 있으면 빌드한 상황판 화면 (docs/DEPLOY.md 3절)
 
 값은 DB 값 그대로 (actor, stage, severity 등). 화면 표시 이름은 frontend에서 (docs/CONTRACTS.md 6절).
 로그 값(경로, UA 등)에는 공격 문자열이 그대로 들어 있으므로 화면은 텍스트로만 출력해야 함.
@@ -26,9 +27,11 @@ Severity = Literal["critical", "high", "medium", "low", "info"]
 Status = Literal["new", "investigating", "resolved", "false_positive"]
 
 app = FastAPI(title="XETRA API")
+# 화면을 개발 서버(vite)로 따로 띄울 때만 필요. API가 화면까지 내보내면 같은 주소라 쓰지 않음
+CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["GET", "PATCH"],
     allow_headers=["Content-Type"],
 )
@@ -184,3 +187,11 @@ def update_incident(incident_id: int, body: IncidentUpdate, conn=Depends(get_con
     if not inc:
         raise HTTPException(404, "사건을 찾을 수 없습니다")
     return inc
+
+
+# 빌드한 화면 (index.html, assets/). 모든 /api 주소를 정의한 뒤에 붙여야 /api 를 가리지 않음
+STATIC_DIR = os.environ.get("STATIC_DIR", "")
+if STATIC_DIR and os.path.isdir(STATIC_DIR):
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")

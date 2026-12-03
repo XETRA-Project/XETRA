@@ -29,33 +29,39 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 
 | 항목 | 뜻 | 기본값 (로컬 시연) | 테스트베드 | 바꾸는 곳 |
 |---|---|---|---|---|
-| `LOG_DIR` | 접근 로그 폴더. worker는 그 안의 `access.jsonl`을 읽음 | `./logs` | 테스트베드 저장소의 `exchange/logs` | `.env` |
-| `CLIENT_IP_FIELD` | 접속자 IP로 쓸 로그 칸 (`peer_ip`, `forwarded_ip`, `cf_connecting_ip` 등) | `forwarded_ip` | **확인 필요** (실제 로그 한 줄로 결정) | `.env` |
-| `DECOY_PATH` | 토큰 디코이 경로 (IP를 바꾼 AI를 이어 붙이는 데 씀) | `/api/internal/v3-k9x2/` | 없음 (4-4 참고) | `.env`, nginx 설정 |
-| `drop_paths`, `drop_ips` | 수집 단계에서 버릴 노이즈 (헬스체크, 모니터링 서버 등) | `/health`, `/ping` | 내부 IP 대역 추가 필요 | `config/collect_rules.yml` |
+| `LOG_DIR` | 접근 로그 폴더 | `./logs` | `/var/log/xetra` | `.env` |
+| `LOG_FILE` | 그 폴더 안의 접근 로그 파일 이름 | `access.jsonl` | 그대로 | `.env` |
+| `CLIENT_IP_FIELD` | 접속자 IP로 쓸 로그 칸 (`ip`, `peer_ip`, `forwarded_ip`, `cf_connecting_ip` 등). 값이 IP가 아니면 `peer_ip` | `forwarded_ip` | `ip` (4-1 참고) | `.env` |
+| `DECOY_PATH` | 토큰 디코이 경로 (IP를 바꾼 AI를 이어 붙이는 데 씀). 화면은 **빌드할 때** 이 값을 넣음 | `/api/internal/v3-k9x2/` | 없음 (4-5 참고) | `.env`, nginx 설정 |
+| `drop_paths`, `drop_ips` | 수집 단계에서 버릴 노이즈 (헬스체크, 모니터링 서버 등) | `/health`, `/ping` | `drop_ips`에 `127.0.0.1` (헬스체크) | `CONFIG_DIR`의 `collect_rules.yml` |
+| `CONFIG_DIR` | 수집 룰 파일이 있는 폴더 (`docker-compose.attach.yml`) | `./config` | `/opt/xetra/server-config` | `.env` |
 | `INCIDENT_CLOSE_MINUTES` | 근거가 없으면 사건을 닫는 시간(분) | `10` | 그대로 | `.env` |
-| `API_PORT` | API 포트 | `8000` | 바깥에 열지 않음 | `.env`, compose |
-| 화면 포트 | 상황판 접속 포트 | `5173` | `5173`, 팀원 IP만 허용 | compose, 보안 그룹 |
-| `DISCORD_WEBHOOK_URL` | 알림을 보낼 디스코드 주소 (비우면 콘솔 출력) | 비움 | 비움 또는 팀 채널 | `.env` |
+| `DB_PASSWORD` | DB 비밀번호 (`docker-compose.attach.yml`은 이 값이 없으면 시작하지 않음) | 로컬 시연은 `xetra` 고정 | 설치할 때 무작위 생성 | `.env` |
+| `WEB_BIND`, `WEB_PORT` | 상황판(화면 + API)을 여는 주소와 포트 | `127.0.0.1`, `5173` | 그대로 (SSH 터널로 봄) | `.env` |
+| `API_PORT` | 로컬 시연용 compose에서만 쓰는 API 포트 | `8000` | 쓰지 않음 | `.env` |
+| `CORS_ORIGINS` | 화면을 개발 서버로 따로 띄울 때 허용할 화면 주소 (쉼표로 여러 개) | `http://localhost:5173` | 쓰지 않음 (같은 주소) | API 환경 변수 |
+| `STATIC_DIR` | API가 내보낼 빌드한 화면 폴더. 비우면 화면을 내보내지 않음 | 비움 | `/app/web` (이미지에 들어 있음) | `api/Dockerfile.web` |
+| `DB_MEM`, `WORKER_MEM`, `WEB_MEM` | 컨테이너 메모리 상한. 작은 서버에서 웹서버 몫을 뺏지 않게 | `256m`, `192m`, `192m` | 그대로 | `.env` |
+| `DISCORD_WEBHOOK_URL` | 알림을 보낼 디스코드 주소 (비우면 콘솔 출력) | 비움 | 비움 | `.env` |
 | `RULES_DIR` | 탐지 룰 폴더 | `/app/rules/sigma` | 그대로 | worker 환경 변수 |
+| 시간대 | DB 시간대. 지금은 `db/schema.sql`과 compose에 `Asia/Seoul`로 고정 | `Asia/Seoul` | 그대로 | 아직 설정 아님 |
 
 ## 3. 상황판 화면 띄우기
 
-같은 서버에 **포트를 하나 더 열어** `http://서버주소:5173`으로 접속합니다.
+`docker-compose.attach.yml`의 `web` 하나가 **화면과 API를 같은 포트(5173)로** 내보냅니다. 화면은 빌드한 파일(`api/Dockerfile.web`)이고, API는 `/api/...`입니다. DB는 바깥에 포트를 열지 않습니다.
 
-- 브라우저는 5173에만 접속하면 됩니다. 화면 서버가 `/api` 요청을 안쪽에서 API(8000)로 넘깁니다. 8000은 바깥에 열지 않습니다.
-- 로그인이 아직 없으므로 방화벽(AWS는 보안 그룹)에서 **팀원 IP만** 허용합니다. 바깥에 아무 포트도 열지 않으려면 SSH 터널(`ssh -L 5173:localhost:5173 ...`)로 봅니다.
+- 기본은 서버 안(`127.0.0.1:5173`)에만 열고, **SSH 터널**로 내 컴퓨터의 `localhost`에서 봅니다. 방화벽을 바꾸지 않아도 됩니다.
+- 터널 없이 보려면 `WEB_BIND=0.0.0.0`으로 바꾸고 방화벽(AWS는 보안 그룹)에서 **팀원 IP만** 허용합니다. 로그인이 아직 없으므로 전체 공개는 하지 않습니다.
 - 상황판을 감시 대상 웹서버의 도메인이나 경로(`/xetra/` 등)에 붙이지 않습니다. 상황판을 보는 요청이 **감시 대상 로그에 같이 찍혀 분석에 섞이고**, 로그인 없이 공개 도메인에 노출됩니다.
-- 실제 서버에서는 개발 서버(vite) 대신 빌드한 정적 파일로 화면을 띄웁니다 (5절).
 
 ## 5. 지금부터 범용으로 해 둘 것 (발표 전)
 
 - [ ] 환경마다 다른 값은 전부 설정으로 (2절 표). 코드에 테스트베드 값을 박지 않기
-- [ ] `docker-compose.attach.yml`: 웹서버 없이 XETRA만 띄우는 설정. API 포트는 안쪽에만
-- [ ] 화면을 빌드한 정적 파일로 띄우기 (지금은 개발 서버). 가능하면 API가 화면까지 함께 내보내게
+- [x] `docker-compose.attach.yml`: 웹서버 없이 XETRA만 띄우는 설정. DB는 안쪽에만, 상황판은 `127.0.0.1`에만
+- [x] 화면을 빌드한 정적 파일로 띄우고 API가 함께 내보내기 (`api/Dockerfile.web`, `STATIC_DIR`)
 - [ ] 설정을 파일 하나(예: `xetra.yaml`)로 모으기. 설치 파일은 이 파일을 채우게 됨
 - [ ] `.env.example`에 새 항목과 설명 추가
-- [ ] 테스트베드에서 바꾼 값과 이유를 7절에 기록
+- [x] 테스트베드에서 바꾼 값과 이유를 7절에 기록 (계속)
 
 ## 6. 설치 파일 계획 (발표 뒤)
 
