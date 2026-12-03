@@ -31,6 +31,7 @@ export interface Incident {
   created_at: string;
   updated_at: string;
   top_evidence: string[];
+  hits?: number;          // 목록 API 만 줌: 그 사건의 근거 수
   reason?: string | null;
   note?: string | null;
 }

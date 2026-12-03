@@ -1,3 +1,4 @@
+import type { DashboardData, Range, Storyline } from "./dashboard/types";
 import type { Incident, IncidentDetail, IncidentList, Pipeline, Status } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -23,4 +24,17 @@ export function updateIncident(id: number, status: Status, note?: string): Promi
 
 export function getPipeline(): Promise<Pipeline> {
   return req("/api/pipeline");
+}
+
+export function getDashboard(range: Range): Promise<DashboardData> {
+  return req(`/api/dashboard?range=${range}`);
+}
+
+// 상황판의 열린 사건 목록 (observe 는 API 가 뺌)
+export function listOpenIncidents(): Promise<IncidentList> {
+  return req("/api/incidents?open=true&limit=200");
+}
+
+export function getStoryline(id: number): Promise<Storyline> {
+  return req(`/api/incidents/${id}/storyline`);
 }

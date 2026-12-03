@@ -1,7 +1,7 @@
 """대시보드(상황판) API. 형식과 계산 방법은 docs/DASHBOARD.md 3절
 
     GET /api/dashboard?range=15m|1h|24h|7d
-    GET /api/incidents/{id}/storyline?limit=8
+    GET /api/incidents/{id}/storyline?limit=5
     GET /api/pipeline                       왼쪽 메뉴의 처리 상태 (가벼움)
 
 읽기만 한다. 로그 값(경로, matched 값)은 그대로 돌려주므로 화면은 텍스트로만 출력해야 함.
@@ -159,7 +159,7 @@ def dashboard(rng: Range = Query("1h", alias="range"), conn=Depends(_get_conn)):
 
 
 @router.get("/api/incidents/{incident_id}/storyline")
-def storyline(incident_id: int, limit: int = Query(8, ge=1, le=30), conn=Depends(_get_conn)):
+def storyline(incident_id: int, limit: int = Query(5, ge=1, le=30), conn=Depends(_get_conn)):
     cur = conn.cursor()
     cur.execute("SELECT 1 FROM incidents WHERE id = %s", (incident_id,))
     if not cur.fetchone():
@@ -195,11 +195,11 @@ def storyline(incident_id: int, limit: int = Query(8, ge=1, le=30), conn=Depends
                       "kind": g["kind"], "title": g["title"], "grade": g["grade"], "signal": g["signal"],
                       "detector": g["detector"], "detail": detail, "linked_ip": g["linked_ip"]})
 
-    # 판정 변화: 사건 시작이나 행위자·진행 단계가 바뀐 줄, 최근 3개
+    # 판정 변화: 사건 시작이나 행위자·진행 단계가 바뀐 줄, 최근 2개
     cur.execute(
         """SELECT time, actor, stage, severity FROM incident_history
            WHERE incident_id = %s AND (prev_actor IS NULL OR prev_actor <> actor OR prev_stage <> stage)
-           ORDER BY time DESC, id DESC LIMIT 3""", (incident_id,))
+           ORDER BY time DESC, id DESC LIMIT 2""", (incident_id,))
     for h in cur.fetchall():
         steps.append({"type": "verdict", **h})
 
