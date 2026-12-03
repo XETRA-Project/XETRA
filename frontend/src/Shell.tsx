@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getPipeline } from "./api";
 import { isMock } from "./mock";
 import { Icon, type IconName } from "./icons";
+import Logo from "./Logo";
 import { useTheme, type ThemePref } from "./theme";
 import type { Pipeline } from "./types";
 
@@ -103,8 +104,7 @@ export default function Shell({ section, children }: { section: Section; childre
     <div className="shell">
       <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>본문으로 건너뛰기</a>
       <aside className="side on-dark">
-        {/* 로고는 팀에서 정하는 중: 정해질 때까지 임시 표식 */}
-        <a className="brand" href="#/"><i aria-hidden="true" />XETRA</a>
+        <a className="brand" href="#/"><Logo size={28} />XETRA</a>
         <nav aria-label="주 메뉴">
           <ul>
             {NAV.map((n) => (

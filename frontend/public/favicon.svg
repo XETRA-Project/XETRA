@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- XETRA 로고 (로봇 5. 육각 머리). 브라우저 탭 아이콘: 탭 밝기에 맞춰 색을 바꿈 -->
+  <style>
+    .ink { color: #10210F; } .hook { stroke: #1E5F27; }
+    @media (prefers-color-scheme: dark) { .ink { color: #EDF3EC; } .hook { stroke: #BFEA94; } }
+  </style>
+  <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+    <rect width="64" height="64" fill="#fff"/><circle cx="25" cy="41" r="2.6" fill="#000"/><circle cx="39" cy="41" r="2.6" fill="#000"/>
+  </mask>
+  <g class="ink">
+    <path d="M19 9h26l13 23.5L45 56H19L6 32.5z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+    <rect x="17" y="35.5" width="30" height="11" rx="5.5" fill="currentColor" mask="url(#cut)"/>
+  </g>
+  <path class="hook" d="M36 15.5V23.5a5 5 0 0 1-10 0v-3l3.4 2.8" fill="none" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
