@@ -65,7 +65,7 @@
 .legacy .buttons button {font: inherit; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer;}
 .legacy .buttons button.on {border-color: var(--accent); background: #eaf0ff; color: var(--accent); font-weight: 600;}
 .legacy .buttons button:disabled {opacity: .6; cursor: default;}
-@media (max-width: 900px) {
+@media (max-width: 1279px) {   /* 왼쪽 메뉴가 생겨서 본문이 좁아짐: 1280 아래부터 줄을 접음 */
   .legacy .row {grid-template-columns: 56px 1fr;}
   .legacy .row .c-target, .legacy .row .c-ev, .legacy .row .c-ip, .legacy .row .c-st {grid-column: 2;}
   .legacy .targets {grid-template-columns: 1fr;}

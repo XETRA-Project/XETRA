@@ -27,7 +27,8 @@ python tools/send_demo.py
 
 | 주소 | 내용 |
 |---|---|
-| http://localhost:5173 | 화면 (사건 목록·상세) |
+| http://localhost:5173 | 화면: 상황판, 사건 목록·상세 |
+| http://localhost:5173/?mock#/ | 시연용 목업 모드 (API·DB 없이 가짜 데이터로 화면 표시) |
 | http://localhost:8000/api/incidents | 사건 API |
 | http://localhost:8080 | 대상 앱 (Juice Shop, nginx 경유. 이 요청이 로그에 남음) |
 
@@ -51,7 +52,9 @@ docker compose up -d --build
 
 ## 알아 둘 것
 
-- **상세 화면은 자동 새로고침하지 않습니다.** 목록만 5초마다 새로고침합니다. 상세는 열 때와 상태를 바꾼 뒤에만 다시 불러오므로, 새 근거를 보려면 목록으로 돌아갔다 오거나 브라우저를 새로고침합니다.
+- **상황판**은 5초마다 새로고침합니다(갱신 멈춤 단추로 멈춤). 화면 구성과 API 형식은 [docs/DASHBOARD.md](docs/DASHBOARD.md).
+- **목업 모드**: 주소 끝에 `?mock`을 붙이면 서버를 부르지 않고 `frontend/src/mock.ts`의 가짜 데이터로 화면을 보여줍니다. 모든 화면 위에 "목업 데이터" 줄이 나오며, 그 줄에서 끌 수 있습니다. 발표장 네트워크가 불안할 때 씁니다.
+- **사건 상세 화면은 자동 새로고침하지 않습니다**(뼈대 때 화면, 사건 페이지를 새로 만들 예정). 새 근거를 보려면 목록으로 돌아갔다 오거나 브라우저를 새로고침합니다.
 - **Git Bash에서 curl로 시험할 때 경로 변환에 주의합니다.** Git Bash는 `/`로 시작하는 인자를 Windows 경로로 바꿉니다. 예: UA의 `</script>`가 `<C:/Program Files/Git/script>`로 바뀌어 로그에 남음. 공격 문자열을 그대로 보내려면 앞에 `MSYS_NO_PATHCONV=1`을 붙입니다.
   ```
   MSYS_NO_PATHCONV=1 curl -H 'X-Forwarded-For: 10.0.0.66' -A 'sqlmap/1.8 <script>alert(1)</script>' http://localhost:8080/
@@ -66,6 +69,7 @@ docker compose up -d --build
 
 - [docs/CONTRACTS.md](docs/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
 - [docs/SKELETON.md](docs/SKELETON.md) 뼈대 범위, 완료 기준, 구현하면서 확인할 것
+- [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드(상황판) 화면 구성, API 응답 형식, 목업 모드
 - [docs/PROMPTS.md](docs/PROMPTS.md) Claude Code 단계별 요청문
 - [db/schema.sql](db/schema.sql) DB 구조
 - [rules/sigma/README.md](rules/sigma/README.md) 탐지 룰과 출처

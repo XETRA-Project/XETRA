@@ -13,7 +13,7 @@
   /* 밝은 화면 (l-) */
   --l-bg: #F4F7F1; --l-card: #FFFFFF; --l-ink: #10210F; --l-muted: #556556;
   --l-accent: #1E5F27; --l-hl: #CFF0AE; --l-hl-ink: #10210F; --l-action: #10210F; --l-action-ink: #FFFFFF; --l-line2: #2B6CB0;
-  --l-crit: #B3241A; --l-high: #8A4205; --l-med: #6F5A00; --l-ok: #1F8A4C;
+  --l-crit: #B3241A; --l-high: #8A4205; --l-med: #6F5A00; --l-ok: #166B3A;
 
   --font-text: "Urbanist Variable", "Pretendard Variable", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;

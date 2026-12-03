@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Shell, { type Section } from "./Shell";
 import Dashboard from "./pages/Dashboard";
@@ -35,9 +35,12 @@ function route(h: string): { section: Section; title: string; page: JSX.Element 
 function App() {
   const h = useHash();
   const { section, title, page } = route(h);
+  const prev = useRef(h);
   useEffect(() => {
     document.title = `${title} · XETRA`;
-    document.getElementById("main")?.focus({ preventScroll: true });   // 화면이 바뀌면 화면 낭독기가 본문부터 읽게
+    if (prev.current === h) return;   // 처음 열 때는 그대로 (첫 Tab 이 "본문으로 건너뛰기"). StrictMode 의 두 번 실행에도 안전
+    prev.current = h;
+    document.getElementById("main")?.focus({ preventScroll: true });   // 화면을 옮기면 화면 낭독기가 본문부터 읽게
     scrollTo(0, 0);
   }, [h, title]);
   return <Shell section={section}>{page}</Shell>;

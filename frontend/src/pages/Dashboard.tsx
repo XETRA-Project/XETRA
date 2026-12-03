@@ -78,7 +78,7 @@ export default function Dashboard() {
         <span className={`live${paused ? " paused" : error ? " stale" : ""}`}>
           <i aria-hidden="true" />
           {paused ? "갱신 멈춤" : error ? "연결 끊김" : "실시간"}
-          {data && ` · 마지막 로그 ${ago(data.pipeline.last_log_at, now)}`}
+          {data && (data.pipeline.last_log_at ? ` · 마지막 로그 ${ago(data.pipeline.last_log_at, now)}` : " · 아직 받은 로그 없음")}
         </span>
         <div className="pills" role="group" aria-label="기간">
           {RANGES.map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => pickRange(r)}>{RANGE_NAME[r]}</button>)}
