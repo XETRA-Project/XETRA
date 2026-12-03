@@ -8,6 +8,7 @@
 2. `docs/SKELETON.md` — 뼈대 범위, 폴더 구조, 완료 기준
 3. `db/schema.sql` — DB 구조 (logs, detections, incidents, incident_history, cursors)
 4. `docs/DASHBOARD.md` — 대시보드(상황판) 화면 구성과 API 응답 형식. 화면 작업은 이 문서를 따름
+5. `docs/DEPLOY.md` — 웹서버에 붙이는 방법과 환경마다 바뀌는 설정 항목. 배포·설치 작업은 이 문서를 따름
 
 ## 구조
 nginx 로그 파일 → worker(① 수집 → ② 정규화 → ③ 탐지 → ④ 판정, 1초마다) → PostgreSQL → api(FastAPI) → frontend(React)
