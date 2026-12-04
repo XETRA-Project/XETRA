@@ -54,9 +54,16 @@ def _is_internal(ip, rules: "Rules") -> bool:
     return ip is not None and any(ip in net for net in rules.internal_ips)
 
 
+def peer_ip(rec: dict):
+    """nginx $remote_addr(peer_ip). 헤더가 아니라 접속 주소라 공격자가 바꿀 수 없음"""
+    return normalize._ip(normalize.rename_old(rec).get("peer_ip"))
+
+
 def is_noise(rec: dict, ip, rules: "Rules") -> bool:
     """버리는 줄 (CONTRACTS.md 2절). 공격자가 바꿀 수 있는 값만으로는 안 버림.
 
+    - ip는 반드시 peer_ip(rec)로 넘김. CLIENT_IP_FIELD(forwarded_ip 등)는 X-Forwarded-For 헤더라
+      공격자가 127.0.0.1로 바꿔 넣을 수 있음
     - request_id 없음: nginx $request_id는 서버가 붙임(위조 불가). 없으면 옛 형식/비정상 줄 → 버림
     - 헬스체크: User-Agent는 공격자가 'healthcheck'로 바꿀 수 있으므로, 내부 IP에서 왔고
       진짜 헬스체크와 똑같은 모양(path == "/", 쿼리 없음)일 때만 버림
@@ -185,7 +192,7 @@ def collect(conn, path: str, ip_field: str, rules: Rules | None = None) -> Resul
             try:
                 rec = json.loads(line.decode("utf-8", "replace"))
                 ip = normalize.client_ip(rec, ip_field)
-                if is_noise(rec, ip, rules):
+                if is_noise(rec, peer_ip(rec), rules):   # 헬스체크 확인은 헤더가 아닌 접속 주소로
                     res.noise += 1
                     continue
                 if is_ruled_out(rec, ip, rules):

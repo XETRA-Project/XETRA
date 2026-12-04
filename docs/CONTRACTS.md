@@ -21,7 +21,7 @@ nginx/ModSecurity/Suricata 로그 파일
 
 | 로그 | 버리는 조건 |
 |---|---|
-| nginx | `user_agent == "healthcheck"`, `request_id`가 없는 예전 형식 줄 |
+| nginx | 진짜 헬스체크(`user_agent == "healthcheck"` **이고** 접속 주소 `peer_ip`가 `internal_ips` 대역 **이고** `path == "/"`, 쿼리 없음), `request_id`가 없는 예전 형식 줄 |
 | ModSecurity | 127.0.0.1 요청의 920350 룰 |
 | Suricata | `event_type`이 http, tls, alert가 아닌 줄 |
 
@@ -41,6 +41,7 @@ nginx/ModSecurity/Suricata 로그 파일
 - worker 시작 때 한 번 읽습니다. 바꾸면 `docker compose restart worker`. 경로는 `COLLECT_RULES` 환경 변수로 바꿀 수 있음 (기본 `/app/config/collect_rules.yml`, `./config` 마운트).
 - 배치마다 worker 로그: `[수집] 읽음 N / 버림 M (노이즈 a, 룰 b)` (M = a + b).
 - 공격 경로나 공격자 IP를 여기 넣지 않습니다. 수집 룰은 확실한 노이즈(헬스체크, 모니터링 서버 등)만.
+- 공격자가 바꿀 수 있는 값(User-Agent, X-Run-Id, X-Forwarded-For)만으로는 버리지 않습니다. 헬스체크의 내부 IP 확인은 헤더가 아니라 접속 주소(`peer_ip` = nginx `$remote_addr`)로 합니다. 내부 대역은 `config/collect_rules.yml`의 `internal_ips` (기본 127.0.0.0/8, 172.16.0.0/12).
 
 ## 3. 정규화 (nginx JSON → logs)
 
@@ -158,18 +159,36 @@ theori 룰의 kind/grade 대응 (룰 파일에 `xetra:` 블록이 없을 때):
 - 원래 IP의 열린 사건이 없으면 (닫혔거나 처음부터 없음): 평소처럼 지금 ip로 사건을 찾거나 만들고, 근거의 `linked_ip`만 남김.
 - 이미 따로 있는 사건 두 개를 하나로 합치는 것은 하지 않음 (나중에).
 
+### 판정 설정 (`config/judge.yml`)
+기준 숫자와 성공 의심 룰 목록은 `config/judge.yml`에 둡니다. 워커가 시작할 때 한 번 읽고, 파일이 없거나 틀리면 `worker/judge.py`의 기본값을 씁니다.
+- `close_minutes`: 사건 닫는 시간 (10분). `.env`의 `INCIDENT_CLOSE_MINUTES`가 있으면 그 값이 우선
+- `ai_suspect_min_rules`: AI 의심으로 올리는 서로 다른 AI 증거 룰 개수 (2)
+- `success_rules`: 걸리면 진행 단계가 성공 의심이 되는 룰 이름
+
+### 근거 분류
+```
+결정적 증거 : decoy, tool_fingerprint
+AI 증거     : sequence, retry, think_act   ← 개수는 kind가 아니라 서로 다른 rule_id로 셈
+일반 증거   : web_attack, path_burst, 404_burst, request_burst, repeat, empty_ua, ua_rotation, success_suspected
+약한 근거   : probe, profile, scanner_ua, protocol, same_tls_fp
+```
+지금 탐지 엔진(꼬리표 대응)은 AI 증거 룰을 전부 `kind = sequence`로 보냅니다. 그래서 AI 증거는 `rule_id`로 셉니다 (같은 룰이 여러 번 걸려도 1개).
+
 ### 행위자 (위에서부터 먼저 맞는 것)
 ```
-ai_agent   : 결정적 증거(decoy, tool_fingerprint)가 있음
-ai_suspect : AI 행동 증거(think_act, retry, sequence)가 있고, 그것과 다른 kind의 근거가 1개 이상 더 있음
-observe    : 근거의 kind가 한 종류뿐이고, 그게 profile, think_act, retry, sequence, same_tls_fp 중 하나 (목록에 올리지 않음)
-automation : 그 밖 전부
+ai_agent   : 결정적 증거가 있음
+ai_suspect : 서로 다른 AI 증거 룰이 ai_suspect_min_rules(2)개 이상
+ai_suspect : AI 증거 룰 1개 + 일반 증거
+automation : 일반 증거가 있음
+observe    : 그 밖 (약한 근거만, 또는 AI 증거 1개만)
 ```
-디코이 근거라도 요청 간격이 사람 속도면(직전 요청과 평균 5초 이상) ai_suspect로 둠. (뼈대에서는 생략 가능)
+디코이를 더 엄격하게 보는 것(디코이 + 빠른 토큰 재사용 또는 AI 증거 → ai_agent, 디코이만 → ai_suspect)은 흐름 탐지기를 붙일 때(2단계) 정합니다.
+
+(2026-12-04 변경) 예전 규칙은 kind 종류 수로 셌기 때문에, AI 증거가 여러 개여도 전부 sequence면 observe였고, 약한 근거 두 종류만으로도 automation이었습니다.
 
 ### 진행 단계 (가장 높은 것)
 ```
-success_suspected : success_suspected 근거 있음
+success_suspected : success_suspected 근거, 또는 success_rules에 든 룰의 근거가 있음
 attempt           : web_attack 근거 있음
 recon             : 그 밖
 ```
@@ -202,7 +221,8 @@ recon             : 그 밖
   - 새 사건: 처음 severity가 high 이상이면 알림.
   - 기존 사건: high 이상에 처음 들어가거나, high 이상인 상태에서 행위자나 진행 단계의 순위가 올라가면 알림.
 - 보낸 시각을 그 history 줄의 `alerted_at`에.
-- 뼈대에서는 알림을 콘솔 출력으로 대신해도 됨 (`DISCORD_WEBHOOK_URL`이 비어 있으면).
+- `DISCORD_WEBHOOK_URL`이 있으면 디스코드로 보내고, 비어 있으면 콘솔 출력만 합니다. 전송에 실패하면 `alerted_at`을 비워 두고 다음 번에 다시 보냅니다. 멘션(@everyone 등)은 막습니다.
+- 알림 문장: `{심각도} · {행위자} · {진행 단계}`, IP와 사건 번호, 이전 판정, 이유 문장 (이름은 6절).
 
 ### 판정 이유 문장
 `"{행위자 이름} 판정: {가장 강한 근거 1~2개}. {흐름 요약}. {진행 단계 설명}."`

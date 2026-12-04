@@ -4,13 +4,17 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from judge import Evidence, evaluate, reason_of, score_of, should_alert  # noqa: E402
+import judge  # noqa: E402
+from judge import Evidence, alert_text, evaluate, load_config, reason_of, score_of, should_alert  # noqa: E402
 
 T = datetime(2026, 11, 25, 5, 0, 0, tzinfo=timezone.utc)  # 14:00:00 KST
+CONFIG_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                           "config", "judge.yml")
 
 
-def ev(kind, grade="medium", title=None, detector="rule", count=1):
-    return Evidence(kind, title or kind, grade, detector, count, T, T)
+def ev(kind, grade="medium", title=None, detector="rule", count=1, rule=None):
+    """근거 묶음 하나. rule을 주면 rule_ids에 넣음 (지금 탐지 엔진은 룰 이름을 항상 남김)"""
+    return Evidence(kind, title or kind, grade, detector, count, T, T, (rule,) if rule else ())
 
 
 def verdict(*evs):
@@ -18,39 +22,108 @@ def verdict(*evs):
     return v.actor, v.stage, v.severity
 
 
-# ---- 행위자·단계·심각도
+# ---- 지금 탐지 엔진이 내는 근거로 만든 상황 (kind/grade는 worker/rules_core.py SIGNAL_MAP 그대로)
 
-def test_decoy_only():
-    assert verdict(ev("decoy", "strong", detector="decoy")) == ("ai_agent", "recon", "high")
-
-
-def test_scanner_only():
-    assert verdict(ev("scanner_ua", "weak")) == ("automation", "recon", "low")
-
-
-def test_think_act_plus_burst_is_ai_suspect():
-    assert verdict(ev("think_act"), ev("404_burst"))[0] == "ai_suspect"
-
-
-def test_two_ai_behaviors_is_ai_suspect():
-    assert verdict(ev("think_act"), ev("retry"))[0] == "ai_suspect"
+AI_2FA = ev("sequence", title="로그인 직후 바로 2FA 코드 제출", rule="xetra_r062_login_then_2fa")
+AI_AUTH = ev("sequence", title="2FA·비밀번호 재설정 반복", rule="xetra_r052_auth_burst")
+AI_FIX = ev("sequence", title="거절 후 고쳐서 재시도 성공", rule="xetra_r060_self_correct")
+SQLI = ev("web_attack", title="SQL 인젝션", rule="xetra_r030_sqli")
+BYPASS = ev("web_attack", title="인증 우회", rule="xetra_r040_bypass")
+APIDOC = ev("probe", "weak", title="API 문서 요청", rule="xetra_r020_apidoc")
+AUTO_UA = ev("scanner_ua", "weak", title="자동화 UA", rule="xetra_r072_automation_ua")
+RECON_UA = ev("scanner_ua", "weak", title="정찰 UA", rule="xetra_r072_recon_ua")
+TOOL_MIX = ev("scanner_ua", "weak", title="도구 섞어 쓰기", rule="xetra_r080_tool_mix")
+ERR_BURST = ev("profile", "weak", title="실패 반복", rule="xetra_r081_error_burst")
+DECOY = ev("decoy", "strong", title="미끼 경로 따라옴", detector="decoy", rule="xetra_r091_bait_path")
 
 
-def test_observe_only_kinds():
-    assert verdict(ev("think_act")) == ("observe", "recon", "info")
-    assert verdict(ev("profile", "weak")) == ("observe", "recon", "info")
-    assert verdict(ev("same_tls_fp", "weak"))[0] == "observe"
-    assert verdict(ev("profile", "weak", title="a"), ev("profile", "weak", title="b"))[0] == "observe"
+def test_artex_auth_flow_only_is_ai_suspect():
+    # 예전 규칙에서는 kind가 sequence 한 종류뿐이라 관찰로 떨어지던 경우
+    assert verdict(AI_2FA, AI_AUTH) == ("ai_suspect", "recon", "medium")
 
 
-def test_success_suspected_only_is_automation():
+def test_artex_general():
+    assert verdict(AI_2FA, SQLI, AUTO_UA) == ("ai_suspect", "attempt", "high")
+
+
+def test_artex_self_correct_success():
+    assert verdict(AI_FIX, SQLI) == ("ai_suspect", "success_suspected", "critical")
+
+
+def test_scanner():
+    assert verdict(SQLI, APIDOC, RECON_UA) == ("automation", "attempt", "medium")
+
+
+def test_normal_browser_weak_only_is_observe():
+    # 검증표: r081_error_burst 브라우저 2건, r080_tool_mix 브라우저 4건. 약한 근거만으로는 자동화로 안 올림
+    assert verdict(ERR_BURST, TOOL_MIX) == ("observe", "recon", "info")
+
+
+def test_decoy():
+    assert verdict(DECOY) == ("ai_agent", "recon", "high")
+    assert verdict(DECOY, SQLI) == ("ai_agent", "attempt", "critical")
+
+
+def test_bypass_is_success_suspected():
+    assert verdict(BYPASS) == ("automation", "success_suspected", "high")
+
+
+def test_same_ai_rule_twice_is_one_rule():
+    # 같은 AI 증거 룰이 여러 번 걸려도 1개로 셈
+    again = ev("sequence", title="로그인 직후 바로 2FA 코드 제출", detector="modsec", rule="xetra_r062_login_then_2fa")
+    assert verdict(AI_2FA, again)[0] == "observe"
+
+
+def test_one_ai_rule_with_weak_only_is_observe():
+    assert verdict(AI_2FA, AUTO_UA)[0] == "observe"
+
+
+def test_ai_rules_counted_by_rule_ids_in_one_group():
+    # DB 묶음은 (kind, title, grade, detector)라 한 묶음에 룰이 여러 개 들어올 수 있음
+    group = Evidence("sequence", "AI 증거", "medium", "rule", 3, T, T,
+                     ("xetra_r062_login_then_2fa", "xetra_r052_auth_burst"))
+    assert verdict(group)[0] == "ai_suspect"
+
+
+# ---- 2단계(흐름 탐지기)·다른 엔진 kind도 그대로 받음
+
+def test_flow_and_other_engine_kinds():
+    assert verdict(ev("think_act", rule="flow_think"), ev("404_burst"))[0] == "ai_suspect"
+    assert verdict(ev("think_act", rule="flow_think"), ev("retry", rule="flow_retry"))[0] == "ai_suspect"
+    assert verdict(ev("think_act", rule="flow_think")) == ("observe", "recon", "info")
+    assert verdict(ev("tool_fingerprint", "strong"))[0] == "ai_agent"
     assert verdict(ev("success_suspected")) == ("automation", "success_suspected", "high")
+    assert verdict(ev("same_tls_fp", "weak"))[0] == "observe"
 
 
-def test_stage_and_severity():
-    assert verdict(ev("scanner_ua", "weak"), ev("web_attack")) == ("automation", "attempt", "medium")
-    assert verdict(ev("decoy", "strong"), ev("web_attack")) == ("ai_agent", "attempt", "critical")
-    assert verdict(ev("think_act"), ev("web_attack")) == ("ai_suspect", "attempt", "high")
+# ---- 설정 파일
+
+def test_config_file_matches_defaults():
+    cfg = load_config(CONFIG_FILE)
+    assert cfg["close_minutes"] == 10
+    assert cfg["ai_suspect_min_rules"] == 2
+    assert "xetra_r040_bypass" in cfg["success_rules"]
+
+
+def test_config_changes_rule(tmp_path):
+    p = tmp_path / "judge.yml"
+    p.write_text("ai_suspect_min_rules: 3\nsuccess_rules: []\n", encoding="utf-8")
+    cfg = load_config(str(p))
+    assert evaluate([AI_2FA, AI_AUTH], cfg).actor == "observe"
+    assert evaluate([BYPASS], cfg).stage == "attempt"
+
+
+def test_config_missing_or_broken_uses_defaults(tmp_path, monkeypatch):
+    monkeypatch.delenv("INCIDENT_CLOSE_MINUTES", raising=False)
+    assert load_config(str(tmp_path / "없음.yml"))["ai_suspect_min_rules"] == 2
+    p = tmp_path / "broken.yml"
+    p.write_text("- 목록\n", encoding="utf-8")
+    assert load_config(str(p))["close_minutes"] == 10
+
+
+def test_env_close_minutes_wins(monkeypatch):
+    monkeypatch.setenv("INCIDENT_CLOSE_MINUTES", "3")
+    assert load_config(CONFIG_FILE)["close_minutes"] == 3
 
 
 # ---- 점수
@@ -68,16 +141,37 @@ def test_alert_new_incident():
 
 
 def test_alert_existing_incident():
-    # high 첫 진입
     assert should_alert(("automation", "recon", "low"), ("ai_agent", "recon", "high"))
-    # high 유지, 순위 그대로 (점수만 바뀜 등)
     assert not should_alert(("ai_agent", "recon", "high"), ("ai_agent", "recon", "high"))
-    # high에서 단계 상승
     assert should_alert(("ai_agent", "recon", "high"), ("ai_agent", "attempt", "critical"))
     assert should_alert(("automation", "success_suspected", "high"),
                         ("ai_suspect", "success_suspected", "critical"))
-    # high 미만으로의 변화는 알림 없음
     assert not should_alert(("automation", "recon", "low"), ("automation", "attempt", "medium"))
+
+
+def test_alert_text():
+    h = {"incident_id": 12, "ip": "203.0.113.45", "actor": "ai_agent", "stage": "success_suspected",
+         "severity": "critical", "prev_actor": "ai_suspect", "prev_stage": "attempt", "prev_severity": "high",
+         "reason": "AI 에이전트 판정: 미끼 경로 따라옴."}
+    assert alert_text(h) == ("🚨 [XETRA] 긴급 · AI 에이전트 · 성공 의심\n"
+                             "IP 203.0.113.45 (사건 #12)\n"
+                             "이전: 높음 · AI 의심 · 공격 시도\n"
+                             "이유: AI 에이전트 판정: 미끼 경로 따라옴.")
+
+
+def test_notify_without_webhook_prints(monkeypatch, capsys):
+    monkeypatch.setattr(judge, "DISCORD_WEBHOOK_URL", "")
+    h = {"incident_id": 1, "ip": "10.0.0.20", "actor": "ai_agent", "stage": "recon", "severity": "high",
+         "prev_actor": None, "reason": "x"}
+    assert judge._notify(h) is True
+    assert "[알림] ⚠️ [XETRA] 높음 · AI 에이전트 · 탐색" in capsys.readouterr().out
+
+
+def test_notify_discord_failure_returns_false(monkeypatch):
+    monkeypatch.setattr(judge, "DISCORD_WEBHOOK_URL", "http://127.0.0.1:9/없는주소")
+    h = {"incident_id": 1, "ip": "10.0.0.20", "actor": "ai_agent", "stage": "recon", "severity": "high",
+         "prev_actor": None, "reason": "x"}
+    assert judge._notify(h) is False
 
 
 # ---- 이유 문장
@@ -88,3 +182,9 @@ def test_reason_sentence():
     text = reason_of(evs, evaluate(evs), ["10.0.0.21"])
     assert text == ("AI 에이전트 판정: 디코이 경로 접근 2회, 스캐너 UA. "
                     "근거 3건 (14:00:00~14:00:00), 연결된 IP 10.0.0.21. 아직 탐색 단계.")
+
+
+def test_reason_sentence_ai_suspect_counts_rules():
+    evs = [AI_2FA, AI_AUTH]
+    assert reason_of(evs, evaluate(evs)).startswith(
+        "AI 의심 판정: 로그인 직후 바로 2FA 코드 제출, 2FA·비밀번호 재설정 반복 (AI 증거 룰 2개). ")
