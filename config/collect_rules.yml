@@ -2,13 +2,22 @@
 # 여기에 걸리는 줄은 logs에 넣지 않고 버린다. 커서는 그대로 넘어간다.
 # 바꾼 뒤에는 worker 재시작: docker compose restart worker
 
+# 서버 내부로 믿는 대역. nginx의 set_real_ip_from과 맞춘다.
+# 헬스체크(User-Agent=healthcheck)는 이 대역에서 왔고 진짜 헬스체크와 똑같은 모양일 때만 버린다.
+# User-Agent는 공격자가 바꿀 수 있으므로, 내부 IP(=$remote_addr, 위조 불가)로 확인해야 안전하다.
+# 도커 네트워크가 172.19가 아니면 이 값을 고친다.
+internal_ips:
+  - 127.0.0.0/8      # 서버 자기 자신(localhost)
+  - 172.16.0.0/12    # 도커 내부 네트워크
+
 # 경로(nginx path, 디코딩 전 원본). 정확히 같거나 "값/"으로 시작하면 버림.
-#   /health → /health, /health/live 는 버림. /healthz 는 안 버림.
+# /health → /health, /health/live 는 버림. /healthz 는 안 버림.
 drop_paths:
   - /health
   - /ping
 
-# 클라이언트 IP(CLIENT_IP_FIELD로 정한 c_ip). IP 하나 또는 CIDR.
-#   예: - 10.0.0.5
-#       - 192.168.0.0/24
+# 클라이언트 IP(=$remote_addr, CLIENT_IP_FIELD로 정한 값)가 이 대역이면 버림. IP 하나 또는 CIDR.
+# 내부에서 돌린 시험 트래픽을 빼려면 여기에 그 대역을 넣는다(예: 도커 내부 172.16.0.0/12).
+# run_id(X-Run-Id)로는 버리지 않는다: 공격자가 헤더를 바꿔 넣을 수 있어 탐지 회피에 쓰일 수 있다.
+# 시험 트래픽(manual-/cfcheck- 등)은 분석 단계에서 run_id로 걸러 본다(운영에서 버리지 않는다).
 drop_ips: []

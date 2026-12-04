@@ -191,9 +191,11 @@ def test_collect_skips_ruled_lines_and_advances_cursor(tmp_path, capsys):
         {**REC, "request_id": "a", "path": "/"},
         {**REC, "request_id": "b", "path": "/health"},                       # 룰(경로)
         {**REC, "request_id": "c", "path": "/x", "xff": "10.9.9.9"},         # 룰(IP)
-        {**REC, "request_id": "d", "user_agent": "healthcheck"},             # 노이즈
+        {**REC, "request_id": "d", "user_agent": "healthcheck"},             # 노이즈 (내부 peer_ip + "/")
         {**REC, "request_id": "", "path": "/y"},                             # 노이즈
         {**REC, "request_id": "e", "path": "/healthz"},
+        {**REC, "request_id": "f", "user_agent": "healthcheck",              # UA·XFF를 속인 외부 요청: 저장
+         "peer_ip": "203.0.113.9", "xff": "127.0.0.1"},
     ]
     f = tmp_path / "access.jsonl"
     data = "".join(json.dumps(r) + "\n" for r in lines).encode()
@@ -203,10 +205,10 @@ def test_collect_skips_ruled_lines_and_advances_cursor(tmp_path, capsys):
     rules = collect.parse_rules({"drop_ips": ["10.9.0.0/16"]})
     res = collect.collect(db, str(f), "xff", rules)
 
-    assert (res.read, res.inserted, res.noise, res.ruled, res.failed) == (6, 2, 2, 2, 0)
-    assert [p["request_id"] for p in db.logs] == ["a", "e"]
+    assert (res.read, res.inserted, res.noise, res.ruled, res.failed) == (7, 3, 2, 2, 0)
+    assert [p["request_id"] for p in db.logs] == ["a", "e", "f"]
     assert db.cursor_row[1] == len(data)                                     # 버린 줄 포함 끝까지
-    assert "[수집] 읽음 6 / 버림 4 (노이즈 2, 룰 2)" in capsys.readouterr().out
+    assert "[수집] 읽음 7 / 버림 4 (노이즈 2, 룰 2)" in capsys.readouterr().out
 
 
 def test_collect_all_lines_ruled_still_advances_cursor(tmp_path):
