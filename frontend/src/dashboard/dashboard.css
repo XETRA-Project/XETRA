@@ -145,7 +145,8 @@
 .dash .matrix th {font-size: 12.5px; font-weight: 500; color: var(--muted); text-align: center; padding: 0 4px 6px;}
 .dash .matrix tbody th {text-align: left; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; padding: 4px 8px 4px 0;}
 .dash .matrix td {padding: 4px;}
-.dash .cell {min-height: 58px; border-radius: var(--r-md); display: grid; place-content: center; justify-items: center; gap: 1px; background: var(--fill);}
+/* 세 칸 너비를 같게 고정: 관찰 칸 문구 길이에 따라 표가 늘거나 줄지 않게. 화면 폭 400px 아래에서는 폭을 따라 줄어듦 */
+.dash .cell {min-height: 58px; min-width: min(52px, 13vw); border-radius: var(--r-md); display: grid; place-content: center; justify-items: center; gap: 1px; background: var(--fill);}
 .dash .cell b {font-size: 22px; line-height: 1.1; font-weight: 500; letter-spacing: -0.02em;}
 .dash .cell.on {background: color-mix(in oklab, var(--c) 16%, var(--card));}
 .dash .cell .lab {display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--c, var(--muted));}
@@ -154,7 +155,7 @@
 .dash .c-high {--c: var(--high);}
 .dash .c-medium {--c: var(--med);}
 .dash .c-low {--c: var(--muted);}
-.dash .cell.wide {grid-auto-flow: column; justify-content: start; align-items: center; gap: 10px; padding: 0 16px; min-height: 46px;}
+.dash .cell.wide {grid-auto-flow: column; align-items: center; gap: 10px; padding: 0 16px; min-height: 46px;}   /* 내용은 다른 칸처럼 가운데 */
 .dash .cell.wide b {font-size: 19px;}
 .dash .cell.wide span {color: var(--muted); font-size: 12.5px;}
 .dash .list {padding: 0 24px 20px;}

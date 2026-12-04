@@ -21,27 +21,27 @@
 .legacy .list h2 {padding: 0 10px;}
 .legacy .empty {padding: 4px 10px; margin: 0;}
 .legacy .row {display: grid; grid-template-columns: 56px 190px minmax(120px, 1.2fr) minmax(120px, 1fr) 230px 110px; gap: 12px; align-items: center; width: 100%; padding: 10px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer;}
-.legacy .row:hover {background: #f7f9fc;}
+.legacy .row:hover {background: var(--fill-2);}
 .legacy .row.closed {opacity: .55;}
 .legacy .row > span {overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
 .legacy .c-who {font-weight: 600;}
 .legacy .c-target {font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;}
 .legacy .c-st {display: flex; gap: 6px; justify-content: flex-end;}
 .legacy .fold {border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; padding: 4px 10px; color: var(--text);}
-.legacy .sev {display: inline-block; min-width: 42px; text-align: center; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; color: #fff;}
+.legacy .sev {display: inline-block; min-width: 42px; text-align: center; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--card);}   /* 진한 바탕 위 글자: 라이트는 흰색, 다크는 어두운색 */
 .legacy .sev-critical {background: var(--critical);}
 .legacy .sev-high {background: var(--high);}
-.legacy .sev-medium {background: var(--medium); color: #3b2f00;}
+.legacy .sev-medium {background: var(--medium);}
 .legacy .sev-low {background: var(--low);}
-.legacy .sev-info {background: var(--info); color: #333;}
+.legacy .sev-info {background: var(--info); color: var(--ink);}
 .legacy .status {font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted);}
 .legacy .st-new {border-color: var(--accent); color: var(--accent);}
-.legacy .chip {display: inline-block; font-size: 11.5px; padding: 1px 7px; margin-left: 6px; border-radius: 10px; background: #eef0f3; color: var(--muted); font-family: system-ui, sans-serif;}
-.legacy .chip.decoy {background: #f1eafd; color: var(--decoy); font-weight: 600;}
+.legacy .chip {display: inline-block; font-size: 11.5px; padding: 1px 7px; margin-left: 6px; border-radius: 10px; background: var(--fill-2); color: var(--muted); font-family: system-ui, sans-serif;}
+.legacy .chip.decoy {background: color-mix(in oklab, var(--accent) 16%, var(--card)); color: var(--decoy); font-weight: 600;}
 .legacy .grade {font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 4px;}
-.legacy .g-strong {background: #fde7e5; color: var(--critical);}
-.legacy .g-medium {background: #fff4d6; color: #8a6100;}
-.legacy .g-weak {background: #eef0f3; color: var(--muted);}
+.legacy .g-strong {background: color-mix(in oklab, var(--crit) 16%, var(--card)); color: var(--crit);}
+.legacy .g-medium {background: color-mix(in oklab, var(--med) 18%, var(--card)); color: var(--med);}
+.legacy .g-weak {background: var(--fill-2); color: var(--muted);}
 .legacy .link {border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0; margin-bottom: 10px;}
 .legacy .head .title {display: flex; gap: 10px; align-items: center; flex-wrap: wrap;}
 .legacy .facts {display: grid; grid-template-columns: 90px 1fr; gap: 4px 12px; margin: 12px 0 0;}
@@ -57,13 +57,14 @@
 .legacy td code {word-break: break-all;}
 .legacy .logs .ua {max-width: 260px; word-break: break-all; font-size: 12.5px;}
 .legacy details summary {cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 4px;}
-.legacy pre {background: #f6f8fa; border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0;}
+.legacy pre {background: var(--fill); border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0;}
 .legacy .history {margin: 0; padding-left: 20px;}
 .legacy .history li {margin-bottom: 8px;}
-.legacy textarea {width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; resize: vertical;}
+.legacy textarea {width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line-2); border-radius: 6px; resize: vertical; background: var(--card); color: var(--ink);}
 .legacy .buttons {display: flex; gap: 8px; margin-top: 8px;}
-.legacy .buttons button {font: inherit; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer;}
-.legacy .buttons button.on {border-color: var(--accent); background: #eaf0ff; color: var(--accent); font-weight: 600;}
+.legacy .buttons button {font: inherit; padding: 6px 14px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; transition: background-color .15s ease-out;}
+.legacy .buttons button:hover:not(:disabled) {background: var(--fill-2);}
+.legacy .buttons button.on {border-color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, var(--card)); color: var(--ink); font-weight: 600;}
 .legacy .buttons button:disabled {opacity: .6; cursor: default;}
 @media (max-width: 1279px) {   /* 왼쪽 메뉴가 생겨서 본문이 좁아짐: 1280 아래부터 줄을 접음 */
   .legacy .row {grid-template-columns: 56px 1fr;}
