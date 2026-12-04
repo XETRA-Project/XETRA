@@ -166,8 +166,12 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
         (incident_id,),
     )
     logs = cur.fetchall()
+    cur.execute(
+        "SELECT count(DISTINCT log_id) AS n FROM detections WHERE incident_id = %s AND log_id IS NOT NULL", (incident_id,))
+    logs_total = cur.fetchone()["n"]
 
-    return {"incident": inc, "evidence": evidence, "detections": detections, "history": history, "logs": logs}
+    return {"incident": inc, "evidence": evidence, "detections": detections, "history": history, "logs": logs,
+            "logs_total": logs_total}
 
 
 class IncidentUpdate(BaseModel):
