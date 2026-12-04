@@ -1,0 +1,176 @@
+"""③ 탐지: rules/sigma/*.yml을 새 logs 줄에 실행해 detections에 쓰기
+
+- 룰 판정은 rules_core.py (DB 없이 도는 순수 함수)
+- 단일 룰: 줄마다 바로 판정. 상관 룰: 같은 IP의 최근 요청(timespan 안)을 DB에서 다시 읽어 판정
+  같은 (룰, 묶음 값)은 timespan 안에 한 번만 씀 (검증 숫자의 "알림 단위"와 같음)
+- kind/grade/detector: 꼬리표(xetra.signal) → docs/CONTRACTS.md 4절 대응표
+- level이 informational인 룰(재료)은 detections에 쓰지 않음
+- 뼈대 디코이 토큰으로 원래 IP(linked_ip) 찾기
+- detections INSERT와 커서 갱신은 한 트랜잭션
+"""
+import os
+from datetime import datetime, timedelta, timezone
+
+from psycopg.types.json import Jsonb
+
+import rules_core as rc
+from rules_core import RuleError, classify, load_rules as _load  # noqa: F401 (테스트에서 씀)
+
+RULES_DIR = os.environ.get("RULES_DIR", "/app/rules/sigma")
+DECOY_PATH = os.environ.get("DECOY_PATH", "/api/internal/v3-k9x2/")
+BATCH = 1000
+
+
+class Rules:
+    """단일 룰 + 상관 룰 묶음"""
+
+    def __init__(self, singles, corrs):
+        self.singles, self.corrs = singles, corrs
+        self.max_span = max((c.timespan for c in corrs), default=0)
+
+    def __len__(self):
+        return len(self.singles) + len(self.corrs)
+
+    @property
+    def names(self):
+        return [r.name for r in self.singles] + [c.name for c in self.corrs]
+
+
+def load_rules(rules_dir: str = RULES_DIR) -> Rules:
+    return Rules(*_load(rules_dir))
+
+
+def match_row(rules, row: dict) -> list:
+    """요청 한 줄(dict) → 맞은 단일 룰 [(Rule, matched), ...] (detections에 안 쓰는 재료 룰 포함)"""
+    singles = rules.singles if isinstance(rules, Rules) else rules
+    r = rc.prepare(row)
+    return [(rule, m) for rule in singles if (m := rule.match(r)) is not None]
+
+
+def decoy_token(path, prefix: str = DECOY_PATH):
+    """/api/internal/v3-k9x2/<토큰>/users → 토큰"""
+    if not path or not path.startswith(prefix):
+        return None
+    return path[len(prefix):].split("/", 1)[0] or None
+
+
+# ---------------------------------------------------------------- DB
+
+LOG_COLUMNS = ["id", "time", "source", "ip", "method", "path", "query", "status", "user_agent", "referer",
+               "host", "response_size", "response_time", "forwarded_ip", "request_bytes", "token_header",
+               "token_unsigned", "body", "used_bait_token", "decoy", "request_id", "testbed", "run_id"]
+
+INSERT_SQL = """
+INSERT INTO detections (log_id, ip, time, detector, rule_id, title, grade, kind, signal, matched, linked_ip,
+                        window_start, window_end, observed, threshold)
+VALUES (%(log_id)s, %(ip)s, %(time)s, %(detector)s, %(rule_id)s, %(title)s, %(grade)s, %(kind)s, %(signal)s,
+        %(matched)s, %(linked_ip)s, %(window_start)s, %(window_end)s, %(observed)s, %(threshold)s)
+ON CONFLICT DO NOTHING
+"""
+
+
+def _row(t: tuple) -> dict:
+    d = dict(zip(LOG_COLUMNS, t))
+    d["ip_obj"] = d["ip"]
+    d["ip"] = str(d["ip"]) if d["ip"] is not None else ""
+    d["time_unix_s"] = d["time"].timestamp()
+    return rc.prepare(d)
+
+
+def _linked_ip(cur, row: dict):
+    token = decoy_token(row.get("path"))
+    if not token:
+        return None
+    cur.execute("SELECT ip FROM logs WHERE request_id = %s", (token,))
+    found = cur.fetchone()
+    if found and found[0] is not None and found[0] != row["ip_obj"]:
+        return found[0]
+    return None
+
+
+def _window(cur, rules: Rules, row: dict) -> list:
+    """같은 IP의 [t - 가장 긴 timespan, t] 요청들 (row 포함) → [(t, row, 맞은 룰 이름 set)]"""
+    start = row["time"] - timedelta(seconds=rules.max_span)
+    cur.execute(f"SELECT {', '.join(LOG_COLUMNS)} FROM logs WHERE source = 'web' AND ip = %s "
+                "AND time >= %s AND time <= %s AND id <= %s ORDER BY time, id",
+                (row["ip_obj"], start, row["time"], row["id"]))
+    out = []
+    for t in cur.fetchall():
+        r = _row(t)
+        out.append((r["time_unix_s"], r, {s.name for s in rules.singles if s.match(r) is not None}))
+    return out
+
+
+def _recent_alert(cur, c, row: dict, key: str) -> bool:
+    """같은 (상관 룰, 묶음 값)으로 timespan 안에 이미 쓴 근거가 있는가"""
+    cur.execute("SELECT 1 FROM detections WHERE rule_id = %s AND ip = %s AND matched->>'value' = %s "
+                "AND time >= %s AND time <= %s LIMIT 1",
+                (c.name, row["ip_obj"], key, row["time"] - timedelta(seconds=c.timespan), row["time"]))
+    return cur.fetchone() is not None
+
+
+def detect(conn, rules: Rules) -> int:
+    """cursors('detect') 이후 logs를 한 묶음 처리. 넣은 detections 수 반환."""
+    inserted = 0
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("SELECT last_id FROM cursors WHERE name = 'detect' FOR UPDATE")
+        r = cur.fetchone()
+        last_id = (r[0] or 0) if r else 0
+        cur.execute(f"SELECT {', '.join(LOG_COLUMNS)} FROM logs WHERE id > %s ORDER BY id LIMIT %s",
+                    (last_id, BATCH))
+        rows = cur.fetchall()
+        if not rows:
+            return 0
+        for t in rows:
+            row = _row(t)
+            if row["source"] != "web" or row["ip_obj"] is None:
+                continue
+            try:
+                with conn.transaction():   # savepoint: 이 줄만 되돌림
+                    inserted += _detect_row(cur, rules, row)
+            except Exception as e:   # 룰 하나 때문에 탐지가 멈추지 않게
+                print(f"[탐지 오류] logs.id={row['id']}: {type(e).__name__}: {e}")
+        cur.execute(
+            "INSERT INTO cursors (name, last_id, updated_at) VALUES ('detect', %s, now()) "
+            "ON CONFLICT (name) DO UPDATE SET last_id = EXCLUDED.last_id, updated_at = now()",
+            (rows[-1][0],),
+        )
+    return inserted
+
+
+def _insert(cur, rule, row, matched, linked=None, win=None) -> int:
+    detector, kind, grade = rule.meta
+    cur.execute(INSERT_SQL, {
+        "log_id": row["id"], "ip": row["ip_obj"], "time": row["time"],
+        "detector": detector, "rule_id": rule.name, "title": rule.title, "grade": grade, "kind": kind,
+        "signal": rule.signal or None, "matched": Jsonb(matched), "linked_ip": linked,
+        "window_start": win and datetime.fromtimestamp(win["window_start"], tz=timezone.utc),
+        "window_end": win and row["time"],
+        "observed": win and win["observed"], "threshold": win and win["threshold"],
+    })
+    return cur.rowcount
+
+
+def _detect_row(cur, rules: Rules, row: dict) -> int:
+    inserted = 0
+    hits = {}
+    for rule in rules.singles:
+        m = rule.match(row)
+        if m is not None:
+            hits[rule.name] = m
+            if rule.meta is not None:
+                linked = _linked_ip(cur, row) if rule.kind == "decoy" else None
+                inserted += _insert(cur, rule, row, m, linked)
+    todo = [c for c in rules.corrs if c.meta is not None and set(c.rules) & hits.keys()]
+    if not todo:
+        return inserted
+    window = _window(cur, rules, row)
+    for c in todo:
+        win = rc.check_correlation(c, row, set(hits), window)
+        if not win:
+            continue
+        key = rc.key_of(row, c.group_by)
+        if _recent_alert(cur, c, row, key):
+            continue
+        inserted += _insert(cur, c, row, {"field": ",".join(c.group_by), "value": key}, None, win)
+    return inserted

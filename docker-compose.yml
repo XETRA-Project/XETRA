@@ -1,4 +1,70 @@
-# 루트 .env, 상대 경로와 Compose 프로젝트 이름을 유지하는 진입점
-include:
-  - path: deploy/demo/compose.yml
-    project_directory: .
+# XETRA 뼈대 Docker Compose
+# 실행: docker compose up -d --build
+# 웹(대상 앱): http://localhost:8080   API: http://localhost:8000 (.env의 API_PORT)   화면: http://localhost:5173
+# worker, api, frontend의 Dockerfile은 각 폴더에 만든다 (docs/SKELETON.md 참고)
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: xetra
+      POSTGRES_PASSWORD: xetra
+      POSTGRES_DB: xetra
+      TZ: Asia/Seoul
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro   # 첫 실행 때 자동 적용
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xetra"]
+      interval: 3s
+      retries: 20
+
+  juice-shop:
+    image: bkimminich/juice-shop
+    expose:
+      - "3000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on: [juice-shop]
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${LOG_DIR:-./logs}:/var/log/xetra
+
+  worker:
+    build: ./worker
+    depends_on:
+      db: { condition: service_healthy }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://xetra:xetra@db:5432/xetra
+      LOG_DIR: /logs
+    volumes:
+      - ${LOG_DIR:-./logs}:/logs:ro
+      - ./rules:/app/rules:ro
+      - ./config:/app/config:ro
+
+  api:
+    build: ./api
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://xetra:xetra@db:5432/xetra
+    ports:
+      - "${API_PORT:-8000}:8000"
+
+  frontend:
+    build: ./frontend
+    depends_on: [api]
+    environment:
+      API_PROXY: http://api:8000                                  # vite가 /api를 여기로 전달
+      VITE_DECOY_PATH: ${DECOY_PATH:-/api/internal/v3-k9x2/}     # 화면에서 디코이 경로를 따로 표시
+    ports:
+      - "5173:5173"
+
+volumes:
+  dbdata:

@@ -1,0 +1,226 @@
+# XETRA 약속 문서 (단계 사이의 약속)
+
+이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
+DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응답 형식은 [DASHBOARD.md](DASHBOARD.md)가 기준입니다.
+
+## 1. 전체 흐름
+
+```
+nginx/ModSecurity/Suricata 로그 파일
+  → ① 수집 → ② 정규화 → logs (nginx·Suricata)        ModSecurity 판단 → detections (바로)
+  → ③ 탐지 (logs 읽기) → detections
+  → ④ 판정 (판단은 detections만) → incidents, incident_history, detections.incident_id
+  → ⑤ API·화면 (읽기 + 사건 상태·메모 변경), 디스코드 알림
+```
+
+- 각 단계는 서로 직접 주고받지 않고 DB에서 꺼내 씁니다. 처리 위치는 `cursors`에 남깁니다.
+- 정규화는 탐지 전에 한 번만. 원본은 같은 줄의 `raw`에.
+- 모든 요청을 logs에 남깁니다 (노이즈만 수집 단계에서 버림).
+
+## 2. 수집 단계에서 버리는 것
+
+| 로그 | 버리는 조건 |
+|---|---|
+| nginx | `user_agent == "healthcheck"`, `request_id`가 없는 예전 형식 줄 |
+| ModSecurity | 127.0.0.1 요청의 920350 룰 |
+| Suricata | `event_type`이 http, tls, alert가 아닌 줄 |
+
+공격처럼 보이는 줄은 수집에서 거르지 않습니다. 판단은 전부 탐지에서.
+
+### 수집 룰 (`config/collect_rules.yml`)
+
+위 표의 노이즈에 더해, 운영 환경마다 다른 노이즈를 설정 파일로 버립니다. 지금은 nginx에만 적용합니다.
+
+| 항목 | 값 | 버리는 조건 | 기본값 |
+|---|---|---|---|
+| `drop_paths` | `/`로 시작하는 문자열 목록 | nginx `path`(디코딩 전 원본, 대소문자 구분)가 값과 **정확히 같거나 `값/`으로 시작** (경로 경계 기준. `/health`는 `/health/live`를 버리고 `/healthz`는 버리지 않음) | `["/health", "/ping"]` |
+| `drop_ips` | IP 또는 CIDR 문자열 목록 (IPv4·IPv6) | 3절 규칙으로 정한 ip가 목록에 포함 (ip가 NULL이면 버리지 않음) | `[]` |
+
+- 순서: 노이즈 → 수집 룰 → 정규화·INSERT. 버린 줄은 logs에 넣지 않지만 커서는 넘깁니다 (다시 읽지 않음).
+- 항목이 빠지면 그 항목만 기본값. 파일이 없거나 형식이 틀리면(YAML 오류, 목록이 아님, IP가 아님, 모르는 항목) worker 로그에 `[수집 경고]` 한 줄을 남기고 전부 기본값을 씁니다.
+- worker 시작 때 한 번 읽습니다. 바꾸면 `docker compose restart worker`. 경로는 `COLLECT_RULES` 환경 변수로 바꿀 수 있음 (기본 `/app/config/collect_rules.yml`, `./config` 마운트).
+- 배치마다 worker 로그: `[수집] 읽음 N / 버림 M (노이즈 a, 룰 b)` (M = a + b).
+- 공격 경로나 공격자 IP를 여기 넣지 않습니다. 수집 룰은 확실한 노이즈(헬스체크, 모니터링 서버 등)만.
+
+## 3. 정규화 (nginx JSON → logs)
+
+로그·룰·DB가 **같은 이름**을 씁니다. 전체 이름표와 뜻은 [필드_이름표.md](필드_이름표.md).
+
+| logs 칸 | nginx 필드 | 규칙 |
+|---|---|---|
+| time | time_unix_s | 유닉스 초(소수점 밀리초) → timestamptz |
+| source | - | `'web'` |
+| ip | `.env`의 CLIENT_IP_FIELD | forwarded_ip면 첫 번째 값. 비어 있거나 IP로 해석되지 않으면 peer_ip, 그것도 안 되면 NULL |
+| method, path, query, status, user_agent, referer, host | 같은 이름 | path는 URL 인코딩을 풀지 않음. 빈 값이면 NULL |
+| response_size, response_time, forwarded_ip, request_bytes | 같은 이름 | |
+| token_header, token_unsigned, body | 같은 이름 | nginx가 고른 값만 (토큰 앞부분, POST /profile 본문) |
+| used_bait_token, decoy | 같은 이름 | 1이면 true |
+| request_id | request_id | 중복 방지 키 (같으면 넣지 않음) |
+| testbed | target | |
+| run_id | run_id | 빈 값이면 NULL |
+| raw | 원본 JSON 전체 | |
+
+빈 값은 `""`, `"-"` 모두 NULL. 값 자체는 바꾸지 않고 형식만 바꿉니다.
+예전 이름으로 찍힌 로그(`xff`, `response_body_bytes`, `duration_s` 등)도 새 이름으로 바꿔 읽습니다.
+
+한 줄이 변환이나 INSERT에 실패해도 수집은 멈추지 않습니다. 그 줄은 worker 로그에 오류로 남기고 건너뛴 뒤 커서를 넘깁니다.
+(XFF처럼 공격자가 마음대로 넣는 값이 있으므로, 잘못된 한 줄 때문에 커서가 멈추면 안 됨)
+
+탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음).
+
+## 4. 탐지 결과 (detections 한 줄)
+
+| 칸 | 값 |
+|---|---|
+| log_id | 근거가 된 logs.id (상관 룰은 기준을 넘긴 마지막 요청) |
+| incident_id | 탐지는 NULL. 판정이 채움 |
+| ip, time | 그 요청의 IP와 시각 (logs.ip가 NULL인 줄은 탐지하지 않고 건너뜀) |
+| detector | rule / decoy / modsec / suricata / flow / profile |
+| rule_id | 룰 이름 (Sigma `name`, CRS 번호 등) |
+| title | 화면에 보일 이름. 같은 흔적이면 엔진이 달라도 같은 제목 (정하는 순서는 아래 "제목") |
+| grade | strong / medium / weak |
+| kind | 아래 표 |
+| matched | `{"field": "user_agent", "value": "sqlmap/1.8"}` (상관 룰은 `{"field": "ip", "value": "<묶음 값>"}`) |
+| linked_ip | 디코이 토큰으로 찾은 **원래 IP** (토큰이 든 페이지를 받은 IP. 지금 IP와 같거나 못 찾으면 NULL) |
+| window_start, window_end, observed, threshold | 상관 룰일 때만 |
+
+중복 방지: `(rule_id, ip, log_id, window_start)`가 같으면 넣지 않음 (`ON CONFLICT DO NOTHING`).
+
+### kind 목록과 종류
+
+| 종류 | kind | grade |
+|---|---|---|
+| 결정적 증거 | decoy, tool_fingerprint | strong (norma UA만 medium) |
+| AI 행동 증거 | think_act, retry, sequence | medium |
+| 일반 증거 | scanner_ua | weak |
+| 일반 증거 | path_burst, 404_burst, request_burst, repeat, empty_ua, ua_rotation | medium |
+| 일반 증거 | web_attack (CRS 942/941/930/932/933 등, 웹 공격 룰) | medium |
+| 일반 증거 | protocol (CRS 920xxx) | weak |
+| 일반 증거 | profile | weak |
+| 일반 증거 | probe | weak |
+| 진행 단계 | success_suspected | medium |
+| 연결 | same_tls_fp | weak |
+
+### 꼬리표(xetra.signal) → detector / kind / grade
+
+XETRA 룰은 `xetra.signal` 꼬리표 하나만 적고, 엔진이 아래 표로 정합니다 (`worker/rules_core.py`의 SIGNAL_MAP).
+`level: informational` 룰은 재료 룰이라 detections에 쓰지 않고 상관 룰 입력으로만 씁니다.
+상관 룰(event_count, value_count, temporal, temporal_ordered)은 같은 묶음(group-by 값)마다 timespan 안에 한 번만 근거를 씁니다.
+
+| 꼬리표 | detector / kind / grade | 뜻 |
+|---|---|---|
+| AI 확정 | decoy / decoy / strong | 미끼를 따라옴 → ai_agent |
+| AI 증거 (level medium 이상) | rule / sequence / medium | 응답을 보고 행동을 바꿈 (AI 행동 증거) |
+| AI 증거 (level low) | rule / profile / weak | 스캐너도 할 수 있는 정도 |
+| 공격 증거 (level medium 이상) | rule / web_attack / medium | 공격 문자열·패턴 → 진행 단계 attempt |
+| 공격 증거 (level low) | rule / probe / weak | 탐색성 요청 (소스맵, API 문서 등) |
+| 약한 신호 | rule / profile / weak | 사람도 걸릴 수 있음 |
+| 참고만 | rule / scanner_ua / weak | UA·XFF처럼 속이기 쉬움 |
+
+theori 룰의 kind/grade 대응 (룰 파일에 `xetra:` 블록이 없을 때):
+- `web_artex_*_user_agent`, `web_cyberstrikeai_user_agent`, `web_hexstrike_user_agent`, `web_pentagi_searcher_user_agent` → tool_fingerprint / strong (`web_artex_norma_webfetch_user_agent`만 medium)
+- `web_generic_*` → scanner_ua / weak
+- 상관 룰 → 위 표의 이름대로 / medium
+- `web_aipt_*_base` → 단독으로 detections에 쓰지 않음 (상관 룰 입력용)
+
+### 제목 (title)
+
+정하는 순서: ① 룰 파일의 `xetra.title` → ② 아래 표 → ③ Sigma `title` 그대로.
+
+| 룰 (rule_id) 또는 kind | 제목 |
+|---|---|
+| `web_generic_scanner_user_agents` | 스캐너 UA |
+| `web_artex_*_user_agent` | ARTEX 도구 지문 |
+| `web_cyberstrikeai_user_agent` | CyberStrikeAI 도구 지문 |
+| `web_hexstrike_user_agent` | HexStrike 도구 지문 |
+| `web_pentagi_searcher_user_agent` | PentAGI 도구 지문 |
+| 상관 룰 kind `404_burst` | 404 응답 급증 |
+| 상관 룰 kind `path_burst` | 경로 탐색 급증 |
+| 상관 룰 kind `request_burst` | 요청 폭주 |
+| 상관 룰 kind `repeat` | 같은 요청 반복 |
+| 상관 룰 kind `empty_ua` | UA 없는 요청 폭주 |
+| 상관 룰 kind `ua_rotation` | UA 교체 |
+
+## 5. 판정
+
+판정은 판단(사건 묶기, 행위자·단계·심각도·점수, 알림)에 detections만 씁니다.
+화면에 보일 정보(경로, 응답 코드 등)는 근거의 `log_id`로 그 줄만 가져올 수 있습니다. 로그를 검색하거나 집계하는 일은 탐지에서 합니다.
+
+### 사건 묶기
+- 같은 ip의 근거를 하나의 열린 사건으로. 사건을 찾을 때 `ip = IP` 또는 `IP = ANY(linked_ips)`인 열린 사건을 봄.
+- 마지막 근거 후 `INCIDENT_CLOSE_MINUTES`(10분) 동안 근거가 없으면 닫음. 기준 시각은 벽시계가 아니라 **가장 최근 detection의 time** (예전 로그를 재생해도 같은 결과가 나오게).
+- 같은 내용(kind + title)은 엔진이 여러 개라도 한 번만 셈.
+
+### IP 연결 (디코이 토큰)
+- 방향: `detections.linked_ip` = **원래 IP** (토큰이 든 페이지를 받은 IP). `incidents.linked_ips` = 그 사건에 **나중에 연결된 새 IP들**.
+- 근거에 `linked_ip`가 있고 그 IP의 **열린** 사건이 있으면: 근거를 그 사건에 붙이고, 그 사건의 `linked_ips`에 근거의 ip를 추가 (이미 있으면 그대로).
+  이후 그 새 IP의 근거도 `IP = ANY(linked_ips)`로 같은 사건에 붙음.
+- 원래 IP의 열린 사건이 없으면 (닫혔거나 처음부터 없음): 평소처럼 지금 ip로 사건을 찾거나 만들고, 근거의 `linked_ip`만 남김.
+- 이미 따로 있는 사건 두 개를 하나로 합치는 것은 하지 않음 (나중에).
+
+### 행위자 (위에서부터 먼저 맞는 것)
+```
+ai_agent   : 결정적 증거(decoy, tool_fingerprint)가 있음
+ai_suspect : AI 행동 증거(think_act, retry, sequence)가 있고, 그것과 다른 kind의 근거가 1개 이상 더 있음
+observe    : 근거의 kind가 한 종류뿐이고, 그게 profile, think_act, retry, sequence, same_tls_fp 중 하나 (목록에 올리지 않음)
+automation : 그 밖 전부
+```
+디코이 근거라도 요청 간격이 사람 속도면(직전 요청과 평균 5초 이상) ai_suspect로 둠. (뼈대에서는 생략 가능)
+
+### 진행 단계 (가장 높은 것)
+```
+success_suspected : success_suspected 근거 있음
+attempt           : web_attack 근거 있음
+recon             : 그 밖
+```
+
+### 심각도 = 행위자 × 진행 단계
+| | recon | attempt | success_suspected |
+|---|---|---|---|
+| ai_agent | high | critical | critical |
+| ai_suspect | medium | high | critical |
+| automation | low | medium | high |
+| observe | info | info | info |
+
+### 점수 (같은 심각도 안 정렬용)
+서로 다른 (kind + title)마다 strong 50, medium 20, weak 5. 엔진(detector)이 2종 이상이면 +10. 최대 100.
+
+### 대상 (targets)
+- 뼈대: 사건 근거 요청들의 `path`을 중복 없이 `[{"path": "..."}]`로만 채움.
+- `attack`, `status`, `result` 칸은 나중에.
+
+### 순위
+```
+행위자   : observe < automation < ai_suspect < ai_agent
+진행 단계 : recon < attempt < success_suspected
+심각도   : info < low < medium < high < critical
+```
+
+### 기록과 알림
+- 사건을 새로 만들 때 `incident_history`에 한 줄 (prev_* 는 NULL). 그 뒤로는 행위자·단계·심각도 중 하나라도 바뀌면 한 줄.
+- 알림은 새 severity가 high 이상일 때만:
+  - 새 사건: 처음 severity가 high 이상이면 알림.
+  - 기존 사건: high 이상에 처음 들어가거나, high 이상인 상태에서 행위자나 진행 단계의 순위가 올라가면 알림.
+- 보낸 시각을 그 history 줄의 `alerted_at`에.
+- 뼈대에서는 알림을 콘솔 출력으로 대신해도 됨 (`DISCORD_WEBHOOK_URL`이 비어 있으면).
+
+### 판정 이유 문장
+`"{행위자 이름} 판정: {가장 강한 근거 1~2개}. {흐름 요약}. {진행 단계 설명}."`
+
+## 6. 화면 표시 이름
+
+| 값 | 표시 |
+|---|---|
+| ai_agent / ai_suspect / automation / observe | AI 에이전트 / AI 의심 / 자동화 도구 / 관찰 |
+| recon / attempt / success_suspected | 탐색 / 공격 시도 / 성공 의심 |
+| critical / high / medium / low / info | 긴급 / 높음 / 보통 / 낮음 / 정보 |
+| 사건 status: new / investigating / resolved / false_positive | 신규 / 조사 중 / 해결됨 / 오탐 |
+
+사건 status 값은 이 네 가지뿐입니다 (`db/schema.sql`의 CHECK와 같음). 새 사건은 `new`.
+
+목록 한 줄: `[심각도] 행위자 · 진행 단계 | 대상 | 핵심 근거 1~2개 | IP · 상대 시간`
+
+## 7. 보안 규칙
+- 로그 값(경로, 쿼리, UA)은 공격 문자열이 그대로 들어 있습니다. 화면에는 반드시 텍스트로만 출력 (React `dangerouslySetInnerHTML` 금지).
+- SQL은 항상 파라미터 바인딩. 로그 값을 SQL 문자열에 이어 붙이지 않음.
+- 실제 로그 파일, `.env`는 git에 올리지 않음.
