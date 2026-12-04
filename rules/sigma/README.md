@@ -4,9 +4,9 @@ XETRA 탐지 룰 폴더입니다. `R-0XX.yml` 한 파일 = 공유 시트 "룰 �
 
 - 탐지 항목 35개, 룰 77개 (재료 25 + 알림 52). R-093은 뼈대 디코이(토큰으로 IP 연결)를 꼬리표 형식으로 옮긴 것
 - 꼬리표(`xetra.signal`): AI 확정 7 / AI 증거 24 / 공격 증거 31 / 약한 신호 5 / 참고만 10
-- 탐지 엔진(`worker/rules_core.py`)이 이 폴더의 `*.yml`을 모두 읽어 실행합니다. 꼬리표 → kind/grade 대응은 `docs/CONTRACTS.md` 4절
-- 필드 이름은 [docs/필드_이름표.md](../../docs/필드_이름표.md), 룰 쓰는 법은 [docs/XETRA_룰_작성_규칙.md](../../docs/XETRA_룰_작성_규칙.md)
-- 룰을 돌려 보기·판정: [tools/xetra/](../../tools/xetra/)
+- 탐지 엔진(`packages/engine/detection/rules_core.py`)이 이 폴더의 `*.yml`을 모두 읽어 실행합니다. 꼬리표 → kind/grade 대응은 `packages/contracts/CONTRACTS.md` 4절
+- 필드 이름은 [packages/contracts/필드_이름표.md](../../packages/contracts/필드_이름표.md), 룰 쓰는 법은 [docs/XETRA_룰_작성_규칙.md](../../docs/XETRA_룰_작성_규칙.md)
+- 룰을 돌려 보기·판정: [tools/replay/](../../tools/replay/)
 
 ## 출처
 

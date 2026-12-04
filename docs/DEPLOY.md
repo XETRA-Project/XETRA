@@ -18,7 +18,7 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 
 웹서버 쪽에 필요한 것은 nginx 설정 두 가지뿐입니다.
 
-1. 접근 로그를 XETRA가 읽는 JSON 형식으로 남기기 (필드 이름은 [필드_이름표.md](필드_이름표.md))
+1. 접근 로그를 XETRA가 읽는 JSON 형식으로 남기기 (필드 이름은 [필드_이름표.md](../packages/contracts/필드_이름표.md))
 2. 디코이(미끼 경로·미끼 토큰)를 응답에 심기
 
 저장소의 `docker-compose.yml`은 로컬 시연용이라 대상 앱(Juice Shop)과 nginx까지 같이 띄웁니다. 실제 웹서버에 붙일 때는 **XETRA 쪽(db, worker, api, frontend)만** 띄웁니다.
@@ -34,21 +34,21 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | `CLIENT_IP_FIELD` | 접속자 IP로 쓸 로그 칸 (`ip`, `peer_ip`, `forwarded_ip`, `cf_connecting_ip` 등). 값이 IP가 아니면 `peer_ip` | `forwarded_ip` | `ip` (4-1 참고) | `.env` |
 | `DECOY_PATH` | 토큰 디코이 경로 (IP를 바꾼 AI를 이어 붙이는 데 씀). 화면은 **빌드할 때** 이 값을 넣음 | `/api/internal/v3-k9x2/` | 없음 (4-5 참고) | `.env`, nginx 설정 |
 | `drop_paths`, `drop_ips` | 수집 단계에서 버릴 노이즈 (헬스체크, 모니터링 서버 등) | `/health`, `/ping` | `drop_ips`에 `127.0.0.1` (헬스체크) | `CONFIG_DIR`의 `collect_rules.yml` |
-| `CONFIG_DIR` | 수집 룰 파일이 있는 폴더 (`docker-compose.attach.yml`) | `./config` | `/opt/xetra/server-config` | `.env` |
+| `CONFIG_DIR` | 수집 룰 파일이 있는 폴더 (`docker-compose.attach.yml`) | `./policies` | `/opt/xetra/server-config` | `.env` |
 | `INCIDENT_CLOSE_MINUTES` | 근거가 없으면 사건을 닫는 시간(분) | `10` | 그대로 | `.env` |
 | `DB_PASSWORD` | DB 비밀번호 (`docker-compose.attach.yml`은 이 값이 없으면 시작하지 않음) | 로컬 시연은 `xetra` 고정 | 설치할 때 무작위 생성 | `.env` |
 | `WEB_BIND`, `WEB_PORT` | 상황판(화면 + API)을 여는 주소와 포트 | `127.0.0.1`, `5173` | 그대로 (SSH 터널로 봄) | `.env` |
 | `API_PORT` | 로컬 시연용 compose에서만 쓰는 API 포트 | `8000` | 쓰지 않음 | `.env` |
 | `CORS_ORIGINS` | 화면을 개발 서버로 따로 띄울 때 허용할 화면 주소 (쉼표로 여러 개) | `http://localhost:5173` | 쓰지 않음 (같은 주소) | API 환경 변수 |
-| `STATIC_DIR` | API가 내보낼 빌드한 화면 폴더. 비우면 화면을 내보내지 않음 | 비움 | `/app/web` (이미지에 들어 있음) | `api/Dockerfile.web` |
+| `STATIC_DIR` | API가 내보낼 빌드한 화면 폴더. 비우면 화면을 내보내지 않음 | 비움 | `/app/web` (이미지에 들어 있음) | `apps/api/Dockerfile.web` |
 | `DB_MEM`, `WORKER_MEM`, `WEB_MEM` | 컨테이너 메모리 상한. 작은 서버에서 웹서버 몫을 뺏지 않게 | `256m`, `192m`, `192m` | 그대로 | `.env` |
 | `DISCORD_WEBHOOK_URL` | 알림을 보낼 디스코드 주소 (비우면 콘솔 출력) | 비움 | 비움 | `.env` |
 | `RULES_DIR` | 탐지 룰 폴더 | `/app/rules/sigma` | 그대로 | worker 환경 변수 |
-| 시간대 | DB 시간대. 지금은 `db/schema.sql`과 compose에 `Asia/Seoul`로 고정 | `Asia/Seoul` | 그대로 | 아직 설정 아님 |
+| 시간대 | DB 시간대. 지금은 `packages/storage/schema.sql`과 compose에 `Asia/Seoul`로 고정 | `Asia/Seoul` | 그대로 | 아직 설정 아님 |
 
 ## 3. 상황판 화면 띄우기
 
-`docker-compose.attach.yml`의 `web` 하나가 **화면과 API를 같은 포트(5173)로** 내보냅니다. 화면은 빌드한 파일(`api/Dockerfile.web`)이고, API는 `/api/...`입니다. DB는 바깥에 포트를 열지 않습니다.
+`docker-compose.attach.yml`의 `web` 하나가 **화면과 API를 같은 포트(5173)로** 내보냅니다. 화면은 빌드한 파일(`apps/api/Dockerfile.web`)이고, API는 `/api/...`입니다. DB는 바깥에 포트를 열지 않습니다.
 
 - 기본은 서버 안(`127.0.0.1:5173`)에만 열고, **SSH 터널**로 내 컴퓨터의 `localhost`에서 봅니다. 방화벽을 바꾸지 않아도 됩니다.
 - 터널 없이 보려면 `WEB_BIND=0.0.0.0`으로 바꾸고 방화벽(AWS는 보안 그룹)에서 **팀원 IP만** 허용합니다. 로그인이 아직 없으므로 전체 공개는 하지 않습니다.
@@ -58,7 +58,7 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 
 - [ ] 환경마다 다른 값은 전부 설정으로 (2절 표). 코드에 테스트베드 값을 박지 않기
 - [x] `docker-compose.attach.yml`: 웹서버 없이 XETRA만 띄우는 설정. DB는 안쪽에만, 상황판은 `127.0.0.1`에만
-- [x] 화면을 빌드한 정적 파일로 띄우고 API가 함께 내보내기 (`api/Dockerfile.web`, `STATIC_DIR`)
+- [x] 화면을 빌드한 정적 파일로 띄우고 API가 함께 내보내기 (`apps/api/Dockerfile.web`, `STATIC_DIR`)
 - [ ] 설정을 파일 하나(예: `xetra.yaml`)로 모으기. 설치 파일은 이 파일을 채우게 됨
 - [ ] `.env.example`에 새 항목과 설명 추가
 - [x] 테스트베드에서 바꾼 값과 이유를 7절에 기록 (계속)

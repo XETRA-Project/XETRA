@@ -1,0 +1,118 @@
+// apps/api/main.py 응답 형식. 값 이름은 packages/contracts/CONTRACTS.md 기준
+export type Actor = "ai_agent" | "ai_suspect" | "automation" | "observe";
+export type Stage = "recon" | "attempt" | "success_suspected";
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+export type Status = "new" | "investigating" | "resolved" | "false_positive";
+export type Grade = "strong" | "medium" | "weak";
+
+export interface Target {
+  path: string;
+}
+
+export interface Matched {
+  field: string;
+  value: unknown;
+}
+
+export interface Incident {
+  id: number;
+  ip: string;
+  linked_ips: string[];
+  first_seen: string;
+  last_seen: string;
+  actor: Actor;
+  stage: Stage;
+  severity: Severity;
+  score: number;
+  targets: Target[];
+  status: Status;
+  closed: boolean;
+  closed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  top_evidence: string[];
+  hits?: number;          // 목록 API 만 줌: 그 사건의 근거 수
+  reason?: string | null;
+  note?: string | null;
+}
+
+export interface IncidentList {
+  items: Incident[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface Evidence {
+  kind: string;
+  title: string;
+  grade: Grade;
+  detectors: string[];
+  rule_ids: string[];
+  count: number;
+  first_time: string;
+  last_time: string;
+  matched: Matched | null;
+}
+
+export interface Detection {
+  id: number;
+  log_id: number | null;
+  ip: string;
+  time: string;
+  detector: string;
+  rule_id: string;
+  title: string;
+  grade: Grade;
+  kind: string;
+  matched: Matched | null;
+  linked_ip: string | null;
+}
+
+export interface History {
+  id: number;
+  time: string;
+  prev_actor: Actor | null;
+  prev_stage: Stage | null;
+  prev_severity: Severity | null;
+  actor: Actor;
+  stage: Stage;
+  severity: Severity;
+  detection_id: number | null;
+  reason: string | null;
+  alerted_at: string | null;
+}
+
+export interface LogRow {
+  id: number;
+  time: string;
+  source: string;
+  ip: string | null;
+  method: string | null;
+  path: string | null;
+  query: string | null;
+  status: number | null;
+  user_agent: string | null;
+  referer: string | null;
+  host: string | null;
+  decoy: boolean;
+  request_id: string | null;
+  raw: unknown;
+}
+
+export interface IncidentDetail {
+  incident: Incident;
+  evidence: Evidence[];
+  detections: Detection[];
+  history: History[];
+  logs: LogRow[];
+}
+
+// GET /api/pipeline (docs/DASHBOARD.md 3절)
+export interface Pipeline {
+  now: string;
+  last_log_at: string | null;
+  pending_detect: number;
+  pending_judge: number;
+  open_incidents: number;
+}

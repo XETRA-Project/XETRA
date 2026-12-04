@@ -1,10 +1,11 @@
-# 저장소 루트를 빌드 위치로 쓰는 이미지(api/Dockerfile.web)용
+# 저장소 루트를 빌드 위치로 쓰는 이미지(apps/api/Dockerfile.web)용
 .git
+.omx
 .env
 logs
 design-examples
 design-examples.zip
-reference
+docs/archive/reference
 **/node_modules
 **/dist
 **/__pycache__

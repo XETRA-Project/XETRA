@@ -161,8 +161,8 @@ xetra:
 | nginx 추가 필드 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |
 | nginx 추가 필드 | `used_bait_token` | 미끼 토큰(`xtr_hny_`)을 썼으면 `1` |
 
-- "nginx 추가 필드"는 저장소 nginx 설정(`nginx/nginx.conf`, `nginx/testbed/default.conf`)에 이미 들어 있다. 다만 실제 서버에 그 설정이 적용되기 전이거나, 앞단(CloudFront 등)이 헤더를 넘기지 않으면 비어 있다 (예: Authorization 헤더가 안 넘어오면 `token_header`가 빈 값)
-- 이렇게 환경에 따라 비어 있을 수 있는 필드를 쓰는 룰은 `xetra.needs`에 그 필드 이름을 적는다 (예: `needs: [token_header, token_unsigned]`). 적용 방법은 `nginx/testbed/nginx_적용방법.md`와 시트 "nginx 추가할 것" 칸 참고
+- "nginx 추가 필드"는 저장소 nginx 설정(`integrations/nginx/nginx.conf`, `integrations/nginx/testbed/default.conf`)에 이미 들어 있다. 다만 실제 서버에 그 설정이 적용되기 전이거나, 앞단(CloudFront 등)이 헤더를 넘기지 않으면 비어 있다 (예: Authorization 헤더가 안 넘어오면 `token_header`가 빈 값)
+- 이렇게 환경에 따라 비어 있을 수 있는 필드를 쓰는 룰은 `xetra.needs`에 그 필드 이름을 적는다 (예: `needs: [token_header, token_unsigned]`). 적용 방법은 `integrations/nginx/testbed/nginx_적용방법.md`와 시트 "nginx 추가할 것" 칸 참고
 - URL 인코딩된 값(`%27`, `+`)을 볼 때는 `*_decoded`를 쓴다. 경로의 `+`는 풀리지 않으므로 `path_decoded`에서 공백을 찾을 때는 `(\s|\+)`처럼 `+`도 같이 쓴다
 - 공개 룰의 원본 필드명(`cs-uri-stem`, `c-ip`, `sc-status` 등)은 남기지 않는다
 - 표에 없는 필드가 필요하면 `xetra.needs`에 적고 팀방에 먼저 공유한다 (nginx 로그와 엔진을 같이 고쳐야 함). 정해지면 이 표에 추가한다

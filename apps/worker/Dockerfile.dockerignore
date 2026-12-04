@@ -1,0 +1,17 @@
+**
+!apps/
+!apps/agent/
+!apps/agent/**
+!apps/worker/
+!apps/worker/**
+!packages/
+!packages/**
+!policies/
+!policies/**
+!rules/
+!rules/**
+!tests/
+!tests/**
+!pytest.ini
+**/__pycache__/
+**/*.pyc

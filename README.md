@@ -2,15 +2,29 @@
 
 AI 공격 우선 대응 시스템. 읽기 유도형 디코이와 흐름 판정으로 AI 침투 도구와 일반 스캐너를 구분한다.
 
-> 지금은 뼈대 단계입니다. 범위와 완료 기준은 [docs/SKELETON.md](docs/SKELETON.md), 진행 순서는 [docs/PROMPTS.md](docs/PROMPTS.md).
+> 지금은 뼈대 단계입니다. 범위와 완료 기준은 [docs/archive/SKELETON.md](docs/archive/SKELETON.md), 진행 순서는 [docs/archive/PROMPTS.md](docs/archive/PROMPTS.md).
 
 ```
 nginx 로그 파일 → worker(수집 → 정규화 → 탐지 → 판정, 1초마다) → PostgreSQL → api(FastAPI) → frontend(React)
 ```
 
+## 저장소 배치
+
+| 디렉터리 | 역할 |
+|---|---|
+| `apps/agent`, `apps/worker` | Nginx 로그 수집, 수집·탐지·판정 실행 및 사건 저장. 현재 worker 프로세스가 agent를 호출합니다. |
+| `packages/adapters/nginx`, `integrations/nginx` | 각각 수집 로그의 Python 변환기와 웹서버에 적용하는 Nginx 설정입니다. |
+| `packages/engine` | 단건 룰 평가(`detection`), 요청 시간창 상관(`correlation`), 사건 판정(`assessment`)입니다. |
+| `packages/contracts`, `packages/storage` | 요청·근거·사건 계약, 판정 입출력 타입, PostgreSQL 스키마와 로그 저장입니다. |
+| `rules/sigma`, `policies` | 탐지 룰, 수집 제외 설정, 오프라인 판정 설정입니다. |
+| `apps/api`, `apps/web` | 사건·상황판 API와 React 화면입니다. |
+| `tools/replay`, `tests/worker` | 기존 JSONL 오프라인 평가 도구와 worker 회귀 테스트입니다. |
+| `deploy/demo`, `deploy/attach` | 시연용과 기존 웹서버 부착용 Compose 정의입니다. 루트의 기존 Compose 명령으로 실행합니다. |
+| `docs/archive` | 초기 명세·구현 요청 기록과 이전 버전 참고 코드입니다. |
+
 ## 준비물
 
-- Docker Desktop (Docker Compose v2)
+- Docker Desktop (Docker Compose v2.20 이상)
 - Python 3.11 이상 (`tools/send_demo.py` 실행용, 표준 라이브러리만 사용)
 - 포트 8080(대상 앱), 8000(API), 5173(화면), 5432(DB)가 비어 있어야 함
 
@@ -53,7 +67,7 @@ docker compose up -d --build
 ## 알아 둘 것
 
 - **상황판**은 5초마다 새로고침합니다(갱신 멈춤 단추로 멈춤). 화면 구성과 API 형식은 [docs/DASHBOARD.md](docs/DASHBOARD.md).
-- **목업 모드**: 주소 끝에 `?mock`을 붙이면 서버를 부르지 않고 `frontend/src/mock.ts`의 가짜 데이터로 화면을 보여줍니다. 모든 화면 위에 "목업 데이터" 줄이 나오며, 그 줄에서 끌 수 있습니다. 발표장 네트워크가 불안할 때 씁니다.
+- **목업 모드**: 주소 끝에 `?mock`을 붙이면 서버를 부르지 않고 `apps/web/src/mock.ts`의 가짜 데이터로 화면을 보여줍니다. 모든 화면 위에 "목업 데이터" 줄이 나오며, 그 줄에서 끌 수 있습니다. 발표장 네트워크가 불안할 때 씁니다.
 - **사건 상세 화면은 자동 새로고침하지 않습니다**(뼈대 때 화면, 사건 페이지를 새로 만들 예정). 새 근거를 보려면 목록으로 돌아갔다 오거나 브라우저를 새로고침합니다.
 - **Git Bash에서 curl로 시험할 때 경로 변환에 주의합니다.** Git Bash는 `/`로 시작하는 인자를 Windows 경로로 바꿉니다. 예: UA의 `</script>`가 `<C:/Program Files/Git/script>`로 바뀌어 로그에 남음. 공격 문자열을 그대로 보내려면 앞에 `MSYS_NO_PATHCONV=1`을 붙입니다.
   ```
@@ -61,18 +75,18 @@ docker compose up -d --build
   ```
 - Windows 터미널에서 한글 JSON을 볼 때는 `python -X utf8 -m json.tool --no-ensure-ascii`를 씁니다. Git Bash에서 `curl -d`로 한글 본문을 보내면 cp949로 넘어가 API가 400을 돌려줍니다.
 - 다른 프로그램이 8000 포트를 쓰면 `.env`에 `API_PORT=8001`처럼 넣고, `python tools/send_demo.py --api http://localhost:8001`로 실행합니다. 화면(5173)은 컨테이너 안에서 API에 붙으므로 바꿀 필요 없습니다.
-- `db/schema.sql`은 DB를 처음 만들 때만 적용됩니다. 고쳤으면 `docker compose down -v` 후 다시 띄웁니다.
+- `packages/storage/schema.sql`은 DB를 처음 만들 때만 적용됩니다. 고쳤으면 `docker compose down -v` 후 다시 띄웁니다.
 - 로그 파일(`logs/access.jsonl`)에 손으로 줄을 덧붙이지 않습니다. Windows 바인드 마운트에서 nginx 쓰기와 겹쳐 사라질 수 있습니다. 시험 줄은 `docker compose exec nginx sh -c '... >> /var/log/xetra/access.jsonl'`로 넣습니다.
 - 시연은 `X-Forwarded-For`로 가짜 IP를 넣어 공격자를 구분합니다 (`.env`의 `CLIENT_IP_FIELD=forwarded_ip`). 실제 환경에서는 믿을 수 있는 프록시 뒤에서만 forwarded_ip를 씁니다.
 
 ## 문서
 
-- [docs/CONTRACTS.md](docs/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
-- [docs/SKELETON.md](docs/SKELETON.md) 뼈대 범위, 완료 기준, 구현하면서 확인할 것
+- [packages/contracts/CONTRACTS.md](packages/contracts/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
+- [docs/archive/SKELETON.md](docs/archive/SKELETON.md) 뼈대 범위, 완료 기준, 구현하면서 확인할 것
 - [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드(상황판) 화면 구성, API 응답 형식, 목업 모드
 - [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버(테스트베드)에 붙이는 방법, 설정 항목, 설치 파일 계획
-- [docs/PROMPTS.md](docs/PROMPTS.md) Claude Code 단계별 요청문
-- [db/schema.sql](db/schema.sql) DB 구조
+- [docs/archive/PROMPTS.md](docs/archive/PROMPTS.md) Claude Code 단계별 요청문
+- [packages/storage/schema.sql](packages/storage/schema.sql) DB 구조
 - [rules/sigma/README.md](rules/sigma/README.md) 탐지 룰과 출처
 
 ## 탐지 룰 출처
