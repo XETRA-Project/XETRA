@@ -3,6 +3,7 @@
 @media (min-width: 1024px) { .shell { grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: none; } }
 
 .side { --card: var(--d-side); background: var(--d-side); color: var(--ink); padding: 16px 12px; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 8px 16px; border-bottom: 1px solid var(--line); }
+.side-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; font-size: 19px; font-weight: 600; letter-spacing: 0.02em; text-decoration: none; }
 .brand .logo { flex: none; color: var(--ink); }   /* 낚시바늘은 --accent (theme.css) */
 .side nav { order: 3; flex: 1 0 100%; }
@@ -12,6 +13,10 @@
 .side nav a[aria-current="page"] { background: var(--fill-2); color: var(--ink); font-weight: 600; }
 .side nav a[aria-current="page"] .icon { color: var(--accent); }
 .side nav em { margin-left: auto; padding-left: 12px; font: 400 12.5px var(--font-mono); font-style: normal; color: var(--muted); }
+.side nav em .cap { display: none; }
+
+/* 메뉴 접기 단추와 접힌 띠에서만 쓰는 것: 큰 화면에서만 보임 */
+.navtog, .pipe-sum, .pipe-word, .side .tip { display: none; }
 
 /* 처리 상태: 큰 화면에서만 */
 .pipe { display: none; }
@@ -32,7 +37,7 @@
 .seg3 .txt { display: none; }
 
 @media (min-width: 1024px) {
-  .side { position: sticky; top: 0; height: 100dvh; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 20px; padding: 20px 12px 16px; border-bottom: 0; border-right: 1px solid var(--line); overflow-y: auto; }
+  .side { z-index: var(--z-nav); position: sticky; top: 0; height: 100dvh; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 20px; padding: 20px 12px 16px; border-bottom: 0; border-right: 1px solid var(--line); overflow-y: auto; }
   .side nav { order: 0; flex: none; }
   .side nav ul { display: grid; }
   .pipe { display: grid; gap: 8px; margin-top: auto; padding: 14px 10px 0; border-top: 1px solid var(--line); }
@@ -41,6 +46,55 @@
   .seg3 { display: grid; grid-template-columns: repeat(3, 1fr); }
   .seg3 button { padding: 0 4px; gap: 5px; }
   .seg3 .txt { display: inline; }
+
+  .navtog { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--muted); transition: background-color .2s ease-out, color .2s ease-out; }
+  .navtog:hover { background: var(--fill); color: var(--ink); }
+}
+
+/* 접힌 메뉴: 68px 아이콘 띠 (docs/DASHBOARD.md 2절). 너비를 움직이는 효과는 넣지 않음 (그래프가 계속 다시 그려짐) */
+@media (min-width: 1024px) {
+  [data-nav="rail"] .shell { grid-template-columns: 68px minmax(0, 1fr); }
+  [data-nav="rail"] .side { overflow: visible; align-items: center; padding-left: 12px; padding-right: 12px; }
+  [data-nav="rail"] .side-top { flex-direction: column; gap: 4px; }
+  [data-nav="rail"] .brand { width: 44px; padding: 0; justify-content: center; gap: 0; }
+  [data-nav="rail"] .brand .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+
+  /* 이름표: 마우스를 올리거나 키보드로 옮기면 옆에 뜸. 보조 기술에는 늘 읽히게 opacity 로만 숨김 */
+  [data-nav="rail"] .side .lbl, [data-nav="rail"] .side .tip, [data-nav="rail"] .pipe h2, [data-nav="rail"] .pipe ul {
+    position: absolute; left: calc(100% + 14px); z-index: 20; padding: 7px 11px; border-radius: var(--r-sm);
+    background: color-mix(in oklab, var(--ink) 12%, var(--d-side)); border: 1px solid var(--line-2); color: var(--ink);
+    font-size: 13.5px; font-weight: 500; line-height: 1.4; white-space: nowrap; box-shadow: 0 6px 20px rgb(0 0 0 / .28);
+    opacity: 0; pointer-events: none; transition: opacity .12s ease-out; }
+  [data-nav="rail"] .side .lbl, [data-nav="rail"] .side .tip { top: 50%; transform: translateY(-50%); }
+  [data-nav="rail"] .side .tip { display: block; }
+  [data-nav="rail"] .side nav a:hover .lbl, [data-nav="rail"] .side nav a:focus-visible .lbl,
+  [data-nav="rail"] .navtog:hover .tip, [data-nav="rail"] .navtog:focus-visible .tip { opacity: 1; }
+
+  [data-nav="rail"] .side nav a { position: relative; width: 44px; padding: 0; justify-content: center; gap: 0; }
+  [data-nav="rail"] .side nav em { position: absolute; top: 1px; right: -6px; margin: 0; padding: 0 5px; min-width: 18px; height: 18px; border-radius: 999px;
+    background: color-mix(in oklab, var(--ink) 22%, var(--d-side)); color: var(--ink); font: 500 11px/18px var(--font-mono); text-align: center; box-shadow: 0 0 0 2px var(--d-side); }
+  [data-nav="rail"] .side nav em.zero { display: none; }
+  [data-nav="rail"] .side nav em .full { display: none; }
+  [data-nav="rail"] .side nav em .cap { display: inline; }
+
+  /* 처리 상태: 아이콘 하나. 이름표에 제목 + 세 줄 */
+  [data-nav="rail"] .pipe { position: relative; display: block; width: 44px; padding: 12px 0 0; border-radius: var(--r-md); }
+  [data-nav="rail"] .pipe-sum { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: var(--ok); }
+  [data-nav="rail"] .pipe-sum.warn { color: var(--med); }
+  [data-nav="rail"] .pipe-sum.bad { color: var(--crit); }
+  [data-nav="rail"] .pipe-word { display: inline; }
+  [data-nav="rail"] .pipe h2 { bottom: 78px; min-width: 200px; border-radius: var(--r-sm) var(--r-sm) 0 0; border-bottom: 0; box-shadow: none; padding-bottom: 4px; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+  [data-nav="rail"] .pipe ul { bottom: 0; display: grid; gap: 3px; min-width: 200px; height: 78px; align-content: start; border-top: 0; border-radius: 0 0 var(--r-sm) var(--r-sm); padding-top: 2px; }
+  [data-nav="rail"] .pipe li { font-size: 13.5px; gap: 8px; }
+  [data-nav="rail"] .pipe li .icon { display: none; }
+  [data-nav="rail"] .pipe:hover h2, [data-nav="rail"] .pipe:hover ul, [data-nav="rail"] .pipe:focus-visible h2, [data-nav="rail"] .pipe:focus-visible ul { opacity: 1; }
+
+  /* 화면 전환: 아이콘 3개를 세로로 (단추마다 이름이 있음) */
+  [data-nav="rail"] .theme { padding: 0; border-top: 0; }
+  [data-nav="rail"] .theme h2 { display: none; }
+  [data-nav="rail"] .seg3 { grid-template-columns: none; width: 44px; border-radius: 22px; }
+  [data-nav="rail"] .seg3 button { min-width: 0; width: 36px; padding: 0; }
+  [data-nav="rail"] .seg3 .txt { display: none; }
 }
 
 /* 본문 */

@@ -21,16 +21,17 @@ function useHash() {
   return h;
 }
 
+// title 은 브라우저 탭 제목 (영어, docs/DASHBOARD.md 2절). 페이지 안 제목은 한글 그대로
 function route(h: string): { section: Section; title: string; page: JSX.Element } {
   const go = (p: string) => { location.hash = p; };
   const detail = h.match(/^#\/incidents\/(\d+)/);
   // 사건 페이지 (docs/DASHBOARD.md 5절). 사건이 바뀌면 상태(펼친 줄, 메모)를 새로 시작하도록 key 를 줌
-  if (detail) return { section: "incidents", title: `사건 #${detail[1]}`, page: <IncidentPage key={detail[1]} id={Number(detail[1])} /> };
+  if (detail) return { section: "incidents", title: `Incident #${detail[1]}`, page: <IncidentPage key={detail[1]} id={Number(detail[1])} /> };
   // 사건 목록은 아직 뼈대 때 화면 (.legacy)
-  if (h.startsWith("#/incidents")) return { section: "incidents", title: "사건", page: <div className="legacy"><IncidentList onOpen={(id) => go(`#/incidents/${id}`)} /></div> };
-  if (h.startsWith("#/rules")) return { section: "rules", title: "탐지 룰", page: <Placeholder title="탐지 룰" note="룰 목록과 걸린 횟수를 보는 화면입니다. 상황판 다음에 만듭니다." /> };
-  if (h.startsWith("#/settings")) return { section: "settings", title: "설정", page: <Settings /> };
-  return { section: "dashboard", title: "상황판", page: <Dashboard /> };
+  if (h.startsWith("#/incidents")) return { section: "incidents", title: "Incidents", page: <div className="legacy"><IncidentList onOpen={(id) => go(`#/incidents/${id}`)} /></div> };
+  if (h.startsWith("#/rules")) return { section: "rules", title: "Rules", page: <Placeholder title="탐지 룰" note="룰 목록과 걸린 횟수를 보는 화면입니다. 상황판 다음에 만듭니다." /> };
+  if (h.startsWith("#/settings")) return { section: "settings", title: "Settings", page: <Settings /> };
+  return { section: "dashboard", title: "Dashboard", page: <Dashboard /> };
 }
 
 function App() {
