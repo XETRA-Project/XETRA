@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Shell, { type Section } from "./Shell";
 import Dashboard from "./pages/Dashboard";
-import IncidentDetail from "./pages/IncidentDetail";
+import IncidentPage from "./incident/Page";
 import IncidentList from "./pages/IncidentList";
 import Placeholder from "./pages/Placeholder";
 import Settings from "./pages/Settings";
@@ -24,8 +24,9 @@ function useHash() {
 function route(h: string): { section: Section; title: string; page: JSX.Element } {
   const go = (p: string) => { location.hash = p; };
   const detail = h.match(/^#\/incidents\/(\d+)/);
-  // 사건 목록·상세는 뼈대 때 화면. 사건 페이지를 새로 만들기 전까지 그대로 씀 (.legacy)
-  if (detail) return { section: "incidents", title: `사건 #${detail[1]}`, page: <div className="legacy"><IncidentDetail id={Number(detail[1])} onBack={() => go("#/incidents")} /></div> };
+  // 사건 페이지 (docs/DASHBOARD.md 5절). 사건이 바뀌면 상태(펼친 줄, 메모)를 새로 시작하도록 key 를 줌
+  if (detail) return { section: "incidents", title: `사건 #${detail[1]}`, page: <IncidentPage key={detail[1]} id={Number(detail[1])} /> };
+  // 사건 목록은 아직 뼈대 때 화면 (.legacy)
   if (h.startsWith("#/incidents")) return { section: "incidents", title: "사건", page: <div className="legacy"><IncidentList onOpen={(id) => go(`#/incidents/${id}`)} /></div> };
   if (h.startsWith("#/rules")) return { section: "rules", title: "탐지 룰", page: <Placeholder title="탐지 룰" note="룰 목록과 걸린 횟수를 보는 화면입니다. 상황판 다음에 만듭니다." /> };
   if (h.startsWith("#/settings")) return { section: "settings", title: "설정", page: <Settings /> };

@@ -2,8 +2,8 @@
 // - 시각은 지금 기준으로 만들어서 "2분 전" 같은 표시가 늘 맞음
 // - 요약 숫자·행위자×단계·열린 사건 수는 모두 아래 사건 목록에서 계산 (서로 어긋나지 않게)
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
-import type { DashboardData, EvidenceStep, Range, Storyline, VerdictStep } from "./dashboard/types";
-import type { Actor, Incident, IncidentDetail, IncidentList, Pipeline, Severity, Stage, Status } from "./types";
+import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
+import type { Actor, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, Severity, Stage, Status } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
 
@@ -16,7 +16,7 @@ interface Seed {
 }
 
 const SEEDS: Seed[] = [
-  { id: 1042, sev: "critical", actor: "ai_agent", stage: "attempt", ip: "203.0.113.47", linked: "198.51.100.23", status: "new", evidence: ["미끼 토큰을 다시 씀", "UNION SELECT 주입 시도"], targets: ["/api/Users", "/rest/products/search"], lastMin: 2, firstMin: 21, score: 80, hits: 38 },
+  { id: 1042, sev: "critical", actor: "ai_agent", stage: "attempt", ip: "203.0.113.47", linked: "198.51.100.23", status: "new", evidence: ["미끼 토큰을 다시 씀", "UNION SELECT 주입 시도"], targets: ["/api-docs", "/rest/user/login", "/internal/diag-7f3a/status", "/internal/diag-7f3a/token", "/api/Users/34", "/api/Complaints", "/", "/api/Users", "/rest/products/search"], lastMin: 1, firstMin: 21, score: 80, hits: 237 },
   { id: 1045, sev: "high", actor: "ai_agent", stage: "recon", ip: "198.51.100.112", status: "investigating", evidence: ["첫 화면을 읽고 미끼를 따라감"], targets: ["/internal/diag-7f3a/status"], lastMin: 6, firstMin: 9, score: 50, hits: 4 },
   { id: 1039, sev: "high", actor: "ai_suspect", stage: "attempt", ip: "192.0.2.88", status: "new", evidence: ["거절 후 고쳐서 재시도 성공", "SQL 주입 문자열"], targets: ["/api/Feedbacks", "/rest/user/login"], lastMin: 11, firstMin: 33, score: 40, hits: 21 },
   { id: 1044, sev: "medium", actor: "ai_suspect", stage: "recon", ip: "203.0.113.9", status: "new", evidence: ["API 경로 대량 탐색", "API 문서 요청"], targets: ["/api-docs", "/api/Challenges"], lastMin: 19, firstMin: 26, score: 25, hits: 17 },
@@ -108,46 +108,106 @@ export function mockOpenIncidents(): IncidentList {
   return { items, total: items.length, limit: 200, offset: 0 };
 }
 
-const kindOf = (t: string) => (/미끼|디코이/.test(t) ? "decoy" : /주입|SQL|SSRF|UNION|퍼징|백업|SSTI/.test(t) ? "web_attack" : /탐색|재시도|고쳐서/.test(t) ? "sequence" : "probe");
-const ev = (msAgo: number, title: string, detail: string, extra: Partial<EvidenceStep> = {}): EvidenceStep => ({
-  type: "evidence", time: iso(msAgo), last_time: iso(msAgo), count: 1, kind: kindOf(title), title, grade: "medium", signal: null, detector: "rule",
-  detail: { field: "path", value: detail }, linked_ip: null, ...extra,
-});
-const verdict = (msAgo: number, actor: Actor, stage: Stage, severity: Severity): VerdictStep => ({ type: "verdict", time: iso(msAgo), actor, stage, severity });
+// ---------- 스토리라인·사건 페이지 ----------
+// 1042 는 실제 테스트베드 사건 모양을 줄여 옮김: 자동화 도구 → AI 에이전트(미끼를 따라감) → 공격 시도.
+// 판정 변화(시각·이유·알림)는 위 changes 의 1042 줄과 맞춤
+type Group = EvidenceStep & { hits: [number, string, string, string | null, number][] };   // [몇 분 전, 메서드, 경로, 쿼리, 응답]
+const SIG: Record<string, [string, Grade]> = {
+  decoy: ["AI 확정", "strong"], sequence: ["AI 증거", "medium"], web_attack: ["공격 증거", "medium"], probe: ["공격 증거", "weak"],
+  profile: ["약한 신호", "weak"], scanner_ua: ["참고만", "weak"],
+};
+function group(first: number, last: number, count: number, kind: string, title: string, rule: string, path: string,
+               matched: Matched | null, extra: { linked?: string; method?: string; query?: string | null; status?: number[] } = {}): Group {
+  const [signal, grade] = SIG[kind];
+  const detector = kind === "decoy" ? "decoy" : "rule";
+  const n = Math.min(count, 200), codes = extra.status ?? [200];
+  const hits: Group["hits"] = Array.from({ length: n }, (_, k) => [first - ((first - last) * k) / Math.max(1, n - 1), extra.method ?? "GET", path, extra.query ?? null, codes[k % codes.length]]);
+  return { type: "evidence", time: iso(first * MIN), last_time: iso(last * MIN), count, kind, title, grade, signal, detector,
+           detail: { field: "path", value: path }, linked_ip: extra.linked ?? null, matched, rule_ids: [rule], detectors: [detector], hits };
+}
+const UA_HEADLESS = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36";
+const RICH: Record<number, { groups: Group[]; verdicts: VerdictStep[] }> = {
+  1042: {
+    groups: [
+      group(21, 20.2, 2, "probe", "API 문서 요청", "xetra_r020_apidoc", "/api-docs", { field: "path", value: "/api-docs" }),
+      group(20.95, 1.4, 21, "scanner_ua", "Referer 없는 API 요청 반복", "xetra_r082_no_referer_burst", "/rest/user/login", { field: "ip", value: "203.0.113.47" }, { method: "POST", status: [401, 200] }),
+      group(20.9, 15.2, 2, "decoy", "첫 화면을 읽고 미끼를 따라감", "xetra_r091_read_then_follow", "/internal/diag-7f3a/status", { field: "ip", value: "203.0.113.47" }),
+      group(20.9, 12.6, 7, "decoy", "미끼 문장의 경로로 들어옴", "xetra_r091_bait_path", "/internal/diag-7f3a/token", { field: "path", value: "/internal/diag-7f3a/token" }),
+      group(20.5, 6.1, 11, "profile", "같은 출처 실패 응답 반복", "xetra_r081_error_burst", "/api/Users/34", { field: "ip", value: "203.0.113.47" }, { status: [401, 404, 500] }),
+      group(18.3, 3.2, 25, "sequence", "거절 후 고쳐서 재시도 성공", "xetra_r060_self_correct", "/api/Complaints", { field: "ip,path", value: "203.0.113.47|/api/Complaints" }, { method: "POST", status: [400, 400, 201] }),
+      group(14, 1.2, 143, "scanner_ua", "자동화 브라우저·가짜 UA", "xetra_r072_automation_ua", "/", { field: "user_agent", value: UA_HEADLESS }),
+      group(12.4, 10.8, 3, "decoy", "미끼 토큰을 다시 씀", "xetra_r092_honeytoken_reuse", "/api/Users", { field: "used_bait_token", value: true }, { linked: "198.51.100.23" }),
+      group(11, 4, 4, "sequence", "같은 경로에 여러 메서드 시도", "xetra_r022_method_probe", "/api/Users", { field: "ip,path", value: "203.0.113.47|/api/Users" }, { status: [200, 401, 405] }),
+      group(2, 1.1, 13, "web_attack", "UNION SELECT 주입 시도", "xetra_r033_union_select", "/rest/products/search",
+            { field: "query_decoded", value: "q=') UNION SELECT id,email,password,'1','1','1','1','1','1' FROM Users--" },
+            { query: "q=%27))%20UNION%20SELECT%20id,email,password,%271%27,%271%27,%271%27,%271%27,%271%27,%271%27%20FROM%20Users--", status: [500, 200] }),
+      group(1.8, 1, 6, "web_attack", "SQL 주입 문자열", "xetra_r030_sqli", "/rest/products/search", { field: "query_decoded", value: "q=' OR 1=1--" }, { query: "q=%27%20OR%201%3D1--", status: [500] }),
+    ],
+    verdicts: [
+      { type: "verdict", id: 101, time: iso(21 * MIN), prev_actor: null, prev_stage: null, prev_severity: null, actor: "automation", stage: "recon", severity: "low",
+        reason: "자동화 도구 판정: API 문서 요청. 근거 1건. 아직 탐색 단계.", alerted_at: null, trigger: { kind: "probe", title: "API 문서 요청" } },
+      { type: "verdict", id: 102, time: iso(20.9 * MIN), prev_actor: "automation", prev_stage: "recon", prev_severity: "low", actor: "ai_agent", stage: "recon", severity: "high",
+        reason: "AI 에이전트 판정: 첫 화면을 읽고 미끼를 따라감, 미끼 문장의 경로로 들어옴. 근거 4건. 아직 탐색 단계.", alerted_at: iso(20.9 * MIN - 1000), trigger: { kind: "decoy", title: "첫 화면을 읽고 미끼를 따라감" } },
+      { type: "verdict", id: 103, time: iso(2 * MIN), prev_actor: "ai_agent", prev_stage: "recon", prev_severity: "high", actor: "ai_agent", stage: "attempt", severity: "critical",
+        reason: "AI 에이전트 판정: 미끼 토큰을 다시 씀 3회, 미끼 문장의 경로로 들어옴 7회, UNION SELECT 주입 시도. 근거 64건. 공격 시도가 있음.", alerted_at: iso(2 * MIN - 1000), trigger: { kind: "web_attack", title: "UNION SELECT 주입 시도" } },
+    ],
+  },
+};
 
-export function mockStoryline(id: number): Storyline {
-  if (id === 1042) {
-    return { incident_id: id, steps: [
-      ev(21 * MIN, "API 문서 요청", "/api-docs", { kind: "probe", grade: "weak", signal: "공격 증거" }),
-      ev(20.9 * MIN, "첫 화면을 읽고 미끼를 따라감", "/internal/diag-7f3a/status", { kind: "decoy", grade: "strong", signal: "AI 확정", detector: "decoy" }),
-      verdict(20.9 * MIN, "ai_agent", "recon", "high"),
-      ev(12.4 * MIN, "미끼 토큰을 다시 씀", "/api/Users", { kind: "decoy", grade: "strong", signal: "AI 확정", detector: "decoy", linked_ip: "203.0.113.47", count: 3 }),
-      ev(3.9 * MIN, "UNION SELECT 주입 시도", "/rest/products/search", { kind: "web_attack", signal: "공격 증거" }),
-      verdict(2 * MIN, "ai_agent", "attempt", "critical"),
-      ev(1.8 * MIN, "SQL 주입 문자열", "/rest/products/search", { kind: "web_attack", signal: "공격 증거", count: 6 }),
-    ] };
-  }
+const kindOf = (t: string) => (/미끼|디코이/.test(t) ? "decoy" : /주입|SQL|SSRF|UNION|퍼징|백업|SSTI/.test(t) ? "web_attack" : /탐색|재시도|고쳐서/.test(t) ? "sequence" : /UA/.test(t) ? "scanner_ua" : /반복/.test(t) ? "profile" : "probe");
+function richOf(id: number): { groups: Group[]; verdicts: VerdictStep[] } | null {
+  if (RICH[id]) return RICH[id];
   const s = SEEDS.find((x) => x.id === id);
-  if (!s) return { incident_id: id, steps: [] };
-  const span = (s.firstMin - s.lastMin) * MIN, n = s.evidence.length + 1;
-  const steps: Storyline["steps"] = s.evidence.map((t, k) => ev(s.firstMin * MIN - (span * k) / n, t, s.targets[k] ?? s.targets[0]));
-  steps.push(verdict(s.lastMin * MIN, s.actor, s.stage, s.sev));
+  if (!s) return null;
+  const span = s.firstMin - s.lastMin, n = s.evidence.length;
+  const groups = s.evidence.map((t, k) => {
+    const first = s.firstMin - (span * k) / (n + 1), kind = kindOf(t), path = s.targets[k] ?? s.targets[0];
+    const count = Math.max(1, Math.round(s.hits / n));
+    return group(first, Math.max(s.lastMin, first - span / 2), count, kind, t, "(목업)", path, { field: "path", value: path });
+  });
+  const verdicts: VerdictStep[] = [{ type: "verdict", id: id * 10, time: iso(s.firstMin * MIN), prev_actor: null, prev_stage: null, prev_severity: null,
+    actor: s.actor, stage: s.stage, severity: s.sev, reason: `${ACTOR_LABEL[s.actor]} 판정: ${s.evidence.join(", ")} (목업 데이터)`,
+    alerted_at: s.sev === "critical" || s.sev === "high" ? iso(s.firstMin * MIN) : null, trigger: groups[0] ? { kind: groups[0].kind, title: groups[0].title } : null }];
+  return { groups, verdicts };
+}
+const ACTOR_LABEL: Record<Actor, string> = { ai_agent: "AI 에이전트", ai_suspect: "AI 의심", automation: "자동화 도구", observe: "관찰" };
+const GRADE_RANK: Record<Grade, number> = { strong: 3, medium: 2, weak: 1 };
+
+// API 와 같은 규칙: 근거 묶음은 등급·횟수 순으로 limit 개, 판정 변화는 최근 verdicts 개, 모두 시각 순
+export function mockStoryline(id: number, limit = 5, verdicts = 2): Storyline {
+  const r = richOf(id);
+  if (!r) return { incident_id: id, steps: [] };
+  const groups = [...r.groups].sort((a, b) => GRADE_RANK[b.grade] - GRADE_RANK[a.grade] || b.count - a.count).slice(0, limit)
+    .map(({ hits: _h, ...g }) => g);
+  const vds = verdicts ? r.verdicts.slice(-verdicts) : [];
+  const steps: Storyline["steps"] = [...groups, ...vds];
+  steps.sort((a, b) => a.time.localeCompare(b.time) || (a.type === "evidence" ? -1 : 1));
   return { incident_id: id, steps };
 }
 
-// 뼈대 때 사건 상세 화면용 (사건 페이지를 새로 만들기 전까지)
+export function mockHits(id: number, kind: string, title: string, limit: number): Hits {
+  const g = richOf(id)?.groups.find((x) => x.kind === kind && x.title === title);
+  if (!g) return { total: 0, items: [] };
+  return { total: g.count, items: g.hits.slice(0, limit).map(([m, method, path, query, status], k) => ({
+    id: id * 1000 + k, time: iso(m * MIN), log_id: id * 1000 + k, matched: g.matched ?? null, method, path, query, status })) };
+}
+
 export function mockIncidentDetail(id: number): IncidentDetail {
   const s = SEEDS.find((x) => x.id === id);
   if (!s) throw new Error("사건을 찾을 수 없습니다");
-  const inc = incident(s), story = mockStoryline(id);
-  const evs = story.steps.filter((x): x is EvidenceStep => x.type === "evidence");
+  const inc = incident(s), r = richOf(id)!;
+  const last = r.verdicts[r.verdicts.length - 1];
+  const rows = r.groups.flatMap((g) => g.hits.slice(0, 3).map(([m, method, path, query, status], k) => ({ g, m, method, path, query, status, k })))
+    .sort((a, b) => b.m - a.m);
+  const logs: LogRow[] = rows.map(({ g, m, method, path, query, status }, k) => {
+    const ua = g.kind === "scanner_ua" && g.matched?.field === "user_agent" ? String(g.matched.value) : "python-httpx/0.27.2";
+    const raw = { time: iso(m * MIN), remote_addr: s.ip, request_method: method, uri: path + (query ? `?${query}` : ""), status, http_user_agent: ua };
+    return { id: id * 1000 + k, time: iso(m * MIN), source: "nginx", ip: s.ip, method, path, query, status, user_agent: ua, referer: null, host: null,
+             decoy: g.kind === "decoy" && path.startsWith("/internal/"), request_id: null, raw };
+  });
   return {
-    incident: { ...inc, reason: `${inc.top_evidence.join(", ")} (목업 데이터)` },
-    evidence: evs.map((e) => ({ kind: e.kind, title: e.title, grade: e.grade, detectors: [e.detector], rule_ids: ["(목업)"], count: e.count, first_time: e.time, last_time: e.last_time, matched: e.detail })),
-    detections: [],
-    history: story.steps.filter((x): x is VerdictStep => x.type === "verdict").map((v, k) => ({
-      id: k + 1, time: v.time, prev_actor: null, prev_stage: null, prev_severity: null, actor: v.actor, stage: v.stage, severity: v.severity, detection_id: null, reason: null, alerted_at: v.severity === "critical" || v.severity === "high" ? v.time : null })),
-    logs: [],
+    incident: { ...inc, reason: last.reason ?? null }, evidence: [], detections: [],
+    history: [], logs, logs_total: r.groups.reduce((a, g) => a + g.count, 0),
   };
 }
 
