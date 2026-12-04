@@ -27,7 +27,8 @@ python tools/send_demo.py
 
 | 주소 | 내용 |
 |---|---|
-| http://localhost:5173 | 화면 (사건 목록·상세) |
+| http://localhost:5173 | 화면: 상황판, 사건 목록·상세 |
+| http://localhost:5173/?mock#/ | 시연용 목업 모드 (API·DB 없이 가짜 데이터로 화면 표시) |
 | http://localhost:8000/api/incidents | 사건 API |
 | http://localhost:8080 | 대상 앱 (Juice Shop, nginx 경유. 이 요청이 로그에 남음) |
 
@@ -51,7 +52,9 @@ docker compose up -d --build
 
 ## 알아 둘 것
 
-- **상세 화면은 자동 새로고침하지 않습니다.** 목록만 5초마다 새로고침합니다. 상세는 열 때와 상태를 바꾼 뒤에만 다시 불러오므로, 새 근거를 보려면 목록으로 돌아갔다 오거나 브라우저를 새로고침합니다.
+- **상황판**은 5초마다 새로고침합니다(갱신 멈춤 단추로 멈춤). 화면 구성과 API 형식은 [docs/DASHBOARD.md](docs/DASHBOARD.md).
+- **목업 모드**: 주소 끝에 `?mock`을 붙이면 서버를 부르지 않고 `frontend/src/mock.ts`의 가짜 데이터로 화면을 보여줍니다. 모든 화면 위에 "목업 데이터" 줄이 나오며, 그 줄에서 끌 수 있습니다. 발표장 네트워크가 불안할 때 씁니다.
+- **사건 상세 화면은 자동 새로고침하지 않습니다**(뼈대 때 화면, 사건 페이지를 새로 만들 예정). 새 근거를 보려면 목록으로 돌아갔다 오거나 브라우저를 새로고침합니다.
 - **Git Bash에서 curl로 시험할 때 경로 변환에 주의합니다.** Git Bash는 `/`로 시작하는 인자를 Windows 경로로 바꿉니다. 예: UA의 `</script>`가 `<C:/Program Files/Git/script>`로 바뀌어 로그에 남음. 공격 문자열을 그대로 보내려면 앞에 `MSYS_NO_PATHCONV=1`을 붙입니다.
   ```
   MSYS_NO_PATHCONV=1 curl -H 'X-Forwarded-For: 10.0.0.66' -A 'sqlmap/1.8 <script>alert(1)</script>' http://localhost:8080/
@@ -66,9 +69,70 @@ docker compose up -d --build
 
 - [docs/CONTRACTS.md](docs/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
 - [docs/SKELETON.md](docs/SKELETON.md) 뼈대 범위, 완료 기준, 구현하면서 확인할 것
+- [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드(상황판) 화면 구성, API 응답 형식, 목업 모드
+- [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버(테스트베드)에 붙이는 방법, 설정 항목, 설치 파일 계획
 - [docs/PROMPTS.md](docs/PROMPTS.md) Claude Code 단계별 요청문
 - [db/schema.sql](db/schema.sql) DB 구조
 - [rules/sigma/README.md](rules/sigma/README.md) 탐지 룰과 출처
+
+## 탐지 룰 출처
+
+`rules/sigma/R-*.yml` 가운데 공개 룰을 가져와 고친 룰은 파일의 `references`에 원본 링크를, `description`에 "원본: … / 바꾼 점: …"을 적었습니다.
+출처는 아래 4곳입니다. 나머지 17개 항목(R-012, 022, 023, 031, 040, 041, 042, 053, 062, 073, 074, 082, 083, 090~093)은 XETRA에서 직접 작성했습니다.
+
+| 출처 | 저장소 | 라이선스 | 원본 룰 수 |
+|---|---|---|---:|
+| MalwareMustDie ARTEX 묶음 | [unixfreaxjp/malwaremustdie](https://github.com/unixfreaxjp/malwaremustdie/tree/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara) | DRL 1.1 | 18 |
+| Elastic Detection Rules | [elastic/detection-rules](https://github.com/elastic/detection-rules) | Elastic License 2.0 | 8 |
+| SigmaHQ | [SigmaHQ/sigma](https://github.com/SigmaHQ/sigma) | DRL 1.1 | 4 |
+| Wazuh 룰셋 (v4.14.11) | [wazuh/wazuh](https://github.com/wazuh/wazuh/tree/v4.14.11/ruleset/rules) | GPLv2 | 4 |
+
+### MalwareMustDie ARTEX 묶음
+
+| 원본 룰 | 쓰는 항목 |
+|---|---|
+| mmd_artex_b1_sourcemap_config, b1_recon_chain | R-010 |
+| mmd_artex_b1_backup_config_download, b1_backup_sweep | R-011 |
+| mmd_artex_b1_apidoc, b1_api_authz_failures, b1_a2b_route_discovery | R-020 |
+| mmd_artex_b2_nosql_injection | R-032 |
+| mmd_artex_b1_ssrf_metadata | R-050 |
+| mmd_artex_b2_record_read, b2_low_slow_enumeration | R-051 |
+| mmd_artex_b2_sso_route_probe, b2_sso_route_burst, b2_jwt_alg_none | R-052 |
+| mmd_artex_t2_dropped_script_access 안의 web_http_422, web_write_success, self_correction_422_retry, b5_upload_request | R-060 |
+| mmd_artex_t2_control404_probe | R-061 |
+| mmd_artex_t2_probe_markers | R-070 |
+| mmd_artex_t4_generic_user_agents | R-071, R-080 |
+
+### Elastic Detection Rules
+
+| 원본 룰 | 쓰는 항목 |
+|---|---|
+| Web Server Discovery or Fuzzing Activity | R-021 |
+| Web Server Potential SQL Injection | R-030, R-033 |
+| Web Server Cloud IMDS SSRF Request | R-050 |
+| LLM-Driven Penetration Testing Framework User-Agent | R-071 |
+| Web Server Unusual User Agents | R-072 |
+| OpenAI ChatGPT Enterprise Suspicious User Agent | R-072 |
+| Curl and Multiple HTTP Client Families | R-080 |
+| Web Server Unusual Spike in Error Response Codes | R-081 |
+
+### SigmaHQ
+
+| 원본 룰 | 쓰는 항목 |
+|---|---|
+| web_source_code_enumeration | R-011 |
+| web_sql_injection_in_access_logs | R-030, R-033 |
+| web_ssti_in_access_logs | R-054 |
+| web_susp_useragents | R-072 |
+
+### Wazuh 룰셋
+
+| 원본 룰 | 쓰는 항목 |
+|---|---|
+| 31151 (웹 400대 응답 반복) | R-081 |
+| 31152 (SQL 주입 반복) | R-030 |
+| 31315 (Nginx 웹 인증 실패) | R-052 |
+| 31316 (Nginx 웹 인증 실패 반복) | R-052 |
 
 ## 브랜치
 

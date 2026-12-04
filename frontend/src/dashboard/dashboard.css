@@ -1,0 +1,199 @@
+/* 상황판 위젯 스타일. 로컬 시안(design-examples/g.html)에서 가져옴. 옛 화면과 섞이지 않게 .dash 안에서만 적용 */
+.dash {display: grid; gap: 20px; align-content: start; min-width: 0;}
+@media (min-width: 768px) { .dash {gap: 24px;} }
+/* 1. 보안 상황 요약: 제목 줄 + 큰 숫자 넷 */
+.dash .overall {display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 10px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--crit); background: color-mix(in oklab, var(--crit) 14%, var(--bg));}
+.dash .overall span {font-weight: 500; color: var(--text-2);}
+.dash .spacer {flex: 1;}
+.dash .live {display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted);}
+.dash .live i {width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px color-mix(in oklab, var(--ok) 20%, transparent);}
+.dash .pills {display: inline-flex; gap: 4px;}
+.dash .pills button, .dash .ghost {min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid transparent; background: none; font-size: 13.5px; font-weight: 500; color: var(--muted); transition: background-color .2s ease-out, color .2s ease-out;}
+.dash .pills button:hover, .dash .ghost:hover {color: var(--ink); background: var(--fill);}
+.dash .pills button[aria-pressed="true"] {color: var(--ink); border-color: var(--line-2); background: var(--card);}
+.dash .ghost {display: inline-flex; align-items: center; gap: 6px; border-color: var(--line-2);}
+.dash .kpis {display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr);}
+@media (min-width: 640px) {
+  .dash .kpis {grid-template-columns: repeat(2, minmax(0, 1fr));}
+}
+@media (min-width: 1280px) {
+  .dash .kpis {grid-template-columns: repeat(4, minmax(0, 1fr));}
+}
+.dash .card {background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); min-width: 0;}
+.dash .kpi {position: relative; overflow: hidden; padding: 18px 22px 14px 26px; display: grid; gap: 1px; transition: transform .2s ease-out;}
+.dash .kpi:hover {transform: translateY(-2px);}
+.dash .kpi::before {content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 4px; border-radius: 0 4px 4px 0; background: var(--tone);}
+.dash .kpi[data-tone="crit"] {--tone: var(--crit);}
+.dash .kpi[data-tone="warn"] {--tone: var(--med);}
+.dash .kpi[data-tone="neutral"] {--tone: var(--muted);}
+.dash .kpi h2 {font-size: 14px; font-weight: 500; color: var(--muted);}
+.dash .kpi .num {font-size: 46px; line-height: 1.1; font-weight: 500; letter-spacing: -0.03em;}
+.dash .kpi .cap {font-size: 13.5px; color: var(--text-2);}
+.dash .kpi .delta {display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted);}
+.dash .kpi .spark {width: 100%; height: 32px; margin-top: 6px; color: var(--tone);}
+.dash .card > header {display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 20px 24px 12px;}
+.dash .card h2 {font-size: 16px; font-weight: 600; letter-spacing: -0.01em;}
+.dash .card > header .muted {font-size: 13px;}
+/* 2. 그래프: 선 두 개를 한 그래프에. 눈금이 달라 왼쪽·오른쪽 축을 따로 씀 */
+.dash .legend {margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 13.5px;}
+.dash .legend span {display: inline-flex; align-items: center; gap: 8px;}
+.dash .plot {padding: 0 20px 14px;}
+.dash .plot .chart {overflow-x: auto;}
+/* 좁은 화면: 그래프를 줄이지 않고 그래프 안에서만 옆으로 밀기 */
+.dash .plot .chart svg {display: block; width: 100%; min-width: 680px; height: auto;}
+.dash .tk {font: 400 12px var(--font-mono); fill: var(--muted);}
+.dash .tk.a {fill: var(--accent);}
+.dash .tk.b {fill: var(--line2);}
+.dash .ax {font: 600 12.5px var(--font-text);}
+.dash .ax.a {fill: var(--accent);}
+.dash .ax.b {fill: var(--line2);}
+.dash .mark {font: 600 12.5px var(--font-text); fill: var(--ink);}
+.dash .grid {display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr);}
+@media (min-width: 768px) {
+  .dash .grid {gap: 24px;}
+}
+@media (min-width: 1280px) {
+  .dash .grid {grid-template-columns: repeat(12, minmax(0, 1fr));}
+  .dash .s7 {grid-column: span 7;}
+  .dash .s5 {grid-column: span 5;}
+  .dash .s4 {grid-column: span 4;}
+}
+/* 3. 사건 스토리라인 */
+.dash .focus {background: var(--card); color: var(--ink); border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent); border-radius: var(--r-lg); padding: 22px 24px 24px; display: flex; flex-direction: column; gap: 18px; min-width: 0;}
+/* 스토리라인 카드는 화면 밝기를 그대로 따름 (라이트에서는 밝게). 강조는 테두리 색으로만 */
+.dash .focus__label {display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;}
+.dash .focus__label h2 {font-size: 16px; font-weight: 600;}
+.dash .focus__label span {font-size: 13px; color: var(--muted);}
+.dash .focus__head {display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;}
+.dash .focus__head h3 {font-size: 20px; font-weight: 600; letter-spacing: -0.02em;}
+.dash .focus__head .mono {margin-left: auto; color: var(--muted);}
+.dash .facts {display: flex; flex-wrap: wrap; gap: 6px 28px; font-size: 13.5px; color: var(--muted);}
+.dash .facts b {font-weight: 500; color: var(--ink); margin-left: 6px;}
+.dash .facts .mono {color: var(--ink); margin-left: 6px;}
+.dash .track {display: grid; gap: 14px; position: relative;}
+.dash .step {display: grid; grid-template-columns: 13px 1fr; gap: 2px 12px; position: relative;}
+.dash .step time {grid-column: 2; font: 400 12px var(--font-mono); color: var(--muted);}
+.dash .step i {grid-row: 1 / span 3; width: 13px; height: 13px; border-radius: 50%; margin-top: 3px; border: 1.5px solid var(--muted); background: var(--card); position: relative;}
+.dash .step.decoy i {background: var(--accent); border-color: var(--accent);}
+.dash .step.link i {border-color: var(--accent);}
+.dash .step.link i::after {content: ""; position: absolute; inset: 2.5px; border-radius: 50%; background: var(--accent);}
+.dash .step.attack i {background: var(--crit); border-color: var(--crit);}
+.dash .step.verdict i {background: var(--ink); border-color: var(--ink); border-radius: 3px;}
+.dash .step b {grid-column: 2; font-size: 13.5px; line-height: 1.35; font-weight: 500;}
+/* 세부 값은 툴팁으로: 단계에 마우스를 대거나 Tab/터치로 고르면 보임 */
+.dash .step {border-radius: 8px; outline-offset: 4px;}
+.dash .step:hover i, .dash .step:focus i {box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 28%, transparent);}
+.dash .tip {position: absolute; z-index: 5; left: var(--tx, -8px); bottom: calc(100% + 8px); width: max-content; max-width: 260px; margin: 0; padding: 9px 12px; border-radius: 10px; background: var(--ink); color: var(--card); box-shadow: 0 10px 24px -6px rgb(0 0 0 / .5); display: grid; gap: 2px; opacity: 0; visibility: hidden; transform: translateY(4px); transition: opacity .15s ease-out, transform .15s ease-out, visibility .15s; pointer-events: none;}
+.dash .tip::after {content: ""; position: absolute; left: var(--ax, 14px); top: 100%; border: 6px solid transparent; border-top-color: var(--ink);}
+.dash .tip em {font-style: normal; font-size: 12px; font-weight: 600; opacity: .75;}
+.dash .tip code {font: 500 12.5px/1.4 var(--font-mono); overflow-wrap: anywhere;}
+.dash .step:hover .tip, .dash .step:focus .tip {opacity: 1; visibility: visible; transform: none;}
+/* 툴팁 위치는 Story.tsx 가 정함: 꼬리는 점을 가리키고, 몸통은 카드 밖으로 나가지 않게 */
+@media (min-width: 768px) {
+  .dash .track {grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 0; padding-top: 4px;}
+  .dash .track::before {content: ""; position: absolute; left: 6px; right: calc(100% / var(--n, 6) - 6px); top: 32px; height: 1px; background: var(--line-2);}
+  .dash .step {display: grid; grid-template-columns: 1fr; gap: 4px; align-content: start; padding-right: 12px;}
+  .dash .step time, .dash .step b {grid-column: 1;}
+  .dash .step i {grid-row: auto; margin: 6px 0;}
+}
+.dash .actions {display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto;}
+.dash .btn {display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: none; font-size: 14.5px; font-weight: 600; transition: background-color .2s ease-out, transform .1s ease-out;}
+.dash .btn:hover {background: var(--fill-2);}
+.dash .btn:active {transform: scale(.98);}
+.dash .btn--primary {background: var(--action); color: var(--action-ink); border-color: var(--action);}
+.dash .btn--primary:hover {background: color-mix(in oklab, var(--action) 88%, var(--ink));}
+/* 심각도: 색 + 모양 + 글자 */
+.dash .sev {display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--c); background: color-mix(in oklab, var(--c) 15%, var(--card)); white-space: nowrap;}
+.dash .sev-critical {--c: var(--crit); background: var(--crit); color: var(--card);}
+.dash .sev-high {--c: var(--high);}
+.dash .sev-medium {--c: var(--med);}
+.dash .sev-low, .dash .sev-info {--c: var(--muted);}
+.dash .ai {display: inline-block; padding: 0 6px; margin-right: 6px; border-radius: 4px; font: 500 11.5px/18px var(--font-mono); background: var(--hl); color: var(--hl-ink); vertical-align: 1px;}
+/* 열린 사건 */
+.dash .next {display: flex; flex-direction: column; min-height: 0;}
+/* 목록은 카드 안에서만 스크롤. 카드 높이는 옆의 스토리라인이 정함 (contain: size) */
+.dash .next__box {position: relative; flex: 1 1 0; min-height: 260px; contain: size; border-top: 1px solid var(--line);}
+@media (max-width: 1279px) {
+  .dash .next__box {flex: none; contain: none; height: 440px;}
+}
+.dash .next__scroll {position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;}
+/* 스크롤 바: 가는 둥근 막대, 바탕은 투명. 표준 속성(Chrome·Firefox) + WebKit 속성(Safari) */
+.dash .next__scroll {scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--ink) 24%, transparent) transparent;}
+.dash .next__scroll:hover {scrollbar-color: color-mix(in oklab, var(--ink) 40%, transparent) transparent;}
+.dash .next__scroll::-webkit-scrollbar {width: 10px;}
+.dash .next__scroll::-webkit-scrollbar-track {background: transparent;}
+.dash .next__scroll::-webkit-scrollbar-thumb {background: color-mix(in oklab, var(--ink) 24%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box;}
+.dash .next__scroll::-webkit-scrollbar-thumb:hover {background-color: color-mix(in oklab, var(--ink) 40%, transparent);}
+.dash .next ol {display: grid;}
+.dash .next li + li {border-top: 1px solid var(--line);}
+.dash .next .pick {width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: center; padding: 13px 24px; border: 0; background: var(--card); color: inherit; font: inherit; text-align: left; transition: background-color .2s ease-out;}
+.dash .next .pick:hover {background: var(--fill);}
+.dash .next .pick:focus-visible {outline-offset: -3px;}
+.dash .next .who {font-size: 15px; font-weight: 600;}
+.dash .next .ev {grid-column: 2; font-size: 13.5px; color: var(--muted);}
+.dash .next .ip {text-align: right;}
+.dash .next .ago {grid-column: 3; text-align: right; font-size: 13px; color: var(--muted); white-space: nowrap;}
+.dash .next .ago b {font-weight: 600; color: var(--accent);}
+/* 선택한 사건: 강조 + 스크롤해도 위나 아래 가장자리에 붙어 있음 */
+.dash .next li.on {position: sticky; top: 0; bottom: 0; z-index: 1; box-shadow: 0 -1px 0 var(--line), 0 1px 0 var(--line);}
+.dash .next li.on .pick {background: color-mix(in oklab, var(--accent) 13%, var(--card)); box-shadow: inset 4px 0 0 var(--accent);}
+.dash .next footer {border-top: 1px solid var(--line);}
+.dash .next footer a {display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 24px; font-size: 13.5px; font-weight: 600; color: var(--accent); text-decoration: none;}
+.dash .next footer a:hover {text-decoration: underline; text-underline-offset: 4px;}
+/* 4. 아래 세 칸 */
+.dash .matrix {padding: 0 24px 24px;}
+.dash .matrix th {font-size: 12.5px; font-weight: 500; color: var(--muted); text-align: center; padding: 0 4px 6px;}
+.dash .matrix tbody th {text-align: left; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; padding: 4px 8px 4px 0;}
+.dash .matrix td {padding: 4px;}
+.dash .cell {min-height: 58px; border-radius: var(--r-md); display: grid; place-content: center; justify-items: center; gap: 1px; background: var(--fill);}
+.dash .cell b {font-size: 22px; line-height: 1.1; font-weight: 500; letter-spacing: -0.02em;}
+.dash .cell.on {background: color-mix(in oklab, var(--c) 16%, var(--card));}
+.dash .cell .lab {display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--c, var(--muted));}
+.dash .cell.zero b, .dash .cell.zero .lab {color: var(--muted); font-weight: 400;}
+.dash .c-critical {--c: var(--crit);}
+.dash .c-high {--c: var(--high);}
+.dash .c-medium {--c: var(--med);}
+.dash .c-low {--c: var(--muted);}
+.dash .cell.wide {grid-auto-flow: column; justify-content: start; align-items: center; gap: 10px; padding: 0 16px; min-height: 46px;}
+.dash .cell.wide b {font-size: 19px;}
+.dash .cell.wide span {color: var(--muted); font-size: 12.5px;}
+.dash .list {padding: 0 24px 20px;}
+.dash .list h3 {font-size: 12.5px; font-weight: 500; color: var(--muted); padding: 8px 0 4px;}
+.dash .row {display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 0; border-bottom: 1px solid var(--line);}
+.dash .row:last-child {border-bottom: 0;}
+.dash .row .t {flex: 1; min-width: 0;}
+.dash .row .n {font: 500 13px var(--font-mono);}
+.dash .sig {flex: none; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--fill-2); color: var(--muted);}
+.dash .row.aisig .sig {background: var(--hl); color: var(--hl-ink);}
+.dash .tl {padding: 4px 24px 20px;}
+.dash .tl li {display: grid; grid-template-columns: 14px 1fr auto; gap: 2px 12px; padding: 0 0 16px; position: relative;}
+.dash .tl li::before {content: ""; position: absolute; left: 5px; top: 16px; bottom: 0; width: 1px; background: var(--line-2);}
+.dash .tl li:last-child {padding-bottom: 0;}
+.dash .tl li:last-child::before {display: none;}
+.dash .tl li > i {width: 11px; height: 11px; border-radius: 50%; margin-top: 5px; background: var(--c, var(--muted));}
+.dash .tl .to {font-weight: 600; font-size: 14px;}
+.dash .tl .meta {grid-column: 2 / -1; font-size: 12.5px; color: var(--muted);}
+/* 머리줄 */
+.dash .overall.warn {color: var(--med); background: color-mix(in oklab, var(--med) 14%, var(--bg));}
+.dash .overall.ok {color: var(--ok); background: color-mix(in oklab, var(--ok) 14%, var(--bg));}
+.dash .live.paused i {background: var(--muted); box-shadow: none;}
+.dash .live.stale i {background: var(--crit); box-shadow: 0 0 0 4px color-mix(in oklab, var(--crit) 20%, transparent);}
+.dash .banner {display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--r-md); background: color-mix(in oklab, var(--crit) 12%, var(--card)); color: var(--ink); font-size: 14px; border: 1px solid color-mix(in oklab, var(--crit) 35%, transparent);}
+.dash .banner .icon {color: var(--crit);}
+.dash .empty {padding: 20px 24px 24px; color: var(--muted); font-size: 14px;}
+.dash .focus .empty {padding: 0;}
+.dash .skeleton {min-height: 120px; border-radius: var(--r-lg); background: var(--fill);}
+.dash a.btn {text-decoration: none;}
+.dash .actions .btn--primary .icon {transition: transform .15s ease-out;}
+.dash .actions .btn--primary:hover .icon {transform: translateX(2px);}
+/* 숨은 툴팁이 화면 밖까지 자리를 차지해 가로로 넘치지 않게 (보이는 툴팁은 Story.tsx 가 카드 안에 놓음) */
+.dash .focus {overflow-x: clip;}
+/* 그래프의 표로 보기 */
+.dash details.as-table > summary {display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 4px; font-size: 13px; font-weight: 500; color: var(--muted);}
+.dash details.as-table > summary:hover {color: var(--ink);}
+.dash details.as-table .table-wrap {overflow-x: auto;}
+.dash details.as-table table {border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13px;}
+.dash details.as-table th, .dash details.as-table td {text-align: right; padding: 4px 8px; border-top: 1px solid var(--line);}
+.dash details.as-table th:first-child, .dash details.as-table td:first-child {text-align: left;}
+.dash .tl .to a {text-decoration: none;}
+.dash .tl .to a:hover {text-decoration: underline; text-underline-offset: 3px;}

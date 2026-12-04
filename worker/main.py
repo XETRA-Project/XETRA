@@ -12,7 +12,7 @@ import detect
 import judge
 
 LOG_DIR = os.environ.get("LOG_DIR", "/logs")
-ACCESS_LOG = os.path.join(LOG_DIR, "access.jsonl")
+ACCESS_LOG = os.path.join(LOG_DIR, os.environ.get("LOG_FILE", "access.jsonl"))
 CLIENT_IP_FIELD = os.environ.get("CLIENT_IP_FIELD", "peer_ip")
 COLLECT_RULES = os.environ.get("COLLECT_RULES", collect.DEFAULT_RULES_PATH)
 

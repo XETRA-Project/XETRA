@@ -1,0 +1,21 @@
+# API + 빌드한 상황판 화면을 한 이미지로 (docker-compose.attach.yml). 빌드 위치는 저장소 루트
+#   docker build -f api/Dockerfile.web .
+FROM node:20-alpine AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ .
+ARG VITE_DECOY_PATH=/api/internal/v3-k9x2/
+ENV VITE_DECOY_PATH=$VITE_DECOY_PATH
+RUN npm run build
+
+FROM python:3.11-slim
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    STATIC_DIR=/app/web
+WORKDIR /app
+COPY api/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY api/ .
+COPY --from=web /web/dist /app/web
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

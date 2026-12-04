@@ -1,0 +1,12 @@
+# 저장소 루트를 빌드 위치로 쓰는 이미지(api/Dockerfile.web)용
+.git
+.env
+logs
+design-examples
+design-examples.zip
+reference
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+**/.DS_Store

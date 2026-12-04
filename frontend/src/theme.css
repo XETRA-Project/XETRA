@@ -1,0 +1,67 @@
+/* 색·글꼴·기본 스타일. 색은 이 파일의 변수로만 씀 (docs/DASHBOARD.md 2절)
+   지금은 초록. 다른 색으로 바꿀 때는 --d-*, --l-* 만 바꾸면 됨 */
+@import "@fontsource-variable/urbanist/wght.css";
+@import "@fontsource/dm-mono/400.css";
+@import "@fontsource/dm-mono/500.css";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+
+:root {
+  /* 어두운 화면 (d-) */
+  --d-bg: #0D1A10; --d-card: #14251A; --d-side: #09140C; --d-ink: #EDF3EC; --d-muted: #9DAB9F;
+  --d-accent: #BFEA94; --d-hl: #BFEA94; --d-hl-ink: #0D1A10; --d-action: #BFEA94; --d-action-ink: #0D1A10; --d-line2: #7FB8F2;
+  --d-crit: #FF7D6E; --d-high: #FFB25E; --d-med: #EAD36B; --d-ok: #7FDC9A;
+  /* 밝은 화면 (l-) */
+  --l-bg: #F4F7F1; --l-card: #FFFFFF; --l-ink: #10210F; --l-muted: #556556;
+  --l-accent: #1E5F27; --l-hl: #CFF0AE; --l-hl-ink: #10210F; --l-action: #10210F; --l-action-ink: #FFFFFF; --l-line2: #2B6CB0;
+  --l-crit: #B3241A; --l-high: #8A4205; --l-med: #6F5A00; --l-ok: #166B3A;
+
+  --font-text: "Urbanist Variable", "Pretendard Variable", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 20px; --z-nav: 10;
+}
+
+/* 지금 화면 밝기에 맞는 값. 왼쪽 메뉴처럼 늘 어두운 곳은 .on-dark */
+:root[data-theme="dark"], .on-dark {
+  --bg: var(--d-bg); --card: var(--d-card); --ink: var(--d-ink); --muted: var(--d-muted);
+  --accent: var(--d-accent); --hl: var(--d-hl); --hl-ink: var(--d-hl-ink); --action: var(--d-action); --action-ink: var(--d-action-ink);
+  --line2: var(--d-line2); --crit: var(--d-crit); --high: var(--d-high); --med: var(--d-med); --ok: var(--d-ok);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: var(--l-bg); --card: var(--l-card); --ink: var(--l-ink); --muted: var(--l-muted);
+  --accent: var(--l-accent); --hl: var(--l-hl); --hl-ink: var(--l-hl-ink); --action: var(--l-action); --action-ink: var(--l-action-ink);
+  --line2: var(--l-line2); --crit: var(--l-crit); --high: var(--l-high); --med: var(--l-med); --ok: var(--l-ok);
+  color-scheme: light;
+}
+:root, .on-dark {
+  --line: color-mix(in oklab, var(--ink) 12%, transparent);
+  --line-2: color-mix(in oklab, var(--ink) 24%, transparent);
+  --text-2: color-mix(in oklab, var(--ink) 84%, var(--card));
+  --fill: color-mix(in oklab, var(--ink) 5%, var(--card));
+  --fill-2: color-mix(in oklab, var(--ink) 10%, var(--card));
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 400 14.5px/1.5 var(--font-text);
+  word-break: keep-all; overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+}
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; }
+button, a, summary, [role="button"] { cursor: pointer; }
+.mono { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: -0.01em; }
+.muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.skip-link { position: absolute; left: 8px; top: -64px; z-index: 100; padding: 10px 16px; border-radius: 6px; background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none; transition: top .15s ease-out; }
+.skip-link:focus { top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

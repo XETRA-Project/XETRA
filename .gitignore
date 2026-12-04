@@ -7,3 +7,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.tsbuildinfo
+.DS_Store
+# 로컬 시안 (저장소에 올리지 않음)
+design-examples/
+design-examples.zip

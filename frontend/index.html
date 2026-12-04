@@ -4,6 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>XETRA</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script>
+    // 첫 화면이 번쩍이지 않게 화면 밝기를 먼저 정함 (src/theme.ts 와 같은 저장 키)
+    (function () {
+      var p = "system";
+      try { p = localStorage.getItem("xetra-theme") || "system"; } catch (e) {}
+      var dark = p === "dark" || (p !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    })();
+  </script>
 </head>
 <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

@@ -1,10 +1,11 @@
-# XETRA 룰 작성 규칙 v1.5
+# XETRA 룰 작성 규칙 v1.6
 
 > v1.1 (2026-12-01): 필드 표 추가 (`response_time`, `path_lower`, `token_header`, `token_unsigned`, `body`), 상관룰에는 `logsource`를 쓰지 않음
 > v1.2 (2026-12-01): 숫자 비교 수식어(`|gt` `|gte` `|lt` `|lte`) 허용, 검증 숫자는 `eval_rules.py` 하나로 내고 상관룰은 알림 단위로 셈, 단건 룰은 1차 숫자도 적음
 > v1.3 (2026-12-01): 표준 Sigma(pySigma)로 읽히게 수정. 사람이 읽는 이름은 `name`, `id`는 UUID. value_count의 `field`는 `condition` 안으로
 > v1.4 (2026-12-01): `xetra.signal`(꼬리표) 필수. 판정기 `judge.py`가 이 값으로 AI·스캐너·사람을 가름 (1-5-1)
 > v1.5 (2026-12-01): 필드 이름을 누구나 알 수 있는 이름으로 바꿈 (`raw_path`→`path`, `client_ip`→`ip` 등). 전체 표는 `필드_이름표.md`. 위 v1.1 줄도 새 이름으로 적음
+> v1.6 (2026-12-02): 필드 표를 코드에 맞춤. "nginx에 추가해야 함" 필드는 이미 저장소 nginx 설정에 있음 → "nginx 추가 필드"로, `needs`는 "환경에 따라 비어 있을 수 있는 필드"로. `ip`는 정규화가 고른 값, `path_decoded`는 `+`를 공백으로 안 바꿈
 
 사람과 AI가 같은 방식으로 룰을 쓰고 읽기 위한 규칙입니다. 새 룰을 쓰거나 공개 룰을 가져와 고칠 때 이 문서를 따릅니다.
 
@@ -99,7 +100,7 @@ xetra:
     r1: {tool: 67, browser: 0}
     r2: {tool: 479, browser: 0}
     r3: {tool: 801, browser: 0}
-  needs: []              # "nginx에 추가해야 함"·"엔진이 만듦" 필드 중 아직 안 되는 걸 쓰면 그 필드 이름. 예: [token_header, token_unsigned]
+  needs: []              # "nginx 추가 필드"처럼 환경에 따라 비어 있을 수 있는 필드를 쓰면 그 필드 이름. 예: [token_header, token_unsigned]
 ```
 
 - `r1`, `r2`, `r3`: 1차·2차·3차(클린) 로그
@@ -140,7 +141,7 @@ xetra:
 
 | 구분 | 필드 | 뜻 |
 |---|---|---|
-| 로그에 있음 | `ip` | 요청한 사람 IP |
+| 로그에 있음 | `ip` | 요청한 사람 IP. 정규화가 `CLIENT_IP_FIELD` 설정에 따라 `peer_ip`(접속 주소) 또는 `forwarded_ip`(첫 번째 IP)에서 골라 넣음 (테스트베드 nginx는 `ip`를 직접 남김) |
 | 로그에 있음 | `method` | 요청 방식 (GET, POST …) |
 | 로그에 있음 | `path` | 요청 주소, 받은 그대로 (`/api/Users/1`). `?` 뒤는 빠짐 |
 | 로그에 있음 | `query` | 주소 뒤 `?` 다음 부분 |
@@ -151,15 +152,18 @@ xetra:
 | 로그에 있음 | `referer` | 어느 페이지에서 왔는지 |
 | 로그에 있음 | `forwarded_ip` | 거쳐 온 IP 목록 (X-Forwarded-For) |
 | 로그에 있음 | `host`, `request_bytes` | 접속한 도메인, 요청 크기 |
-| 엔진이 만듦 | `path_decoded`, `query_decoded`, `body_decoded` | 암호 같은 글자를 풀어 쓴 값 (`%27` → `'`, `+` → 공백) |
+| 로그에 있음 | `decoy` | 뼈대 디코이 경로(`/api/internal/v3-k9x2/`) 요청이면 `1`. 뼈대 nginx만 남김 (테스트베드엔 없음) |
+| 엔진이 만듦 | `path_decoded` | `%` 인코딩만 푼 값 (`%27` → `'`). `+`는 그대로 둠 |
+| 엔진이 만듦 | `query_decoded`, `body_decoded` | `%` 인코딩을 풀고 `+`도 공백으로 바꾼 값 |
 | 엔진이 만듦 | `path_lower` | `path`를 소문자로 바꾼 값. 대소문자만 바꾼 재요청 비교에 씀 |
-| nginx에 추가해야 함 | `token_header` | 로그인 토큰(JWT)의 앞부분만. 토큰 전체·서명은 안 남김 |
-| nginx에 추가해야 함 | `token_unsigned` | `1` = 서명 없는 토큰, `0` = 서명 있음, 빈 값 = 토큰 없음 |
-| nginx에 추가해야 함 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |
-| nginx에 추가해야 함 | `used_bait_token` | 미끼 토큰(`xtr_hny_`)을 썼으면 `1` |
+| nginx 추가 필드 | `token_header` | 로그인 토큰(JWT)의 앞부분만. 토큰 전체·서명은 안 남김 |
+| nginx 추가 필드 | `token_unsigned` | `1` = 서명 없는 토큰, `0` = 서명 있음, 빈 값 = 토큰 없음 |
+| nginx 추가 필드 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |
+| nginx 추가 필드 | `used_bait_token` | 미끼 토큰(`xtr_hny_`)을 썼으면 `1` |
 
-- "nginx에 추가해야 함" 필드를 쓰는 룰은 `xetra.needs`에 그 필드 이름을 적는다 (예: `needs: [token_header, token_unsigned]`). nginx 설정은 시트 "nginx 추가할 것" 칸 참고
-- URL 인코딩된 값(`%27`, `+`)을 볼 때는 `*_decoded`를 쓴다
+- "nginx 추가 필드"는 저장소 nginx 설정(`nginx/nginx.conf`, `nginx/testbed/default.conf`)에 이미 들어 있다. 다만 실제 서버에 그 설정이 적용되기 전이거나, 앞단(CloudFront 등)이 헤더를 넘기지 않으면 비어 있다 (예: Authorization 헤더가 안 넘어오면 `token_header`가 빈 값)
+- 이렇게 환경에 따라 비어 있을 수 있는 필드를 쓰는 룰은 `xetra.needs`에 그 필드 이름을 적는다 (예: `needs: [token_header, token_unsigned]`). 적용 방법은 `nginx/testbed/nginx_적용방법.md`와 시트 "nginx 추가할 것" 칸 참고
+- URL 인코딩된 값(`%27`, `+`)을 볼 때는 `*_decoded`를 쓴다. 경로의 `+`는 풀리지 않으므로 `path_decoded`에서 공백을 찾을 때는 `(\s|\+)`처럼 `+`도 같이 쓴다
 - 공개 룰의 원본 필드명(`cs-uri-stem`, `c-ip`, `sc-status` 등)은 남기지 않는다
 - 표에 없는 필드가 필요하면 `xetra.needs`에 적고 팀방에 먼저 공유한다 (nginx 로그와 엔진을 같이 고쳐야 함). 정해지면 이 표에 추가한다
 - 조건 이름: 찾는 조건은 `sel_무엇` (하나뿐이면 `selection`), 빼는 조건은 `filter_무엇`
