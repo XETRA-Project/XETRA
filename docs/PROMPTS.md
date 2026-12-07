@@ -92,7 +92,7 @@ main.py 순서를 수집 → 탐지로 바꾸고 "수집 N / 탐지 M"을 출력
 - `docker compose exec worker pytest -q` 통과
 - `python tools/send_demo.py --no-check` 후
   `SELECT ip, detector, rule_id, kind, grade, linked_ip FROM detections ORDER BY id;`
-  → 10.0.0.47 scanner_ua/weak + web_attack/medium, 10.0.0.20 decoy/strong, 10.0.0.21 decoy/strong + linked_ip 10.0.0.20
+  → 10.0.0.47 scanner_ua/weak + web_attack/medium + probe/weak, 10.0.0.20 decoy/strong, 10.0.0.21 decoy/strong + linked_ip 10.0.0.20
 
 커밋: `feat: 뼈대 3단계 - Sigma 탐지, 디코이 토큰`
 
@@ -116,8 +116,10 @@ main.py 순서를 수집 → 탐지로 바꾸고 "수집 N / 탐지 M"을 출력
 - INCIDENT_CLOSE_MINUTES 동안 근거가 없는 사건은 닫기 (기준 시각은 가장 최근 detection 시각, 재생 테스트를 위해).
 - 판정 이유 문장 만들기.
 - 사건·history 쓰기와 커서 갱신은 한 트랜잭션.
-- 판정 규칙 단위 테스트(pytest): decoy만 → ai_agent/recon/high, scanner_ua만 → automation/attempt/medium,
-  think_act + 404_burst → ai_suspect, think_act만 → observe, profile만 → observe, success_suspected만 → automation,
+- 판정 규칙 단위 테스트(pytest): decoy만 → ai_agent/recon/high, 스캐너 UA 룰(xetra_r072_recon_ua) + SQL 인젝션 → automation/attempt/medium,
+  스캐너 UA 룰만 → automation/recon/low, 다른 scanner_ua(참고만)만 → observe,
+  서로 다른 AI 증거 룰 2개 → ai_suspect, 같은 AI 증거 룰 여러 번 → observe, 스캐너 UA 요청에서 나온 AI 증거는 세지 않음,
+  think_act + 404_burst → ai_suspect, think_act만 → observe, profile만 → observe, success_suspected만 → automation/success_suspected/high,
   알림 조건 (새 사건 high → 알림, 새 사건 low → 없음, high 유지·순위 그대로 → 없음, high에서 단계 상승 → 알림).
 main.py 순서를 수집 → 탐지 → 판정으로, "수집 N / 탐지 M / 사건 K" 출력.
 ```

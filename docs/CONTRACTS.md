@@ -209,11 +209,16 @@ ai_agent   : 결정적 증거가 있음
 ai_suspect : 서로 다른 AI 증거 룰이 ai_suspect_min_rules(2)개 이상
 ai_suspect : AI 증거 룰 1개 + 일반 증거
 automation : 일반 증거 또는 스캐너 UA 룰의 근거가 있음
-observe    : 그 밖 (약한 근거만, 또는 AI 증거 1개만)
+observe    : 그 밖 (스캐너 UA 룰이 아닌 약한 근거만, 또는 AI 증거 1개만)
 ```
+스캐너 UA 룰의 근거(kind `scanner_ua`, weak)는 약한 근거지만 행위자를 automation으로 올립니다. 같은 `scanner_ua`라도 `scanner_rules`에 없는 룰(예: `xetra_r072_automation_ua`)은 올리지 않습니다.
+
+예 (`worker/tests/test_judge.py`): 스캐너 UA 룰 + SQL 인젝션 → automation · attempt · medium, 스캐너 UA 룰만 → automation · recon · low, 스캐너 UA 요청의 AI 증거 + 스캐너 UA 룰 + 약한 신호 → automation · recon · low.
 디코이를 더 엄격하게 보는 것(디코이 + 빠른 토큰 재사용 또는 AI 증거 → ai_agent, 디코이만 → ai_suspect)은 흐름 탐지기를 붙일 때(2단계) 정합니다.
 
 (2026-12-04 변경) 예전 규칙은 kind 종류 수로 셌기 때문에, AI 증거가 여러 개여도 전부 sequence면 observe였고, 약한 근거 두 종류만으로도 automation이었습니다.
+
+(2026-12-07 변경, PR #24) 스캐너 UA 룰(`scanner_rules`)을 판정 설정에 추가했습니다. 스캐너 UA 요청에서 나온 AI 증거는 세지 않고, 스캐너 UA 룰의 근거가 있으면 automation입니다. R-072에 `ffuf/`를 추가했습니다.
 
 ### 진행 단계 (가장 높은 것)
 ```

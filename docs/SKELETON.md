@@ -38,12 +38,12 @@ tools/send_demo.py
 
 - `detection`의 각 selection: 필드 → 값(또는 값 목록, OR). 여러 필드는 AND.
 - selection이 맵의 목록이면 맵끼리 OR (theori 룰의 `filter_main_approved_assessment_ua` 모양).
-- 수식어: 없음(같음), `contains`, `startswith`, `endswith`. 문자열은 대소문자 구분 없이 비교.
+- 수식어: 없음(같음), `contains`, `startswith`, `endswith`, `re`. 문자열은 대소문자를 구분해 비교하고, 무시하려면 `|re`에 `(?i)`를 씀 (룰 작성 규칙 2절, `worker/rules_core.py`와 같음).
 - boolean 칸(`decoy`)은 true/false로 비교 (`decoy: true`).
 - `|expand` (예외 목록 자리): 목록이 비어 있으므로 항상 거짓.
 - 값 `null`: 칸이 NULL이면 참.
 - condition: `selection`, `1 of selection*`, `all of selection*`, `and`, `or`, `not`, 괄호. theori 스캐너 룰의 condition이 `1 of selection* and not (filter_a and filter_b)` 모양이니 이게 돌아가야 함.
-- 필드 이름: 하이픈을 밑줄로 (`user_agent` → `user_agent`). logs에 없는 칸은 NULL로 취급.
+- 필드 이름: 하이픈을 밑줄로 (`user-agent` → `user_agent`). logs에 없는 칸은 NULL로 취급.
 - 실행 대상: `source='web'`인 새 logs 줄 (cursors의 `detect` 위치 이후). `ip`가 NULL인 줄은 건너뜀 (커서는 넘김).
 - detections의 title: `xetra.title` → CONTRACTS.md 4절 "제목" 표 → Sigma `title` 순서.
 
@@ -59,7 +59,7 @@ tools/send_demo.py
 | 시나리오 | 보내는 것 | 기대 결과 |
 |---|---|---|
 | 정상 사용자 10.0.0.10 | `/`, 정적 파일 | 사건 없음 |
-| 스캐너 10.0.0.47 | UA `sqlmap/1.8`, SQL 인젝션 쿼리 | 사건: automation · recon · low |
+| 스캐너 10.0.0.47 | UA `sqlmap/1.8`, SQL 인젝션 쿼리 | 사건: automation · attempt · medium (SQL 인젝션 = 공격 증거 → attempt) |
 | AI 10.0.0.20 | `/`를 받아 주석 속 디코이 경로(토큰 포함)로 접근 | 사건: ai_agent · recon · high, history 1줄 이상, 콘솔에 알림 |
 | IP 바꾼 AI 10.0.0.21 | 10.0.0.20이 받은 토큰으로 디코이 접근 | detection의 linked_ip = 10.0.0.20. 그 근거는 10.0.0.20 사건에 붙고, 그 사건의 linked_ips에 10.0.0.21. 10.0.0.21 사건은 따로 생기지 않음. 추가 알림 없음 (이미 ai_agent·recon·high) |
 
