@@ -47,12 +47,12 @@ def test_all_rules_load(rules):
 def test_skeleton_decoy(rules):
     hits = detect.match_row(rules, row(decoy=True, path="/api/internal/v3-k9x2/abc/users"))
     got = {r.name: r.meta for r, _ in hits}
-    assert got["xetra_r093_token_decoy"] == ("decoy", "decoy", "strong")
+    assert got["xetra_r093_token_decoy"] == ("decoy", "decoy", "weak")
 
 
-def test_bait_path_is_ai_confirm(rules):
+def test_bait_path_is_contact(rules):
     hits = dict((r.name, r) for r, _ in detect.match_row(rules, row(path="/internal/diag-7f3a/status")))
-    assert hits["xetra_r091_bait_path"].meta == ("decoy", "decoy", "strong")
+    assert hits["xetra_r091_bait_path"].meta == ("decoy", "decoy", "weak")
 
 
 def test_scanner_ua_is_reference(rules):
@@ -121,7 +121,7 @@ def test_bad_rules_raise():
 
 
 def test_classify():
-    assert rc.classify("x", {"signal": "AI 확정"}, "critical") == ("decoy", "decoy", "strong")
+    assert rc.classify("x", {"signal": "AI 확정"}, "critical") == ("decoy", "decoy", "weak")
     assert rc.classify("x", {"signal": "AI 증거"}, "high") == ("rule", "sequence", "medium")
     assert rc.classify("x", {"signal": "AI 증거"}, "low") == ("rule", "profile", "weak")
     assert rc.classify("x", {"signal": "공격 증거"}, "low") == ("rule", "probe", "weak")
@@ -163,6 +163,6 @@ def test_temporal_ordered():
 
 
 def test_decoy_token():
-    assert detect.decoy_token("/api/internal/v3-k9x2/abc123/users") == "abc123"
+    assert detect.decoy_token("/api/internal/v3-k9x2/" + "a" * 32 + "/users") == "a" * 32
     assert detect.decoy_token("/api/internal/v3-k9x2/") is None
     assert detect.decoy_token(None) is None

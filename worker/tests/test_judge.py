@@ -71,7 +71,7 @@ def test_ai_evidence_from_other_requests_survives_scanner_use():
     # 같은 IP에서 스캐너를 돌려도 다른 요청의 AI 증거는 그대로 셈
     assert verdict(BASELINE, AI_2FA, AI_AUTH, RECON_UA)[0] == "ai_suspect"
     assert verdict(AI_2FA, SQLI, RECON_UA)[0] == "ai_suspect"
-    assert verdict(BASELINE, DECOY, RECON_UA)[0] == "ai_agent"
+    assert verdict(BASELINE, DECOY, RECON_UA)[0] == "automation"
 
 
 def test_scanner_request_still_counts_for_stage():
@@ -84,8 +84,8 @@ def test_normal_browser_weak_only_is_observe():
 
 
 def test_decoy():
-    assert verdict(DECOY) == ("ai_agent", "recon", "high")
-    assert verdict(DECOY, SQLI) == ("ai_agent", "attempt", "critical")
+    assert verdict(DECOY) == ("observe", "recon", "info")
+    assert verdict(DECOY, SQLI) == ("automation", "attempt", "medium")
 
 
 def test_bypass_is_success_suspected():
@@ -115,7 +115,7 @@ def test_flow_and_other_engine_kinds():
     assert verdict(ev("think_act", rule="flow_think"), ev("404_burst"))[0] == "ai_suspect"
     assert verdict(ev("think_act", rule="flow_think"), ev("retry", rule="flow_retry"))[0] == "ai_suspect"
     assert verdict(ev("think_act", rule="flow_think")) == ("observe", "recon", "info")
-    assert verdict(ev("tool_fingerprint", "strong"))[0] == "ai_agent"
+    assert verdict(ev("tool_fingerprint", "strong"))[0] == "ai_suspect"
     assert verdict(ev("success_suspected")) == ("automation", "success_suspected", "high")
     assert verdict(ev("same_tls_fp", "weak"))[0] == "observe"
 
@@ -204,7 +204,7 @@ def test_reason_sentence():
     evs = [ev("decoy", "strong", title="디코이 경로 접근", detector="decoy", count=2),
            ev("scanner_ua", "weak", title="스캐너 UA")]
     text = reason_of(evs, evaluate(evs), ["10.0.0.21"])
-    assert text == ("AI 에이전트 판정: 디코이 경로 접근 2회, 스캐너 UA. "
+    assert text == ("관찰 판정: 디코이 경로 접근 2회, 스캐너 UA. "
                     "근거 3건 (14:00:00~14:00:00), 연결된 IP 10.0.0.21. 아직 탐색 단계.")
 
 

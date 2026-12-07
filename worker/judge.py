@@ -72,7 +72,6 @@ CLOSE_MINUTES = CONFIG["close_minutes"]
 #   decoy, sequence, web_attack, probe, profile, scanner_ua 여섯 가지.
 #   think_act·retry는 흐름 탐지기(2단계), 나머지 일반 증거 kind는 theori·ModSecurity 등을 붙일 때 쓰임
 
-DECISIVE = {"decoy", "tool_fingerprint"}                 # 결정적 증거 → ai_agent
 AI_BEHAVIOR = {"sequence", "retry", "think_act"}         # AI 행동 증거 (꼬리표 "AI 증거")
 AUTOMATION = {"web_attack", "path_burst", "404_burst", "request_burst", "repeat", "empty_ua",
               "ua_rotation", "success_suspected"}        # 자동화로 올릴 수 있는 일반 증거 (medium)
@@ -132,8 +131,8 @@ def actor_of(evs: list, cfg: dict = None) -> str:
     cfg = cfg or CONFIG
     kinds = {e.kind for e in evs}
     n_ai = len(ai_rules(evs))
-    if kinds & DECISIVE:
-        return "ai_agent"
+    if "tool_fingerprint" in kinds:
+        return "ai_suspect"
     if n_ai >= cfg["ai_suspect_min_rules"]:
         return "ai_suspect"
     if n_ai >= 1 and kinds & AUTOMATION:

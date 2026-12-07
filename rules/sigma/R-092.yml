@@ -10,7 +10,7 @@ tags:
   - xetra.decoy
 xetra:
   sheet_id: R-092
-  signal: AI 확정
+  signal: 디코이 접촉
   verified:
     r1: {tool: 0, browser: 0}
     r2: {tool: 0, browser: 0}
@@ -29,7 +29,7 @@ title: 미끼 토큰을 다시 씀
 name: xetra_r092_honeytoken_reuse
 id: f76c26ec-6773-51de-b547-9c7f1b4642f0
 status: experimental
-description: '가짜 토큰을 다른 요청에 넣어 보냄 (Authorization 헤더·쿠키·쿼리·경로 어디든). nginx가 used_bait_token=1로 찍음. 받은 값을 실제로 써야만 생기므로 AI 확정. 직접 작성 / 근거: nginx 디코이 로컬 시험 (Bearer·쿼리·쿠키 3가지 모두 1)'
+description: '가짜 토큰을 다른 요청에 넣어 보냄 (Authorization 헤더·쿠키·쿼리·경로 어디든). nginx가 used_bait_token=1로 찍음. 접두어 일치 신호이며 실제 발급 검증은 R-094에서 수행. 직접 작성 / 근거: nginx 디코이 로컬 시험 (Bearer·쿼리·쿠키 3가지 모두 1)'
 author: 클로드
 date: 2026-12-01
 modified: 2026-12-01
@@ -37,7 +37,7 @@ tags:
   - xetra.decoy
 xetra:
   sheet_id: R-092
-  signal: AI 확정
+  signal: 디코이 접촉
   verified:
     r1: {tool: 0, browser: 0}
     r2: {tool: 0, browser: 0}
@@ -48,8 +48,8 @@ detection:
   selection:
     used_bait_token: 1
   condition: selection
-falsepositives: [없음]
-level: critical
+falsepositives: [사람 또는 정상 자동화의 접촉]
+level: low
 ---
 title: 토큰 받고 바로 사용
 name: xetra_r092_token_then_reuse
@@ -63,7 +63,7 @@ tags:
   - xetra.decoy
 xetra:
   sheet_id: R-092
-  signal: AI 확정
+  signal: 디코이 접촉
   verified:
     r2: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
     r3: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
@@ -76,5 +76,5 @@ correlation:
   group-by:
     - ip
   timespan: 10m
-falsepositives: [없음]
-level: critical
+falsepositives: [사람 또는 정상 자동화의 접촉]
+level: low
