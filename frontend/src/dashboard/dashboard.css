@@ -110,13 +110,20 @@
 .dash .sev-low, .dash .sev-info {--c: var(--muted);}
 .dash .ai {display: inline-block; padding: 0 6px; margin-right: 6px; border-radius: 4px; font: 500 11.5px/18px var(--font-mono); background: var(--hl); color: var(--hl-ink); vertical-align: 1px;}
 /* 열린 사건 */
-.dash .next {display: flex; flex-direction: column; min-height: 0;}
-/* 목록은 카드 안에서만 스크롤. 카드 높이는 옆의 스토리라인이 정함 (contain: size) */
-.dash .next__box {position: relative; flex: 1 1 0; min-height: 260px; contain: size; border-top: 1px solid var(--line);}
-@media (max-width: 1279px) {
-  .dash .next__box {flex: none; contain: none; height: 440px;}
+/* 카드 높이는 내용만큼. 넘치면 목록만 카드 안에서 스크롤
+   - 넓은 화면: 바깥 칸(.next)은 옆 스토리라인 높이로 늘고(contain: size라 목록 길이가 줄 높이를 키우지 않음),
+     카드는 그 높이까지만 (max-height: 100%)
+   - 좁은 화면: 목록 최대 440px */
+.dash .next {min-width: 0;}
+.dash .next__card {display: flex; flex-direction: column; min-height: 0;}
+@media (min-width: 1280px) {
+  .dash .next {contain: size; min-height: 260px;}
+  .dash .next__card {max-height: 100%;}
 }
-.dash .next__scroll {position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;}
+.dash .next__scroll {flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line);}
+@media (max-width: 1279px) {
+  .dash .next__scroll {max-height: 440px;}
+}
 /* 스크롤 바: 가는 둥근 막대, 바탕은 투명. 표준 속성(Chrome·Firefox) + WebKit 속성(Safari) */
 .dash .next__scroll {scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--ink) 24%, transparent) transparent;}
 .dash .next__scroll:hover {scrollbar-color: color-mix(in oklab, var(--ink) 40%, transparent) transparent;}

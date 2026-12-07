@@ -109,9 +109,9 @@ export function OpenList({ items, selected, onSelect, now }: { items: Incident[]
   };
 
   return (
-    <section className="card s5 next" aria-labelledby="next-title">
-      <header><h2 id="next-title">열린 사건</h2><span className="muted">우선순위 순 · {items.length}건</span></header>
-      <div className="next__box">
+    <section className="s5 next" aria-labelledby="next-title">
+      <div className="card next__card">
+        <header><h2 id="next-title">열린 사건</h2><span className="muted">우선순위 순 · {items.length}건</span></header>
         <div className="next__scroll">
           {items.length === 0 ? <p className="empty">열린 사건이 없습니다.</p> : (
             <ol ref={listRef} aria-label="열린 사건, 우선순위 순. 위아래 화살표로 고르기" onKeyDown={onKey}>
@@ -129,8 +129,8 @@ export function OpenList({ items, selected, onSelect, now }: { items: Incident[]
             </ol>
           )}
         </div>
+        <footer><a href="#/incidents">사건 모두 보기<Icon name="arrowRight" size={14} /></a></footer>
       </div>
-      <footer><a href="#/incidents">사건 모두 보기<Icon name="arrowRight" size={14} /></a></footer>
     </section>
   );
 }
