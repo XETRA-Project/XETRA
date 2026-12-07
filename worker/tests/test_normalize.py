@@ -61,7 +61,27 @@ def test_flags():
     assert normalize.to_log_row({**REC, "token_unsigned": 1}, "forwarded_ip")["token_unsigned"] == "1"
 
 
+HEALTH = {**REC, "user_agent": "healthcheck", "path": "/", "query": ""}   # 진짜 헬스체크 모양
+
+
+def noise(rec):
+    return collect.is_noise(rec, collect.peer_ip(rec), collect.Rules())
+
+
 def test_noise():
-    assert collect.is_noise({**REC, "user_agent": "healthcheck"})
-    assert collect.is_noise({**REC, "request_id": ""})
-    assert not collect.is_noise(REC)
+    assert noise(HEALTH)                                   # 내부 IP(172.22.0.1) + 헬스체크 모양
+    assert noise({**REC, "request_id": ""})                # request_id 없음
+    assert not noise(REC)
+
+
+def test_noise_healthcheck_ua_alone_is_not_dropped():
+    """User-Agent는 공격자가 바꿀 수 있으므로 그것만으로는 버리지 않음"""
+    assert not noise({**HEALTH, "peer_ip": "203.0.113.9"})          # 외부에서 온 healthcheck UA
+    assert not noise({**HEALTH, "path": "/rest/admin"})              # 헬스체크 모양이 아님
+    assert not noise({**HEALTH, "query": "q=1"})
+
+
+def test_noise_ignores_spoofed_forwarded_ip():
+    """X-Forwarded-For를 127.0.0.1로 속여도 접속 주소(peer_ip)가 외부면 버리지 않음"""
+    spoof = {**HEALTH, "peer_ip": "203.0.113.9", "forwarded_ip": "127.0.0.1"}
+    assert not noise(spoof)

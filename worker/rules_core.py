@@ -20,7 +20,9 @@ MODIFIERS = {"contains", "startswith", "endswith", "re", "gt", "gte", "lt", "lte
 # 꼬리표(xetra.signal) → detections의 (detector, kind, grade). docs/CONTRACTS.md 4절
 #   level이 informational인 룰(재료)은 detections에 쓰지 않고 상관 룰 입력으로만 씀
 SIGNAL_MAP = {
-    "AI 확정": ("decoy", "decoy", "strong"),
+    "AI 확정": ("decoy", "decoy", "weak"),  # 과거 룰 호환
+    "디코이 접촉": ("decoy", "decoy", "weak"),
+    "디코이 검증": ("decoy", "decoy_verified", "medium"),
     "AI 증거": ("rule", "sequence", "medium"),
     "공격 증거": ("rule", "web_attack", "medium"),
     "약한 신호": ("rule", "profile", "weak"),

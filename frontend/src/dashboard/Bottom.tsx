@@ -35,7 +35,7 @@ export function Matrix({ data }: { data: DashboardData }) {
             ))}
             <tr>
               <th scope="row">관찰</th>
-              <td colSpan={3}><div className="cell wide"><b>{data.observe}</b><span>정보 · 약한 근거 한 종류뿐</span></div></td>
+              <td colSpan={3}><div className="cell wide"><b>{data.observe}</b><span>정보 · 근거 부족</span></div></td>
             </tr>
           </tbody>
         </table>

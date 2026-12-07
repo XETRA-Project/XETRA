@@ -21,6 +21,16 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 1. 접근 로그를 XETRA가 읽는 JSON 형식으로 남기기 (필드 이름은 [필드_이름표.md](필드_이름표.md))
 2. 디코이(미끼 경로·미끼 토큰)를 응답에 심기
 
+저장소는 이 두 가지를 `nginx/xetra/`의 세 파일로 나눠 둡니다. 서비스 nginx 설정은 고치지 않고 불러오기(`include`) 세 줄만 넣습니다.
+
+| 파일 | 넣는 곳 | 내용 |
+|---|---|---|
+| `xetra_http.conf` | `http { }` | 변수(모두 `xetra_`로 시작), 로그 형식, XETRA 로그 |
+| `xetra_server.conf` | `server { }` | 미끼 주소 (R-090~093) |
+| `xetra_location.conf` | 첫 화면을 내보내는 `location { }` | HTML 주석 속 미끼 단서 |
+
+예시는 로컬 시연용 `nginx/nginx.conf`. 테스트베드(`nginx/testbed/default.conf`)는 서버 배포 방식에 맞춰 한 파일로 둡니다.
+
 저장소의 `docker-compose.yml`은 로컬 시연용이라 대상 앱(Juice Shop)과 nginx까지 같이 띄웁니다. 실제 웹서버에 붙일 때는 **XETRA 쪽(db, worker, api, frontend)만** 띄웁니다.
 
 ## 2. 설정 항목

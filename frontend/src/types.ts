@@ -106,6 +106,7 @@ export interface IncidentDetail {
   detections: Detection[];
   history: History[];
   logs: LogRow[];
+  logs_total?: number;   // 근거가 가리키는 로그 줄 수 (logs 는 200줄까지만)
 }
 
 // GET /api/pipeline (docs/DASHBOARD.md 3절)

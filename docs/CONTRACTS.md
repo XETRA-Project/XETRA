@@ -1,7 +1,15 @@
 # XETRA 약속 문서 (단계 사이의 약속)
 
-이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
+이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) (2026-12-07: 미끼·복제 서버 필드 5개 추가. 아직 DB 칸 없이 nginx 로그에만 남김, 3절 끝) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
 DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응답 형식은 [DASHBOARD.md](DASHBOARD.md)가 기준입니다.
+
+## 2026-12-07 디코이 검증 확장
+
+- 탐지기는 기존 `raw`에서 `bait_event`, `bait_token`, `bait_id`를 읽습니다. DB 스키마 변경은 없습니다.
+- `bait_reuse_verified`는 탐지 중 계산하는 boolean입니다. 현재 토큰의 32자리 소문자 hex request_id가 같은 host/testbed의 GET 200 token_issued 기록에 있고, 발급 후 10분 이내인 경우만 true입니다. 발급 로그가 아직 수집되지 않으면 검증되지 않은 접촉으로 남습니다.
+- R-094는 검증된 재사용을 `디코이 검증` 신호(decoy / decoy_verified / medium)로 기록합니다. matched에는 발급 log_id, request_id, 경과 초를 남깁니다. 정보 재사용 근거이며 IP 동일인 병합에는 쓰지 않습니다.
+- `디코이 접촉` 신호는 decoy / decoy / weak입니다. 기존 `AI 확정` 신호도 호환성을 위해 이 의미로 읽습니다. decoy 단독은 observe, tool_fingerprint는 ai_suspect입니다. 과거 사건은 다음 근거 처리 때 재평가되며 자동 일괄 수정되지 않습니다.
+- R-093의 IP 연결도 같은 host/testbed, GET 200, 10분 및 정확한 토큰 URL을 요구합니다. HTML 삽입 여부와 사람/크롤러/AI 구분은 별도 검증이 필요합니다.
 
 ## 1. 전체 흐름
 
@@ -21,7 +29,7 @@ nginx/ModSecurity/Suricata 로그 파일
 
 | 로그 | 버리는 조건 |
 |---|---|
-| nginx | `user_agent == "healthcheck"`, `request_id`가 없는 예전 형식 줄 |
+| nginx | 진짜 헬스체크(`user_agent == "healthcheck"` **이고** 접속 주소 `peer_ip`가 `internal_ips` 대역 **이고** `path == "/"`, 쿼리 없음), `request_id`가 없는 예전 형식 줄 |
 | ModSecurity | 127.0.0.1 요청의 920350 룰 |
 | Suricata | `event_type`이 http, tls, alert가 아닌 줄 |
 
@@ -41,6 +49,7 @@ nginx/ModSecurity/Suricata 로그 파일
 - worker 시작 때 한 번 읽습니다. 바꾸면 `docker compose restart worker`. 경로는 `COLLECT_RULES` 환경 변수로 바꿀 수 있음 (기본 `/app/config/collect_rules.yml`, `./config` 마운트).
 - 배치마다 worker 로그: `[수집] 읽음 N / 버림 M (노이즈 a, 룰 b)` (M = a + b).
 - 공격 경로나 공격자 IP를 여기 넣지 않습니다. 수집 룰은 확실한 노이즈(헬스체크, 모니터링 서버 등)만.
+- 공격자가 바꿀 수 있는 값(User-Agent, X-Run-Id, X-Forwarded-For)만으로는 버리지 않습니다. 헬스체크의 내부 IP 확인은 헤더가 아니라 접속 주소(`peer_ip` = nginx `$remote_addr`)로 합니다. 내부 대역은 `config/collect_rules.yml`의 `internal_ips` (기본 127.0.0.0/8, 172.16.0.0/12).
 
 ## 3. 정규화 (nginx JSON → logs)
 
@@ -68,6 +77,32 @@ nginx/ModSecurity/Suricata 로그 파일
 
 탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음).
 
+### raw에 보관하는 미끼 필드
+
+미끼와 복제 서버용 필드입니다. 정규화는 raw에 보관하며, 발급 검증은 bait_event와 bait_token을 raw에서 직접 읽습니다. shadow 관련 필드는 아직 판정에 사용하지 않습니다.
+
+| nginx 필드 | 값 | 빈 경우 |
+|---|---|---|
+| `bait_id` | 미끼 이름. 지금 값: `robots-1`, `note-1`, `admin-1`, `diag-1`, `token-1` | 미끼와 상관없는 요청 |
+| `bait_event` | 미끼에서 일어난 일. 아래 5개 중 하나 | 미끼와 상관없는 요청 |
+| `bait_token` | 발급 응답에 넣은 값 또는 요청에 들어 있던 가짜 열쇠 값 | 가짜 열쇠가 없음 |
+| `shadow` | 복제 서버가 처리한 요청이면 `1`, 아니면 `0` | 없음 (항상 값이 있음) |
+| `used_shadow_secret` | 복제 서버에만 있는 가짜 계정·키가 요청에 들어 있으면 `1`, 아니면 `0` | 없음 (항상 값이 있음) |
+
+`bait_event` 값 (위에서부터 먼저 맞는 것 하나):
+
+| 값 | 뜻 | 같이 찍히는 `bait_id` |
+|---|---|---|
+| `token_reused` | 요청에 가짜 열쇠가 들어 있음 | `token-1` |
+| `token_issued` | 가짜 열쇠를 받아 감 (열쇠 주소 + 200) | `token-1` |
+| `path_hit` | 미끼 주소에 들어옴 | `admin-1` 또는 `diag-1` |
+| `robots_served` | 미끼 줄이 든 robots.txt를 받음 (200) | `robots-1` |
+| `note_served` | 숨은 메모가 든 첫 화면을 받음 (`/` + 200) | `note-1` |
+
+- 가짜 열쇠 모양: `<접두어><열쇠를 받아 간 요청의 request_id>`. 방문자마다 값이 다르고, 열쇠에서 요청 번호를 꺼내면 열쇠를 받아 간 요청을 찾을 수 있습니다. 접두어는 설정값이고 설치마다 바꿀 수 있습니다.
+- `used_bait_token`은 그대로 둡니다. `bait_event = token_reused`와 같은 뜻입니다.
+- `decoy`는 뼈대 디코이(R-093) 전용으로 그대로 둡니다.
+
 ## 4. 탐지 결과 (detections 한 줄)
 
 | 칸 | 값 |
@@ -90,7 +125,9 @@ nginx/ModSecurity/Suricata 로그 파일
 
 | 종류 | kind | grade |
 |---|---|---|
-| 결정적 증거 | decoy, tool_fingerprint | strong (norma UA만 medium) |
+| 도구 지문 | tool_fingerprint | strong (norma UA만 medium) |
+| 디코이 접촉 | decoy | weak |
+| 디코이 검증 | decoy_verified | medium |
 | AI 행동 증거 | think_act, retry, sequence | medium |
 | 일반 증거 | scanner_ua | weak |
 | 일반 증거 | path_burst, 404_burst, request_burst, repeat, empty_ua, ua_rotation | medium |
@@ -109,7 +146,8 @@ XETRA 룰은 `xetra.signal` 꼬리표 하나만 적고, 엔진이 아래 표로 
 
 | 꼬리표 | detector / kind / grade | 뜻 |
 |---|---|---|
-| AI 확정 | decoy / decoy / strong | 미끼를 따라옴 → ai_agent |
+| 디코이 접촉 (과거 AI 확정 포함) | decoy / decoy / weak | 미끼 접촉, 단독 observe |
+| 디코이 검증 | decoy / decoy_verified / medium | 발급 기록과 일치하는 재사용, 단독 observe |
 | AI 증거 (level medium 이상) | rule / sequence / medium | 응답을 보고 행동을 바꿈 (AI 행동 증거) |
 | AI 증거 (level low) | rule / profile / weak | 스캐너도 할 수 있는 정도 |
 | 공격 증거 (level medium 이상) | rule / web_attack / medium | 공격 문자열·패턴 → 진행 단계 attempt |
@@ -158,18 +196,40 @@ theori 룰의 kind/grade 대응 (룰 파일에 `xetra:` 블록이 없을 때):
 - 원래 IP의 열린 사건이 없으면 (닫혔거나 처음부터 없음): 평소처럼 지금 ip로 사건을 찾거나 만들고, 근거의 `linked_ip`만 남김.
 - 이미 따로 있는 사건 두 개를 하나로 합치는 것은 하지 않음 (나중에).
 
+### 판정 설정 (`config/judge.yml`)
+기준 숫자와 성공 의심 룰 목록은 `config/judge.yml`에 둡니다. 워커가 시작할 때 한 번 읽고, 파일이 없거나 틀리면 `worker/judge.py`의 기본값을 씁니다.
+- `close_minutes`: 사건 닫는 시간 (10분). `.env`의 `INCIDENT_CLOSE_MINUTES`가 있으면 그 값이 우선
+- `ai_suspect_min_rules`: AI 의심으로 올리는 서로 다른 AI 증거 룰 개수 (2)
+- `success_rules`: 걸리면 진행 단계가 성공 의심이 되는 룰 이름
+- `scanner_rules`: 스캐너 UA 룰 이름 (`xetra_r072_recon_ua`)
+
+### 근거 분류
+```
+도구 지문   : tool_fingerprint
+디코이 관측 : decoy, decoy_verified
+AI 증거     : sequence, retry, think_act   ← 개수는 kind가 아니라 서로 다른 rule_id로 셈
+일반 증거   : web_attack, path_burst, 404_burst, request_burst, repeat, empty_ua, ua_rotation, success_suspected
+약한 근거   : probe, profile, scanner_ua, protocol, same_tls_fp
+```
+지금 탐지 엔진(꼬리표 대응)은 AI 증거 룰을 전부 `kind = sequence`로 보냅니다. 그래서 AI 증거는 `rule_id`로 셉니다 (같은 룰이 여러 번 걸려도 1개).
+
+스캐너 UA 룰(`scanner_rules`)에 걸린 요청(같은 `log_id`)에서 나온 AI 증거는 개수에서 뺍니다. 요청 단위라서 같은 IP의 다른 요청에서 나온 AI 증거는 그대로 셉니다. 도구 지문, 진행 단계, 점수에는 영향이 없습니다.
+
 ### 행위자 (위에서부터 먼저 맞는 것)
 ```
-ai_agent   : 결정적 증거(decoy, tool_fingerprint)가 있음
-ai_suspect : AI 행동 증거(think_act, retry, sequence)가 있고, 그것과 다른 kind의 근거가 1개 이상 더 있음
-observe    : 근거의 kind가 한 종류뿐이고, 그게 profile, think_act, retry, sequence, same_tls_fp 중 하나 (목록에 올리지 않음)
-automation : 그 밖 전부
+ai_suspect : tool_fingerprint가 있음 (도구 지문은 위조 가능)
+ai_suspect : 서로 다른 AI 증거 룰이 ai_suspect_min_rules(2)개 이상
+ai_suspect : AI 증거 룰 1개 + 일반 증거
+automation : 일반 증거 또는 스캐너 UA 룰의 근거가 있음
+observe    : 그 밖 (약한 근거만, 또는 AI 증거 1개만)
 ```
-디코이 근거라도 요청 간격이 사람 속도면(직전 요청과 평균 5초 이상) ai_suspect로 둠. (뼈대에서는 생략 가능)
+decoy와 decoy_verified만 있으면 observe입니다. ai_agent 값은 과거 사건 조회 호환성을 위해 유지하며 현재 휴리스틱 판정에서 새로 부여하지 않습니다.
+
+(2026-12-04 변경) 예전 규칙은 kind 종류 수로 셌기 때문에, AI 증거가 여러 개여도 전부 sequence면 observe였고, 약한 근거 두 종류만으로도 automation이었습니다.
 
 ### 진행 단계 (가장 높은 것)
 ```
-success_suspected : success_suspected 근거 있음
+success_suspected : success_suspected 근거, 또는 success_rules에 든 룰의 근거가 있음
 attempt           : web_attack 근거 있음
 recon             : 그 밖
 ```
@@ -202,7 +262,8 @@ recon             : 그 밖
   - 새 사건: 처음 severity가 high 이상이면 알림.
   - 기존 사건: high 이상에 처음 들어가거나, high 이상인 상태에서 행위자나 진행 단계의 순위가 올라가면 알림.
 - 보낸 시각을 그 history 줄의 `alerted_at`에.
-- 뼈대에서는 알림을 콘솔 출력으로 대신해도 됨 (`DISCORD_WEBHOOK_URL`이 비어 있으면).
+- `DISCORD_WEBHOOK_URL`이 있으면 디스코드로 보내고, 비어 있으면 콘솔 출력만 합니다. 전송에 실패하면 `alerted_at`을 비워 두고 다음 번에 다시 보냅니다. 멘션(@everyone 등)은 막습니다.
+- 알림 문장: `{심각도} · {행위자} · {진행 단계}`, IP와 사건 번호, 이전 판정, 이유 문장 (이름은 6절).
 
 ### 판정 이유 문장
 `"{행위자 이름} 판정: {가장 강한 근거 1~2개}. {흐름 요약}. {진행 단계 설명}."`

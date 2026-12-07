@@ -4,24 +4,78 @@
 - 사건은 메모리에 들고 있지 않고 매번 DB의 근거를 다시 집계 (재시작해도 복원할 것이 없음)
 - 사건·history 쓰기와 커서 갱신은 한 트랜잭션. 알림은 커밋 뒤에 보내고 alerted_at을 채움
   (보내기 전에 죽으면 다음 번에 alerted_at이 빈 줄을 다시 보냄)
+- 기준 숫자, 성공 의심 룰 목록, 스캐너 UA 룰 목록은 config/judge.yml (없으면 아래 기본값)
 """
+import json
 import os
+import urllib.request
 from dataclasses import dataclass
 from datetime import timedelta, timezone
 
+import yaml
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-CLOSE_MINUTES = int(os.environ.get("INCIDENT_CLOSE_MINUTES", "10"))
 BATCH = 1000
 MAX_TARGETS = 50
 KST = timezone(timedelta(hours=9), "KST")
 
-# ---------------------------------------------------------------- 규칙 (순수 함수)
+# ---------------------------------------------------------------- 설정 (config/judge.yml)
 
-DECISIVE = {"decoy", "tool_fingerprint"}
-AI_BEHAVIOR = {"think_act", "retry", "sequence"}
-OBSERVE_ONLY = {"profile", "think_act", "retry", "sequence", "same_tls_fp"}
+_HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_CONFIG_PATHS = (
+    os.path.join(_HERE, "config", "judge.yml"),               # 컨테이너: /app/config (docker-compose가 ./config를 붙임)
+    os.path.join(os.path.dirname(_HERE), "config", "judge.yml"),  # 로컬: 저장소의 config/
+)
+DEFAULT_CONFIG = {
+    "close_minutes": 10,
+    "ai_suspect_min_rules": 2,
+    "success_rules": ["xetra_r040_bypass", "xetra_r060_self_correct", "xetra_r051_privileged_write"],
+    "scanner_rules": ["xetra_r072_recon_ua"],
+}
+
+
+def load_config(path=None) -> dict:
+    """판정 설정 읽기. 파일이 없거나 형식이 틀리면 경고 한 줄 남기고 기본값.
+    INCIDENT_CLOSE_MINUTES 환경변수가 있으면 close_minutes보다 우선 (.env 호환)"""
+    cfg = dict(DEFAULT_CONFIG)
+    paths = [path] if path else [p for p in [os.environ.get("JUDGE_CONFIG")] if p] + list(DEFAULT_CONFIG_PATHS)
+    for p in paths:
+        try:
+            with open(p, encoding="utf-8") as f:
+                data = yaml.safe_load(f) or {}
+            if not isinstance(data, dict):
+                raise ValueError("최상위가 키: 값 형식이 아님")
+            cfg.update({k: v for k, v in data.items() if k in DEFAULT_CONFIG})
+            break
+        except FileNotFoundError:
+            continue
+        except (yaml.YAMLError, ValueError) as e:
+            print(f"[판정 경고] 설정 형식 오류: {p}: {' '.join(str(e).split())}. 기본값 사용")
+            break
+    else:
+        print(f"[판정 경고] 판정 설정 파일 없음 ({', '.join(paths)}). 기본값 사용")
+    if os.environ.get("INCIDENT_CLOSE_MINUTES"):
+        cfg["close_minutes"] = int(os.environ["INCIDENT_CLOSE_MINUTES"])
+    cfg["close_minutes"] = int(cfg["close_minutes"])
+    cfg["ai_suspect_min_rules"] = int(cfg["ai_suspect_min_rules"])
+    cfg["success_rules"] = frozenset(cfg["success_rules"] or [])
+    cfg["scanner_rules"] = frozenset(cfg["scanner_rules"] or [])
+    return cfg
+
+
+CONFIG = load_config()
+CLOSE_MINUTES = CONFIG["close_minutes"]
+
+# ---------------------------------------------------------------- 규칙 (순수 함수)
+# kind 목록은 docs/CONTRACTS.md 4절. 지금 탐지 엔진(꼬리표 대응)이 내는 kind는
+#   decoy, sequence, web_attack, probe, profile, scanner_ua 여섯 가지.
+#   think_act·retry는 흐름 탐지기(2단계), 나머지 일반 증거 kind는 theori·ModSecurity 등을 붙일 때 쓰임
+
+AI_BEHAVIOR = {"sequence", "retry", "think_act"}         # AI 행동 증거 (꼬리표 "AI 증거")
+AUTOMATION = {"web_attack", "path_burst", "404_burst", "request_burst", "repeat", "empty_ua",
+              "ua_rotation", "success_suspected"}        # 자동화로 올릴 수 있는 일반 증거 (medium)
+# 그 밖(probe, profile, scanner_ua, protocol, same_tls_fp)은 약한 근거: 혼자서는 관찰
 
 ACTOR_RANK = {"observe": 0, "automation": 1, "ai_suspect": 2, "ai_agent": 3}
 STAGE_RANK = {"recon": 0, "attempt": 1, "success_suspected": 2}
@@ -42,7 +96,7 @@ STAGE_TEXT = {"recon": "아직 탐색 단계", "attempt": "공격 시도가 있�
 
 @dataclass
 class Evidence:
-    """근거 묶음 하나 (같은 kind·title·grade·detector를 모은 것)"""
+    """근거 묶음 하나 (같은 kind·title·grade·detector·from_scanner를 모은 것)"""
     kind: str
     title: str
     grade: str
@@ -50,6 +104,8 @@ class Evidence:
     count: int = 1
     first: object = None
     last: object = None
+    rule_ids: tuple = ()      # 이 묶음에 걸린 룰 이름들 (AI 증거 개수 세기, 성공 의심 룰 찾기)
+    from_scanner: bool = False  # 스캐너 UA로 온 요청에서 나온 근거 (AI 증거 개수에서 뺌)
 
 
 @dataclass(frozen=True)
@@ -60,18 +116,37 @@ class Verdict:
     score: int
 
 
-def actor_of(kinds: set) -> str:
-    if kinds & DECISIVE:
-        return "ai_agent"
-    if kinds & AI_BEHAVIOR and len(kinds) >= 2:   # AI 행동 증거 + 그것과 다른 kind 1개 이상
+def ai_rules(evs: list) -> set:
+    """서로 다른 AI 증거 룰. 탐지 엔진은 AI 증거 룰을 전부 kind=sequence로 보내므로 kind가 아니라 룰 이름으로 셈
+    (rule_ids가 비어 있는 근거는 title로 대신 셈). 스캐너 UA로 온 요청에서 나온 것은 세지 않음"""
+    out = set()
+    for e in evs:
+        if e.kind in AI_BEHAVIOR and not e.from_scanner:
+            out.update(e.rule_ids or (e.title,))
+    return out
+
+
+def actor_of(evs: list, cfg: dict = None) -> str:
+    """위에서부터 먼저 맞는 것 (docs/CONTRACTS.md 5절)"""
+    cfg = cfg or CONFIG
+    kinds = {e.kind for e in evs}
+    n_ai = len(ai_rules(evs))
+    if "tool_fingerprint" in kinds:
         return "ai_suspect"
-    if len(kinds) == 1 and kinds <= OBSERVE_ONLY:
-        return "observe"
-    return "automation"
+    if n_ai >= cfg["ai_suspect_min_rules"]:
+        return "ai_suspect"
+    if n_ai >= 1 and kinds & AUTOMATION:
+        return "ai_suspect"
+    if kinds & AUTOMATION or any(cfg["scanner_rules"].intersection(e.rule_ids) for e in evs):
+        return "automation"
+    return "observe"
 
 
-def stage_of(kinds: set) -> str:
-    if "success_suspected" in kinds:
+def stage_of(evs: list, cfg: dict = None) -> str:
+    cfg = cfg or CONFIG
+    kinds = {e.kind for e in evs}
+    rules = {r for e in evs for r in e.rule_ids}
+    if "success_suspected" in kinds or rules & cfg["success_rules"]:
         return "success_suspected"
     if "web_attack" in kinds:
         return "attempt"
@@ -88,9 +163,8 @@ def score_of(evs: list) -> int:
     return min(score, 100)
 
 
-def evaluate(evs: list) -> Verdict:
-    kinds = {e.kind for e in evs}
-    actor, stage = actor_of(kinds), stage_of(kinds)
+def evaluate(evs: list, cfg: dict = None) -> Verdict:
+    actor, stage = actor_of(evs, cfg), stage_of(evs, cfg)
     return Verdict(actor, stage, SEVERITY[actor][stage], score_of(evs))
 
 
@@ -121,6 +195,9 @@ def reason_of(evs: list, v: Verdict, linked_ips=()) -> str:
             g["grade"] = e.grade
     top = sorted(groups.values(), key=lambda g: (-GRADE_RANK[g["grade"]], -g["count"]))[:2]
     strong = ", ".join(g["title"] + (f" {g['count']}회" if g["count"] > 1 else "") for g in top)
+    n_ai = len(ai_rules(evs))
+    if v.actor == "ai_suspect" and n_ai:
+        strong += f" (AI 증거 룰 {n_ai}개)"
 
     total = sum(e.count for e in evs)
     firsts = [e.first for e in evs if e.first]
@@ -153,13 +230,19 @@ def _find_open(cur, ip):
     return cur.fetchone()
 
 
-def _evidence(cur, incident_id) -> list:
+def _evidence(cur, incident_id, scanner_rules=None) -> list:
+    """from_scanner: 같은 요청(log_id)에 스캐너 UA 룰의 근거도 있는가 (uq_detection 인덱스를 타는 조건)"""
+    scanner_rules = CONFIG["scanner_rules"] if scanner_rules is None else scanner_rules
     cur.execute(
-        "SELECT kind, title, grade, detector, count(*) AS count, min(time) AS first, max(time) AS last "
-        "FROM detections WHERE incident_id = %s GROUP BY kind, title, grade, detector",
-        (incident_id,),
+        "SELECT d.kind, d.title, d.grade, d.detector, count(*) AS count, min(d.time) AS first, "
+        "max(d.time) AS last, array_agg(DISTINCT d.rule_id) AS rule_ids, "
+        "EXISTS (SELECT 1 FROM detections s WHERE s.rule_id = ANY(%s) AND s.ip = d.ip "
+        "AND COALESCE(s.log_id, 0) = d.log_id) AS from_scanner "
+        "FROM detections d WHERE d.incident_id = %s "
+        "GROUP BY d.kind, d.title, d.grade, d.detector, from_scanner",
+        (list(scanner_rules), incident_id),
     )
-    return [Evidence(**r) for r in cur.fetchall()]
+    return [Evidence(**{**r, "rule_ids": tuple(r["rule_ids"] or ())}) for r in cur.fetchall()]
 
 
 def _target_path(cur, log_id):
@@ -249,11 +332,45 @@ def judge(conn) -> tuple:
 
 # ---------------------------------------------------------------- 알림
 
-def _notify(h) -> None:
-    """뼈대: 콘솔 출력. 디스코드(DISCORD_WEBHOOK_URL)는 나중에"""
-    prev = f"{h['prev_actor']}/{h['prev_stage']}/{h['prev_severity']} → " if h["prev_actor"] else ""
-    print(f"[알림] 사건 #{h['incident_id']} {h['ip']} {prev}{h['actor']}/{h['stage']}/{h['severity']} "
-          f"| {h['reason']}")
+DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+SEV_NAME = {"critical": "긴급", "high": "높음", "medium": "보통", "low": "낮음", "info": "정보"}
+STAGE_NAME = {"recon": "탐색", "attempt": "공격 시도", "success_suspected": "성공 의심"}
+SEV_ICON = {"critical": "🚨", "high": "⚠️"}
+
+
+def alert_text(h) -> str:
+    """알림 문장 (콘솔·디스코드 공통). 이름은 docs/CONTRACTS.md 6절"""
+    now = f"{SEV_NAME[h['severity']]} · {ACTOR_NAME[h['actor']]} · {STAGE_NAME[h['stage']]}"
+    lines = [f"{SEV_ICON.get(h['severity'], '')} [XETRA] {now}".strip(),
+             f"IP {h['ip']} (사건 #{h['incident_id']})"]
+    if h.get("prev_actor"):
+        lines.append(f"이전: {SEV_NAME[h['prev_severity']]} · {ACTOR_NAME[h['prev_actor']]} · "
+                     f"{STAGE_NAME[h['prev_stage']]}")
+    if h.get("reason"):
+        lines.append(f"이유: {h['reason']}")
+    return "\n".join(lines)
+
+
+def _send_discord(text: str) -> bool:
+    """디스코드 웹훅으로 보내기. 성공하면 True. 멘션(@everyone 등)은 막음"""
+    body = json.dumps({"content": text[:1900], "allowed_mentions": {"parse": []}}).encode("utf-8")
+    req = urllib.request.Request(DISCORD_WEBHOOK_URL, data=body, method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "XETRA-worker"})
+    try:
+        with urllib.request.urlopen(req, timeout=5):
+            return True
+    except Exception as e:   # 주소 오류·네트워크 오류 무엇이든 워커가 멈추지 않게
+        print(f"[알림 오류] 디스코드 전송 실패, 다음 번에 다시 보냄: {type(e).__name__}: {e}")
+        return False
+
+
+def _notify(h) -> bool:
+    """DISCORD_WEBHOOK_URL이 있으면 디스코드, 없으면 콘솔. 보냈으면 True"""
+    text = alert_text(h)
+    print("[알림] " + text.replace("\n", " | "))
+    if not DISCORD_WEBHOOK_URL:
+        return True
+    return _send_discord(text)
 
 
 def send_alerts(conn) -> int:
@@ -267,7 +384,8 @@ def send_alerts(conn) -> int:
             prev = (h["prev_actor"], h["prev_stage"], h["prev_severity"]) if h["prev_actor"] else None
             if not should_alert(prev, (h["actor"], h["stage"], h["severity"])):
                 continue
-            _notify(h)
+            if not _notify(h):
+                continue   # 전송 실패: alerted_at을 비워 두고 다음 번에 다시 보냄
             cur.execute("UPDATE incident_history SET alerted_at = now() WHERE id = %s AND alerted_at IS NULL",
                         (h["id"],))
             sent += 1

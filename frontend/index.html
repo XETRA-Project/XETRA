@@ -6,12 +6,14 @@
   <title>XETRA</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <script>
-    // 첫 화면이 번쩍이지 않게 화면 밝기를 먼저 정함 (src/theme.ts 와 같은 저장 키)
+    // 첫 화면이 번쩍이지 않게 화면 밝기와 메뉴 접힘을 먼저 정함 (src/theme.ts 와 같은 저장 키)
     (function () {
       var p = "system";
       try { p = localStorage.getItem("xetra-theme") || "system"; } catch (e) {}
       var dark = p === "dark" || (p !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.dataset.theme = dark ? "dark" : "light";
+      // 왼쪽 메뉴 접힘 (src/Shell.tsx 와 같은 저장 키)
+      try { if (localStorage.getItem("xetra-nav") === "rail") document.documentElement.dataset.nav = "rail"; } catch (e) {}
     })();
   </script>
 </head>

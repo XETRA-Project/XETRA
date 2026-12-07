@@ -1,4 +1,5 @@
 // 화면 틀: 왼쪽 메뉴(로고, 메뉴, 처리 상태, 화면 전환)와 본문
+// 왼쪽 메뉴는 접으면 아이콘 띠가 됨 (docs/DASHBOARD.md 2절). 큰 화면(1024px 이상)에서만
 import { useEffect, useState, type ReactNode } from "react";
 import { getPipeline } from "./api";
 import { isMock } from "./mock";
@@ -10,10 +11,10 @@ import type { Pipeline } from "./types";
 export type Section = "dashboard" | "incidents" | "rules" | "settings";
 
 const NAV: { key: Section; href: string; icon: IconName; label: string }[] = [
-  { key: "dashboard", href: "#/", icon: "dashboard", label: "상황판" },
-  { key: "incidents", href: "#/incidents", icon: "list", label: "사건" },
-  { key: "rules", href: "#/rules", icon: "rules", label: "탐지 룰" },
-  { key: "settings", href: "#/settings", icon: "settings", label: "설정" },
+  { key: "dashboard", href: "#/", icon: "dashboard", label: "Dashboard" },
+  { key: "incidents", href: "#/incidents", icon: "list", label: "Incidents" },
+  { key: "rules", href: "#/rules", icon: "rules", label: "Rules" },
+  { key: "settings", href: "#/settings", icon: "settings", label: "Settings" },
 ];
 
 const THEMES: { v: ThemePref; icon: IconName; text: string; label: string }[] = [
@@ -21,6 +22,19 @@ const THEMES: { v: ThemePref; icon: IconName; text: string; label: string }[] = 
   { v: "light", icon: "sun", text: "라이트", label: "라이트 모드" },
   { v: "dark", icon: "moon", text: "다크", label: "다크 모드" },
 ];
+
+const NAV_KEY = "xetra-nav";   // index.html 의 짧은 스크립트와 같은 키
+
+// 메뉴 접힘. 기본은 펼침, 고른 값은 브라우저에 저장. 화면 틀은 <html data-nav="rail"> 로 바뀜 (shell.css)
+function useNavRail(): [boolean, () => void] {
+  const [rail, setRail] = useState(() => document.documentElement.dataset.nav === "rail");
+  useEffect(() => {
+    if (rail) document.documentElement.dataset.nav = "rail";
+    else delete document.documentElement.dataset.nav;
+    try { localStorage.setItem(NAV_KEY, rail ? "rail" : "open"); } catch { /* 저장 못 해도 화면은 바뀜 */ }
+  }, [rail]);
+  return [rail, () => setRail((r) => !r)];
+}
 
 const REFRESH_MS = 5000;
 const BACKLOG_WARN = 1000;   // 처리 안 된 줄이 이보다 많으면 밀림으로 봄
@@ -56,7 +70,7 @@ function backlog(n: number): { cls: string; text: string } {
   return { cls: "", text: `대기 ${n.toLocaleString("ko-KR")}줄` };
 }
 
-function PipelineStatus({ data, failed }: { data: Pipeline | null; failed: boolean }) {
+function PipelineStatus({ data, failed, rail }: { data: Pipeline | null; failed: boolean; rail: boolean }) {
   let rows: { name: string; cls: string; icon: IconName; text: string }[];
   if (failed || !data) {
     const text = failed ? "API 연결 끊김" : "확인 중";
@@ -69,9 +83,16 @@ function PipelineStatus({ data, failed }: { data: Pipeline | null; failed: boole
       { name: "판정", cls: j.cls, icon: j.cls ? "alert" : "check", text: j.text },
     ];
   }
+  // 접힌 띠의 아이콘 하나: 하나라도 끊기면 끊김, 밀리면 밀림 (색만이 아니라 모양도 다름)
+  const sum = !data && !failed ? { cls: "", icon: "clock" as IconName, word: "확인 중" }
+    : rows.some((r) => r.cls === "bad") ? { cls: "bad", icon: "alert" as IconName, word: "연결 끊김" }
+    : rows.some((r) => r.cls === "warn") ? { cls: "warn", icon: "alert" as IconName, word: "밀림" }
+    : { cls: "", icon: "check" as IconName, word: "정상" };
   return (
-    <section className="pipe" aria-labelledby="pipe-title">
-      <h2 id="pipe-title">처리 상태</h2>
+    // 접혀 있으면 키보드로도 이 칸에 와서 세 줄을 볼 수 있게 함
+    <section className="pipe" aria-labelledby="pipe-title" tabIndex={rail ? 0 : undefined}>
+      <span className={`pipe-sum ${sum.cls}`} aria-hidden="true"><Icon name={sum.icon} size={18} /></span>
+      <h2 id="pipe-title">처리 상태<span className="pipe-word"> · {sum.word}</span></h2>
       <ul>
         {rows.map((r) => (
           <li key={r.name} className={r.cls}><Icon name={r.icon} size={16} />{r.name}<span>{r.text}</span></li>
@@ -99,25 +120,38 @@ function ThemeSwitch() {
 
 export default function Shell({ section, children }: { section: Section; children: ReactNode }) {
   const { data, failed } = usePipeline();
+  const [rail, toggleRail] = useNavRail();
   const openCount = data?.open_incidents;
+  const navLabel = rail ? "메뉴 펼치기" : "메뉴 접기";
   return (
     <div className="shell">
       <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>본문으로 건너뛰기</a>
-      <aside className="side on-dark">
-        <a className="brand" href="#/"><Logo size={28} />XETRA</a>
+      <aside className="side on-dark" id="side">
+        <div className="side-top">
+          <a className="brand" href="#/"><Logo size={28} /><span className="word">XETRA</span></a>
+          <button type="button" className="navtog" aria-expanded={!rail} aria-controls="side" aria-label={navLabel} onClick={toggleRail}>
+            <Icon name={rail ? "panelOpen" : "panelClose"} size={18} /><span className="tip" aria-hidden="true">{navLabel}</span>
+          </button>
+        </div>
         <nav aria-label="주 메뉴">
           <ul>
             {NAV.map((n) => (
               <li key={n.key}>
                 <a href={n.href} aria-current={section === n.key ? "page" : undefined}>
-                  <Icon name={n.icon} size={18} />{n.label}
-                  {n.key === "incidents" && openCount !== undefined && <em aria-label={`열린 사건 ${openCount}건`}>{openCount}</em>}
+                  <Icon name={n.icon} size={18} /><span className="lbl">{n.label}</span>
+                  {n.key === "incidents" && openCount !== undefined && (
+                    // 펼침: 숫자 그대로 / 접힘: 아이콘 모서리 숫자 (0이면 숨김, 100 이상은 99+)
+                    <em className={openCount === 0 ? "zero" : undefined} aria-label={`열린 사건 ${openCount}건`}>
+                      <span className="full" aria-hidden="true">{openCount}</span>
+                      <span className="cap" aria-hidden="true">{openCount > 99 ? "99+" : openCount}</span>
+                    </em>
+                  )}
                 </a>
               </li>
             ))}
           </ul>
         </nav>
-        <PipelineStatus data={data} failed={failed} />
+        <PipelineStatus data={data} failed={failed} rail={rail} />
         <ThemeSwitch />
       </aside>
       <main id="main" className="page" tabIndex={-1}>

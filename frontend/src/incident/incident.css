@@ -1,0 +1,153 @@
+/* 사건 페이지 (docs/DASHBOARD.md 5절). 상황판 스타일(.dash) 위에 이 페이지 것만 더함. 시안: design-examples/incident-c.html */
+.inc .page-head {display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;}
+.inc .back {display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 14px 0 8px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 13.5px; font-weight: 500; color: var(--muted); text-decoration: none; transition: background-color .2s ease-out, color .2s ease-out;}
+.inc .back:hover {color: var(--ink); background: var(--fill);}
+.inc .mono {font-family: var(--font-mono); font-size: 12.5px;}
+.inc code {font-family: var(--font-mono); font-size: 12.5px; letter-spacing: -0.01em; overflow-wrap: anywhere;}
+.inc .table-wrap {overflow-x: auto;}
+.inc .bad {color: var(--crit); font-weight: 500;}
+
+/* 1·2. 요약 + 대응 상태 */
+.inc .cols {display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr);}
+@media (min-width: 768px) { .inc .cols {gap: 24px;} }
+@media (min-width: 1280px) { .inc .cols {grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);} }
+.inc .sum {background: var(--card); border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent); border-radius: var(--r-lg); padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0;}
+.inc .sum__head {display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;}
+.inc .sum__head h2 {font-size: 22px; font-weight: 600; letter-spacing: -0.02em;}
+.inc .status {font-size: 12.5px; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap;}
+.inc .status.st-new {border-color: var(--accent); color: var(--accent);}
+.inc .reason {font-size: 14.5px; color: var(--text-2); max-width: 92ch; padding-top: 12px; border-top: 1px solid var(--line);}
+.inc .reason b {display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); margin-bottom: 2px;}
+.inc .state__body {padding: 0 24px 20px; display: grid; gap: 12px;}
+.inc .seg {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;}
+.inc .seg button {min-height: 44px; padding: 0 4px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: none; font-size: 14px; font-weight: 500; transition: background-color .2s ease-out;}
+.inc .seg button:hover:not(:disabled) {background: var(--fill-2);}
+.inc .seg button[aria-pressed="true"] {border-color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, var(--card)); font-weight: 600;}
+.inc .seg button:disabled {opacity: .6; cursor: default;}
+.inc .state label {font-size: 12.5px; font-weight: 500; color: var(--muted); margin-bottom: -8px;}
+.inc .state textarea {width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); resize: vertical; background: var(--card); color: var(--ink);}
+.inc .hint {min-height: 18px; font-size: 12.5px; color: var(--muted);}
+
+/* 3. 스토리라인: 판정 단계별 묶음 */
+.inc .story {container: story / inline-size;}
+.inc .no {width: 22px; height: 22px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; font: 500 12px/1 var(--font-mono); background: var(--c, var(--muted)); color: var(--card);}
+.inc .stages {display: grid; gap: 8px; padding: 2px 24px 18px;}
+.inc .stages li {position: relative;}
+.inc .stages button {width: 100%; height: 100%; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 11px 14px 12px; border-radius: var(--r-md); text-align: left; color: inherit; background: color-mix(in oklab, var(--c) 9%, var(--card)); border: 1px solid transparent; transition: border-color .2s ease-out;}
+.inc .stages button:hover, .inc .stages li.now button {border-color: color-mix(in oklab, var(--c) 55%, transparent);}
+.inc .stages b {font-size: 14.5px; font-weight: 600;}
+.inc .stages .when {grid-column: 2; font-size: 12.5px; color: var(--muted);}
+.inc .stages .when .mono {font-size: 12px;}
+@container story (min-width: 640px) {
+  .inc .stages {grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 22px;}
+  .inc .stages li + li::before {content: ""; position: absolute; left: -17px; top: 50%; width: 10px; height: 10px; border-top: 1.75px solid var(--line-2); border-right: 1.75px solid var(--line-2); transform: translateY(-50%) rotate(45deg);}
+}
+.inc .chap {border-top: 1px solid var(--line); padding: 16px 24px 8px;}
+.inc .chap > header {display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;}
+.inc .chap h3 {font-size: 16px; font-weight: 600; letter-spacing: -0.01em; scroll-margin-top: 16px; border-radius: 4px;}
+.inc .chap .when {margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 12.5px; color: var(--muted);}
+.inc .chap .when > span {display: inline-flex; align-items: center; gap: 5px;}
+.inc .chap .why {margin: 6px 0 0; font-size: 13.5px; color: var(--text-2); max-width: 92ch;}
+.inc .chap .from {margin: 4px 0 0; font-size: 12.5px; color: var(--muted);}
+.inc .chap .from b {font-weight: 600; color: var(--text-2);}
+@container story (min-width: 520px) {
+  .inc .chap .why, .inc .chap .from {margin-left: 32px;}
+  .inc .chap .when > span {white-space: nowrap;}
+}
+.inc .c-critical {--c: var(--crit);} .inc .c-high {--c: var(--high);} .inc .c-medium {--c: var(--med);} .inc .c-low, .inc .c-info {--c: var(--muted);}
+
+/* 근거 한 줄: 누르면 펼침. 좁으면 시각·경로가 제목 아래로 */
+.inc .flow {display: grid; margin: 10px -12px 6px;}
+.inc .ev__row {width: 100%; display: grid; grid-template-columns: 16px 13px minmax(0, 1fr) auto; grid-template-areas: "chev dot t n" ". . sub sub"; align-items: center; gap: 2px 10px; padding: 8px 12px; min-height: 44px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; transition: background-color .2s ease-out;}
+.inc .ev__row:hover, .inc .ev.open > .ev__row {background: var(--fill);}
+.inc .ev__row:focus-visible {outline-offset: -3px;}
+.inc .ev__row > .icon {grid-area: chev; color: var(--muted); transition: transform .15s ease-out;}
+.inc .ev.open > .ev__row > .icon {transform: rotate(90deg);}
+.inc .ev__row time {grid-area: sub; font: 400 12px var(--font-mono); color: var(--muted); white-space: nowrap;}
+.inc .ev__row .dot {grid-area: dot;}
+.inc .ev__row .t {grid-area: t; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; min-width: 0;}
+.inc .ev__row .t b {font-size: 14.5px; font-weight: 600;}
+.inc .ev.ref .ev__row .t b {font-weight: 500; color: var(--text-2);}
+.inc .ev__row .p {grid-area: sub; margin-left: 76px; min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal;}
+.inc .ev__row .n {grid-area: n; font-size: 13px; text-align: right; white-space: nowrap;}
+.inc .ev__row .n b {font-weight: 600;}
+.inc .ev__row .n .muted {display: none;}
+@container story (min-width: 860px) {
+  .inc .ev__row {grid-template-columns: 16px 62px 13px minmax(220px, 1.1fr) minmax(0, 1fr) 172px; grid-template-areas: "chev time dot t p n";}
+  .inc .ev__row time {grid-area: time; font-size: 12.5px;}
+  .inc .ev__row .p {grid-area: p; margin-left: 0;}
+  .inc .ev__row .n .muted {display: inline;}
+}
+.inc .dot {width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--muted); background: var(--card); position: relative;}
+.inc .ev.decoy .dot {background: var(--accent); border-color: var(--accent);}
+.inc .ev.link .dot {border-color: var(--accent);}
+.inc .ev.link .dot::after {content: ""; position: absolute; inset: 2.5px; border-radius: 50%; background: var(--accent);}
+.inc .ev.attack .dot {background: var(--crit); border-color: var(--crit);}
+.inc .sig {font-size: 12px;}
+.inc .sig.is-ai {background: var(--hl); color: var(--hl-ink);}
+.inc .trig {font-size: 12px; font-weight: 600; padding: 0 8px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--accent) 60%, transparent); color: var(--accent); white-space: nowrap;}
+
+/* 펼친 내용: 세부 값 + 걸린 요청 줄 */
+.inc .ev__more {display: grid; gap: 12px; margin: 0 0 8px; padding: 10px 12px 14px 51px; border-radius: 0 0 var(--r-sm) var(--r-sm); background: var(--fill);}
+@container story (min-width: 860px) {
+  .inc .ev__more {padding-left: 125px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px 32px; align-items: start;}
+}
+@container story (max-width: 519px) {
+  .inc .ev__more {padding-left: 12px;}
+  .inc .story .hits td.req {min-width: 0;}   /* 아래 기본값(160px)보다 앞에 있어서 선택자를 한 단계 더 씀 */
+  .inc .story .hits th, .inc .story .hits td {padding-right: 8px;}
+}
+.inc .kv {display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: 13px;}
+.inc .kv dt {color: var(--muted);}
+.inc .kv dd {min-width: 0;}
+.inc .hits {display: grid; gap: 8px; justify-items: start; min-width: 0;}
+.inc .hits .table-wrap {width: 100%;}
+.inc .hits table {width: 100%; border-collapse: collapse; font-size: 12.5px;}
+.inc .hits caption {text-align: left; font-size: 12.5px; color: var(--muted); padding-bottom: 4px;}
+.inc .hits th {text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 2px 12px 4px 0;}
+.inc .hits td {padding: 5px 12px 5px 0; border-top: 1px solid var(--line); vertical-align: top; font-family: var(--font-mono); white-space: nowrap;}
+.inc .hits td.req {white-space: normal; overflow-wrap: anywhere; min-width: 160px;}
+/* 긴 쿼리는 두 줄까지만 (전체 값은 위의 "걸린 값"과 근거 로그 원본에 있음) */
+.inc .hits td.req span {display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;}
+.inc .hits th:last-child, .inc .hits td:last-child {text-align: right; padding-right: 0;}
+.inc .hits .err {color: var(--crit); font-size: 13px;}
+.inc .hits .muted {font-size: 13px;}
+
+/* 참고 신호: 접어 둠 */
+.inc .refs {margin: 4px 0 10px; border-radius: var(--r-md); background: var(--fill);}
+.inc .refs > summary {list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; padding: 8px 14px; font-size: 13px; color: var(--muted);}
+.inc .refs > summary::-webkit-details-marker {display: none;}
+.inc .refs > summary b {font-weight: 600; color: var(--text-2);}
+.inc .refs > summary .icon {transition: transform .15s ease-out;}
+.inc .refs[open] > summary .icon {transform: rotate(90deg);}
+.inc .refs .flow {margin: 0 2px; padding-bottom: 6px;}
+.inc .refs .ev__row:hover, .inc .refs .ev.open > .ev__row, .inc .refs .ev__more {background: var(--fill-2);}
+.inc .refs .dot {background: var(--fill);}
+
+/* 근거 표로 보기 */
+.inc .story details.as-table {border-top: 1px solid var(--line); padding: 6px 24px 14px;}
+.inc .story details.as-table > summary {min-height: 40px; font-size: 13.5px; font-weight: 600; color: var(--accent);}
+.inc .story details.as-table > summary .muted {font-weight: 400;}
+.inc .story details.as-table th, .inc .story details.as-table td {text-align: left; vertical-align: top; padding: 7px 12px 7px 0;}
+.inc .story details.as-table th {font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap;}
+.inc .grade {font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 4px; background: var(--fill-2); color: var(--muted); white-space: nowrap;}
+.inc .grade.g-strong {background: color-mix(in oklab, var(--accent) 16%, var(--card)); color: var(--accent);}
+
+/* 4. 대상 */
+.inc .targets {padding: 0 24px 22px; display: grid; gap: 14px;}
+.inc .targets h3 {font-size: 12.5px; font-weight: 500; color: var(--muted); margin-bottom: 6px;}
+.inc .targets h3 span {font-weight: 400;}
+.inc .chips {display: flex; flex-wrap: wrap; gap: 6px;}
+.inc .chips code {display: inline-block; padding: 3px 9px; border-radius: 6px; background: var(--fill);}
+.inc .chips .more-n {min-height: 28px; padding: 0 10px; border-radius: 6px; border: 1px dashed var(--line-2); background: none; font-size: 12.5px; color: var(--muted);}
+.inc .chips .more-n:hover {color: var(--ink); background: var(--fill);}
+
+/* 5. 근거 로그 */
+.inc .logs {padding: 0 24px 20px;}
+.inc .logs table {width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px;}
+.inc .logs th {text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 12px 6px 0; white-space: nowrap;}
+.inc .logs td {padding: 7px 12px 7px 0; border-top: 1px solid var(--line); vertical-align: top;}
+.inc .logs .ua {max-width: 280px; color: var(--muted); overflow-wrap: anywhere;}
+.inc .logs details summary {font-size: 12.5px; color: var(--muted); min-height: 24px;}
+.inc .logs pre {margin: 6px 0 0; padding: 8px; border-radius: 6px; background: var(--fill); border: 1px solid var(--line); font: 12px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 720px;}
+.inc .decoy-chip {display: inline-block; margin-left: 6px; font-size: 11.5px; font-weight: 600; padding: 0 7px; border-radius: 999px; background: color-mix(in oklab, var(--accent) 16%, var(--card)); color: var(--accent); white-space: nowrap;}
