@@ -4,7 +4,7 @@
 - 사건은 메모리에 들고 있지 않고 매번 DB의 근거를 다시 집계 (재시작해도 복원할 것이 없음)
 - 사건·history 쓰기와 커서 갱신은 한 트랜잭션. 알림은 커밋 뒤에 보내고 alerted_at을 채움
   (보내기 전에 죽으면 다음 번에 alerted_at이 빈 줄을 다시 보냄)
-- 기준 숫자와 성공 의심 룰 목록은 config/judge.yml (없으면 아래 기본값)
+- 기준 숫자, 성공 의심 룰 목록, 스캐너 UA 룰 목록은 config/judge.yml (없으면 아래 기본값)
 """
 import json
 import os
@@ -31,6 +31,7 @@ DEFAULT_CONFIG = {
     "close_minutes": 10,
     "ai_suspect_min_rules": 2,
     "success_rules": ["xetra_r040_bypass", "xetra_r060_self_correct", "xetra_r051_privileged_write"],
+    "scanner_rules": ["xetra_r072_recon_ua"],
 }
 
 
@@ -59,6 +60,7 @@ def load_config(path=None) -> dict:
     cfg["close_minutes"] = int(cfg["close_minutes"])
     cfg["ai_suspect_min_rules"] = int(cfg["ai_suspect_min_rules"])
     cfg["success_rules"] = frozenset(cfg["success_rules"] or [])
+    cfg["scanner_rules"] = frozenset(cfg["scanner_rules"] or [])
     return cfg
 
 
@@ -95,7 +97,7 @@ STAGE_TEXT = {"recon": "아직 탐색 단계", "attempt": "공격 시도가 있�
 
 @dataclass
 class Evidence:
-    """근거 묶음 하나 (같은 kind·title·grade·detector를 모은 것)"""
+    """근거 묶음 하나 (같은 kind·title·grade·detector·from_scanner를 모은 것)"""
     kind: str
     title: str
     grade: str
@@ -104,6 +106,7 @@ class Evidence:
     first: object = None
     last: object = None
     rule_ids: tuple = ()      # 이 묶음에 걸린 룰 이름들 (AI 증거 개수 세기, 성공 의심 룰 찾기)
+    from_scanner: bool = False  # 스캐너 UA로 온 요청에서 나온 근거 (AI 증거 개수에서 뺌)
 
 
 @dataclass(frozen=True)
@@ -116,10 +119,10 @@ class Verdict:
 
 def ai_rules(evs: list) -> set:
     """서로 다른 AI 증거 룰. 탐지 엔진은 AI 증거 룰을 전부 kind=sequence로 보내므로 kind가 아니라 룰 이름으로 셈
-    (rule_ids가 비어 있는 근거는 title로 대신 셈)"""
+    (rule_ids가 비어 있는 근거는 title로 대신 셈). 스캐너 UA로 온 요청에서 나온 것은 세지 않음"""
     out = set()
     for e in evs:
-        if e.kind in AI_BEHAVIOR:
+        if e.kind in AI_BEHAVIOR and not e.from_scanner:
             out.update(e.rule_ids or (e.title,))
     return out
 
@@ -135,7 +138,7 @@ def actor_of(evs: list, cfg: dict = None) -> str:
         return "ai_suspect"
     if n_ai >= 1 and kinds & AUTOMATION:
         return "ai_suspect"
-    if kinds & AUTOMATION:
+    if kinds & AUTOMATION or any(cfg["scanner_rules"].intersection(e.rule_ids) for e in evs):
         return "automation"
     return "observe"
 
@@ -228,12 +231,17 @@ def _find_open(cur, ip):
     return cur.fetchone()
 
 
-def _evidence(cur, incident_id) -> list:
+def _evidence(cur, incident_id, scanner_rules=None) -> list:
+    """from_scanner: 같은 요청(log_id)에 스캐너 UA 룰의 근거도 있는가 (uq_detection 인덱스를 타는 조건)"""
+    scanner_rules = CONFIG["scanner_rules"] if scanner_rules is None else scanner_rules
     cur.execute(
-        "SELECT kind, title, grade, detector, count(*) AS count, min(time) AS first, max(time) AS last, "
-        "array_agg(DISTINCT rule_id) AS rule_ids "
-        "FROM detections WHERE incident_id = %s GROUP BY kind, title, grade, detector",
-        (incident_id,),
+        "SELECT d.kind, d.title, d.grade, d.detector, count(*) AS count, min(d.time) AS first, "
+        "max(d.time) AS last, array_agg(DISTINCT d.rule_id) AS rule_ids, "
+        "EXISTS (SELECT 1 FROM detections s WHERE s.rule_id = ANY(%s) AND s.ip = d.ip "
+        "AND COALESCE(s.log_id, 0) = d.log_id) AS from_scanner "
+        "FROM detections d WHERE d.incident_id = %s "
+        "GROUP BY d.kind, d.title, d.grade, d.detector, from_scanner",
+        (list(scanner_rules), incident_id),
     )
     return [Evidence(**{**r, "rule_ids": tuple(r["rule_ids"] or ())}) for r in cur.fetchall()]
 

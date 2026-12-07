@@ -17,3 +17,9 @@ success_rules:
   - xetra_r040_bypass             # 막혔던(401·403) 경로가 200으로 열림
   - xetra_r060_self_correct       # 거절된 쓰기 요청을 고쳐서 성공
   - xetra_r051_privileged_write   # 관리자 전용 데이터 변경 성공
+
+# 스캐너 UA 룰 (룰 이름)
+#   이 룰에 걸린 요청에서 나온 AI 증거는 AI 증거 개수에서 뺌 (요청 단위. 같은 IP의 다른 요청은 그대로 셈)
+#   AI로 판정되지 않고 이 룰의 근거가 있으면 자동화 도구
+scanner_rules:
+  - xetra_r072_recon_ua

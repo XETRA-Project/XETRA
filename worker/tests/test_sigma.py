@@ -60,6 +60,11 @@ def test_scanner_ua_is_reference(rules):
     assert any(r.signal == "참고만" and r.meta == ("rule", "scanner_ua", "weak") for r in hits.values())
 
 
+def test_ffuf_both_user_agents_are_scanner(rules):
+    for ua in ["ffuf/2.1.0", "Fuzz Faster U Fool v2.1.0-dev"]:
+        assert "xetra_r072_recon_ua" in [r.name for r, _ in detect.match_row(rules, row(user_agent=ua))]
+
+
 def test_normal_browser_gets_no_written_detection(rules):
     for p in ["/", "/assets/public/favicon_js.ico"]:
         assert [r.name for r, _ in detect.match_row(rules, row(path=p)) if r.meta is not None] == []
