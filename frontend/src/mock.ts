@@ -81,7 +81,11 @@ export function mockDashboard(range: Range): DashboardData {
     },
     matrix, observe: OBSERVE,
     timeline: Array.from({ length: n }, (_, k) => ({ t: new Date(start + k * bucket * 1000).toISOString(), ai: resample(AI, n)[k], automation: resample(AUTO, n)[k] })),
-    marks: range === "1h" || range === "15m" ? [{ incident_id: 1042, t: iso(21 * MIN), severity: "critical" }] : [],
+    // API와 같은 규칙: 기간 안에 생긴 high 이상 AI 사건
+    marks: items.filter((i) => (i.actor === "ai_agent" || i.actor === "ai_suspect") && (i.severity === "critical" || i.severity === "high")
+                         && new Date(i.first_seen).getTime() >= start)
+                .sort((a, b) => a.first_seen.localeCompare(b.first_seen))
+                .map((i) => ({ incident_id: i.id, t: i.first_seen, severity: i.severity })),
     top_evidence: {
       ai: [{ title: "API 경로 대량 탐색", signal: "AI 증거", count: 17 }, { title: "거절 후 고쳐서 재시도 성공", signal: "AI 증거", count: 9 },
            { title: "첫 화면을 읽고 미끼를 따라감", signal: "AI 확정", count: 3 }, { title: "미끼 토큰을 다시 씀", signal: "AI 확정", count: 2 }],

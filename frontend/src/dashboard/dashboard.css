@@ -47,7 +47,7 @@
 .dash .ax {font: 600 12.5px var(--font-text);}
 .dash .ax.a {fill: var(--accent);}
 .dash .ax.b {fill: var(--line2);}
-.dash .mark {font: 600 12.5px var(--font-text); fill: var(--ink);}
+.dash .mark {font: 600 12.5px var(--font-text); fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round;}   /* 점선 위에서도 읽히게 카드색 테두리 */
 .dash .grid {display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr);}
 @media (min-width: 768px) {
   .dash .grid {gap: 24px;}
