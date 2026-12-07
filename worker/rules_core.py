@@ -26,7 +26,7 @@ SIGNAL_MAP = {
     "약한 신호": ("rule", "profile", "weak"),
     "참고만": ("rule", "scanner_ua", "weak"),
 }
-AI_LEVELS = {"medium", "high", "critical"}   # AI 증거는 이 등급만 AI 행동 증거로 (judge_config.yaml과 같음)
+AI_LEVELS = {"medium", "high", "critical"}   # AI 증거는 이 등급만 AI 행동 증거로 (tools/xetra/judge_config.yaml의 ai_levels와 같음)
 
 # xetra: 블록이 없는 theori 룰 대응표 (위에서부터 먼저 맞는 것). None = 단독으로 쓰지 않음
 THEORI_MAP = [
