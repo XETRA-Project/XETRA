@@ -54,6 +54,30 @@ def test_scanner():
     assert verdict(SQLI, APIDOC, RECON_UA) == ("automation", "attempt", "medium")
 
 
+def scanned(rule, title):
+    """스캐너 UA로 온 요청에서 나온 AI 증거"""
+    return Evidence("sequence", title, "medium", "rule", 30, T, T, (rule,), from_scanner=True)
+
+
+BASELINE = scanned("xetra_r061_baseline_probe", "일부러 없는 값 요청 (기준값 탐침)")
+
+
+def test_scanner_requests_do_not_count_as_ai_evidence():
+    assert verdict(BASELINE, RECON_UA, ERR_BURST) == ("automation", "recon", "low")
+    assert verdict(BASELINE, scanned("xetra_r060_self_correct", "고쳐서 성공"), RECON_UA)[0] == "automation"
+
+
+def test_ai_evidence_from_other_requests_survives_scanner_use():
+    # 같은 IP에서 스캐너를 돌려도 다른 요청의 AI 증거는 그대로 셈
+    assert verdict(BASELINE, AI_2FA, AI_AUTH, RECON_UA)[0] == "ai_suspect"
+    assert verdict(AI_2FA, SQLI, RECON_UA)[0] == "ai_suspect"
+    assert verdict(BASELINE, DECOY, RECON_UA)[0] == "ai_agent"
+
+
+def test_scanner_request_still_counts_for_stage():
+    assert verdict(scanned("xetra_r060_self_correct", "고쳐서 성공"), RECON_UA)[1] == "success_suspected"
+
+
 def test_normal_browser_weak_only_is_observe():
     # 검증표: r081_error_burst 브라우저 2건, r080_tool_mix 브라우저 4건. 약한 근거만으로는 자동화로 안 올림
     assert verdict(ERR_BURST, TOOL_MIX) == ("observe", "recon", "info")

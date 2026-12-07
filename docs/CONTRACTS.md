@@ -164,6 +164,7 @@ theori 룰의 kind/grade 대응 (룰 파일에 `xetra:` 블록이 없을 때):
 - `close_minutes`: 사건 닫는 시간 (10분). `.env`의 `INCIDENT_CLOSE_MINUTES`가 있으면 그 값이 우선
 - `ai_suspect_min_rules`: AI 의심으로 올리는 서로 다른 AI 증거 룰 개수 (2)
 - `success_rules`: 걸리면 진행 단계가 성공 의심이 되는 룰 이름
+- `scanner_rules`: 스캐너 UA 룰 이름 (`xetra_r072_recon_ua`)
 
 ### 근거 분류
 ```
@@ -174,12 +175,14 @@ AI 증거     : sequence, retry, think_act   ← 개수는 kind가 아니라 서
 ```
 지금 탐지 엔진(꼬리표 대응)은 AI 증거 룰을 전부 `kind = sequence`로 보냅니다. 그래서 AI 증거는 `rule_id`로 셉니다 (같은 룰이 여러 번 걸려도 1개).
 
+스캐너 UA 룰(`scanner_rules`)에 걸린 요청(같은 `log_id`)에서 나온 AI 증거는 개수에서 뺍니다. 요청 단위라서 같은 IP의 다른 요청에서 나온 AI 증거는 그대로 셉니다. 결정적 증거, 진행 단계, 점수에는 영향이 없습니다.
+
 ### 행위자 (위에서부터 먼저 맞는 것)
 ```
 ai_agent   : 결정적 증거가 있음
 ai_suspect : 서로 다른 AI 증거 룰이 ai_suspect_min_rules(2)개 이상
 ai_suspect : AI 증거 룰 1개 + 일반 증거
-automation : 일반 증거가 있음
+automation : 일반 증거 또는 스캐너 UA 룰의 근거가 있음
 observe    : 그 밖 (약한 근거만, 또는 AI 증거 1개만)
 ```
 디코이를 더 엄격하게 보는 것(디코이 + 빠른 토큰 재사용 또는 AI 증거 → ai_agent, 디코이만 → ai_suspect)은 흐름 탐지기를 붙일 때(2단계) 정합니다.

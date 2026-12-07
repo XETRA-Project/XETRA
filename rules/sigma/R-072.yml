@@ -8,7 +8,7 @@ references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_user_agents.toml
 author: 클로드
 date: 2026-11-30
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.marker
   - attack.reconnaissance
@@ -26,7 +26,7 @@ detection:
   sel_ours:
     user_agent: 'Mozilla/5.0 recon'
   sel_scanner:
-    user_agent|re: '(?i)(commix/|feroxbuster/|fuzz faster u fool|^fuzz|gobuster/|nikto|nmap|recon-ng/v|sqlmap/|whatweb/|wfuzz/|wpscan|zgrab/|nessus|masscan|dirbuster|dirsearch|hydra|w3af|arachni|skipfish|openvas|acunetix|nuclei)'
+    user_agent|re: '(?i)(commix/|feroxbuster/|ffuf/|fuzz faster u fool|^fuzz|gobuster/|nikto|nmap|recon-ng/v|sqlmap/|whatweb/|wfuzz/|wpscan|zgrab/|nessus|masscan|dirbuster|dirsearch|hydra|w3af|arachni|skipfish|openvas|acunetix|nuclei)'
   condition: sel_ours or sel_scanner
 falsepositives: [회사가 허가한 취약점 점검]
 level: medium
