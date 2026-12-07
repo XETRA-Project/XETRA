@@ -73,6 +73,11 @@
 .dash .track {display: grid; gap: 14px; position: relative;}
 .dash .step {display: grid; grid-template-columns: 13px 1fr; gap: 2px 12px; position: relative;}
 .dash .step time {grid-column: 2; font: 400 12px var(--font-mono); color: var(--muted);}
+/* 앞 단계와 같은 시각 (Story.tsx): 가로 배치에서는 점 높이를 맞추려 자리만 남기고, 세로 배치에서는 줄을 접음. 화면 읽기 프로그램은 그대로 읽음 */
+.dash .step time.same {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;}
+@media (min-width: 768px) {
+  .dash .step time.same {position: static; width: auto; height: auto; overflow: visible; clip-path: none; color: transparent; user-select: none;}
+}
 .dash .step i {grid-row: 1 / span 3; width: 13px; height: 13px; border-radius: 50%; margin-top: 3px; border: 1.5px solid var(--muted); background: var(--card); position: relative;}
 .dash .step.decoy i {background: var(--accent); border-color: var(--accent);}
 .dash .step.link i {border-color: var(--accent);}

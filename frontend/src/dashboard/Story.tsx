@@ -67,9 +67,11 @@ export function StoryCard({ inc, story, now }: { inc: Incident | null; story: St
             onFocus={(e) => { const st = (e.target as HTMLElement).closest<HTMLElement>(".step"); if (st) placeTip(st); }}>
           {steps.map((s, k) => {
             const t = tip(s);
+            // 앞 단계와 시각이 초까지 같으면 글자를 한 번만 보이게 (자리와 화면 읽기 프로그램용 글자는 남김)
+            const same = k > 0 && clock(steps[k - 1].time, true) === clock(s.time, true);
             return (
               <li key={k} className={`step ${kindOf(s)}`} tabIndex={0} aria-describedby={`tip-${k}`}>
-                <time dateTime={s.time}>{clock(s.time, true)}</time>
+                <time dateTime={s.time} className={same ? "same" : undefined}>{clock(s.time, true)}</time>
                 <i aria-hidden="true" />
                 <b>{s.type === "verdict" ? `${ACTOR_NAME[s.actor]} · ${euro(STAGE_NAME[s.stage])} 판정` : s.title}</b>
                 <p className="tip" role="tooltip" id={`tip-${k}`}>
