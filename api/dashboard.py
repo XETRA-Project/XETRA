@@ -1,7 +1,8 @@
 """대시보드(상황판) API. 형식과 계산 방법은 docs/DASHBOARD.md 3절
 
     GET /api/dashboard?range=15m|1h|24h|7d
-    GET /api/incidents/{id}/storyline?limit=5
+    GET /api/incidents/{id}/storyline?limit=5&verdicts=2   상황판은 기본값, 사건 페이지는 전부
+    GET /api/incidents/{id}/hits?kind=&title=&limit=20      사건 페이지에서 근거 묶음을 펼칠 때
     GET /api/pipeline                       왼쪽 메뉴의 처리 상태 (가벼움)
 
 읽기만 한다. 로그 값(경로, matched 값)은 그대로 돌려주므로 화면은 텍스트로만 출력해야 함.
@@ -159,7 +160,8 @@ def dashboard(rng: Range = Query("1h", alias="range"), conn=Depends(_get_conn)):
 
 
 @router.get("/api/incidents/{incident_id}/storyline")
-def storyline(incident_id: int, limit: int = Query(5, ge=1, le=30), conn=Depends(_get_conn)):
+def storyline(incident_id: int, limit: int = Query(5, ge=1, le=100), verdicts: int = Query(2, ge=0, le=100),
+              conn=Depends(_get_conn)):
     cur = conn.cursor()
     cur.execute("SELECT 1 FROM incidents WHERE id = %s", (incident_id,))
     if not cur.fetchone():
@@ -174,6 +176,7 @@ def storyline(incident_id: int, limit: int = Query(5, ge=1, le=30), conn=Depends
               (array_agg(d.detector ORDER BY d.time, d.id))[1] AS detector,
               (array_agg(d.log_id ORDER BY d.time, d.id))[1] AS log_id,
               (array_agg(d.matched ORDER BY d.time, d.id))[1] AS matched,
+              array_agg(DISTINCT d.rule_id) AS rule_ids, array_agg(DISTINCT d.detector) AS detectors,
               (array_agg(host(d.linked_ip) ORDER BY d.time, d.id) FILTER (WHERE d.linked_ip IS NOT NULL))[1] AS linked_ip
             FROM detections d WHERE d.incident_id = %s GROUP BY d.kind, d.title""",
         (incident_id,))
@@ -193,16 +196,42 @@ def storyline(incident_id: int, limit: int = Query(5, ge=1, le=30), conn=Depends
         detail = {"field": "path", "value": path} if path else g["matched"]
         steps.append({"type": "evidence", "time": g["time"], "last_time": g["last_time"], "count": g["count"],
                       "kind": g["kind"], "title": g["title"], "grade": g["grade"], "signal": g["signal"],
-                      "detector": g["detector"], "detail": detail, "linked_ip": g["linked_ip"]})
+                      "detector": g["detector"], "detail": detail, "linked_ip": g["linked_ip"],
+                      "matched": g["matched"], "rule_ids": g["rule_ids"], "detectors": g["detectors"]})
 
-    # 판정 변화: 사건 시작이나 행위자·진행 단계가 바뀐 줄, 최근 2개
-    cur.execute(
-        """SELECT time, actor, stage, severity FROM incident_history
-           WHERE incident_id = %s AND (prev_actor IS NULL OR prev_actor <> actor OR prev_stage <> stage)
-           ORDER BY time DESC, id DESC LIMIT 2""", (incident_id,))
-    for h in cur.fetchall():
-        steps.append({"type": "verdict", **h})
+    # 판정 변화: 사건 시작이나 행위자·진행 단계가 바뀐 줄, 최근 것부터 verdicts 개.
+    # trigger: 그 판정을 바꾼 근거(detection_id)의 묶음
+    if verdicts:
+        cur.execute(
+            """SELECT h.id, h.time, h.prev_actor, h.prev_stage, h.prev_severity, h.actor, h.stage, h.severity,
+                      h.reason, h.alerted_at, d.kind AS trigger_kind, d.title AS trigger_title
+               FROM incident_history h LEFT JOIN detections d ON d.id = h.detection_id
+               WHERE h.incident_id = %s AND (h.prev_actor IS NULL OR h.prev_actor <> h.actor OR h.prev_stage <> h.stage)
+               ORDER BY h.time DESC, h.id DESC LIMIT %s""", (incident_id, verdicts))
+        for h in cur.fetchall():
+            kind, title = h.pop("trigger_kind"), h.pop("trigger_title")
+            steps.append({"type": "verdict", **h, "trigger": {"kind": kind, "title": title} if title else None})
 
     # 같은 시각이면 근거를 판정보다 앞에
     steps.sort(key=lambda s: (s["time"], 0 if s["type"] == "evidence" else 1))
     return {"incident_id": incident_id, "steps": steps}
+
+
+@router.get("/api/incidents/{incident_id}/hits")
+def hits(incident_id: int, kind: str = Query(..., max_length=100), title: str = Query(..., max_length=300),
+         limit: int = Query(20, ge=1, le=200), conn=Depends(_get_conn)):
+    """근거 묶음(kind + title) 하나의 근거와, 근거가 가리키는 로그 줄의 요청 정보. 시각 순"""
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM incidents WHERE id = %s", (incident_id,))
+    if not cur.fetchone():
+        raise HTTPException(404, "사건을 찾을 수 없습니다")
+    cur.execute("SELECT count(*) AS n FROM detections WHERE incident_id = %s AND kind = %s AND title = %s",
+                (incident_id, kind, title))
+    total = cur.fetchone()["n"]
+    cur.execute(
+        """SELECT d.id, d.time, d.log_id, d.matched, l.method, l.path, l.query, l.status
+           FROM detections d LEFT JOIN logs l ON l.id = d.log_id
+           WHERE d.incident_id = %s AND d.kind = %s AND d.title = %s
+           ORDER BY d.time, d.id LIMIT %s""",
+        (incident_id, kind, title, limit))
+    return {"total": total, "items": cur.fetchall()}

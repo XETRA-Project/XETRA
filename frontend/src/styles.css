@@ -1,4 +1,4 @@
-/* 뼈대 때 만든 사건 목록·상세 화면의 스타일. 사건 페이지를 새로 만들기 전까지 .legacy 안에서만 적용됨
+/* 뼈대 때 만든 사건 목록 화면의 스타일 (사건 페이지는 incident/incident.css). 목록을 새로 만들기 전까지 .legacy 안에서만 적용됨
    색은 새 변수(theme.css)를 빌려 씀 */
 .legacy { --text: var(--ink); --critical: var(--crit); --medium: var(--med); --low: var(--muted);
   --info: color-mix(in oklab, var(--muted) 50%, var(--card)); --decoy: var(--accent); }

@@ -1,4 +1,4 @@
-import type { DashboardData, Range, Storyline } from "./dashboard/types";
+import type { DashboardData, Hits, Range, Storyline } from "./dashboard/types";
 import type { Incident, IncidentDetail, IncidentList, Pipeline, Status } from "./types";
 import * as mock from "./mock";
 
@@ -45,7 +45,15 @@ export function listOpenIncidents(): Promise<IncidentList> {
   return req("/api/incidents?open=true&limit=200");
 }
 
-export function getStoryline(id: number): Promise<Storyline> {
-  if (mock.isMock) return fake(() => mock.mockStoryline(id));
-  return req(`/api/incidents/${id}/storyline`);
+// 상황판: 근거 묶음 5개 + 판정 변화 2개. 사건 페이지(full): 전부
+export function getStoryline(id: number, full = false): Promise<Storyline> {
+  if (mock.isMock) return fake(() => (full ? mock.mockStoryline(id, 100, 100) : mock.mockStoryline(id)));
+  return req(`/api/incidents/${id}/storyline${full ? "?limit=100&verdicts=100" : ""}`);
+}
+
+// 사건 페이지에서 근거 묶음 한 줄을 펼칠 때
+export function getHits(id: number, kind: string, title: string, limit: number): Promise<Hits> {
+  if (mock.isMock) return fake(() => mock.mockHits(id, kind, title, limit));
+  const q = new URLSearchParams({ kind, title, limit: String(limit) });
+  return req(`/api/incidents/${id}/hits?${q}`);
 }

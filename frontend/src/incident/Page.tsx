@@ -1,0 +1,195 @@
+// 사건 페이지 (docs/DASHBOARD.md 5절): 요약 · 대응 상태 · 판정 단계별 스토리라인 · 대상 · 근거 로그
+// 열린 사건은 5초마다 갱신. 펼친 줄과 쓰던 메모는 갱신해도 그대로. 모든 로그 값은 텍스트로만 출력
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getIncident, getPipeline, getStoryline, updateIncident } from "../api";
+import { Icon } from "../icons";
+import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } from "../labels";
+import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
+import type { EvidenceStep, Storyline } from "../dashboard/types";
+import type { IncidentDetail, Status } from "../types";
+import { dur, IncidentStory } from "./Story";
+import "./incident.css";
+
+const REFRESH_MS = 5000;
+const TARGETS_SHOWN = 16;
+
+export default function IncidentPage({ id }: { id: number }) {
+  const [data, setData] = useState<IncidentDetail | null>(null);
+  const [story, setStory] = useState<Storyline | null>(null);
+  const [now, setNow] = useState(() => new Date().toISOString());
+  const [error, setError] = useState("");
+  const [missing, setMissing] = useState(false);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState("");
+  const noteReady = useRef(false);   // 메모는 처음 불러올 때와 저장한 뒤에만 서버 값으로 채움 (쓰는 중에 갱신이 덮지 않게)
+
+  const load = useCallback(() => Promise.all([getIncident(id), getStoryline(id, true), getPipeline().catch(() => null)])
+    .then(([d, s, p]) => {
+      setData(d); setStory(s); setError(""); setNow(p?.now ?? new Date().toISOString());
+      if (!noteReady.current) { setNote(d.incident.note ?? ""); noteReady.current = true; }
+      return d;
+    })
+    .catch((e) => {
+      const msg = String(e.message ?? e);
+      if (msg.includes("찾을 수 없습니다")) setMissing(true);
+      setError(msg);
+      return null;
+    }), [id]);
+
+  const closed = data?.incident.closed ?? false, loaded = data !== null;
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!loaded || closed || missing) return;
+    const t = setInterval(load, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [load, loaded, closed, missing]);
+
+  const save = (status: Status) => {
+    setSaving(true); setSaved("");
+    updateIncident(id, status, note)
+      .then(() => { noteReady.current = false; return load(); })
+      .then(() => setSaved(`저장함: ${STATUS_NAME[status]} · ${clock(new Date().toISOString(), true)}`))
+      .catch((e) => setError(String(e.message ?? e)))
+      .finally(() => setSaving(false));
+  };
+
+  const head = (
+    <div className="page-head">
+      <a className="back" href="#/incidents"><Icon name="chevronLeft" size={16} />사건 목록</a>
+      <h1>사건 #{id}</h1>
+      <span className="spacer" />
+      {data && (
+        <span className={`live${closed ? " paused" : error ? " stale" : ""}`}>
+          <i aria-hidden="true" />{closed ? "닫힌 사건 · 갱신 안 함" : error ? "연결 끊김 · 다시 시도 중" : "실시간 · 5초마다 갱신"}
+        </span>
+      )}
+    </div>
+  );
+
+  if (!data || !story) {
+    return (
+      <div className="dash inc">
+        {head}
+        {missing ? <p className="banner"><Icon name="alert" size={18} />사건 #{id}을(를) 찾을 수 없습니다.</p>
+          : error ? <p className="banner"><Icon name="alert" size={18} />불러오지 못했습니다: {error}</p>
+          : <div className="skeleton" aria-label="불러오는 중" />}
+      </div>
+    );
+  }
+
+  const inc = data.incident;
+  const groups = story.steps.filter((s): s is EvidenceStep => s.type === "evidence");
+  const hits = groups.reduce((a, g) => a + g.count, 0);
+  const span = (new Date(inc.last_seen).getTime() - new Date(inc.first_seen).getTime()) / 1000;
+
+  return (
+    <div className="dash inc">
+      {head}
+      {error && <p className="banner" role="status"><Icon name="alert" size={18} />{error}</p>}
+      <div className="cols">
+        <section className="sum" aria-labelledby="sum-title">
+          <div className="sum__head">
+            <SevChip sev={inc.severity} />
+            <h2 id="sum-title">{isAi(inc.actor) && <AiTag />}{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}</h2>
+            <span className={`status st-${inc.status}`}>{STATUS_NAME[inc.status]}</span>
+            {inc.closed && <span className="status">닫힘 {fmtTime(inc.closed_at)}</span>}
+          </div>
+          <div className="facts">
+            <span>출처<span className="mono">{inc.ip}</span></span>
+            {inc.linked_ips.length > 0 && <span>연결된 IP<span className="mono">{inc.linked_ips.join(", ")}</span></span>}
+            <span>근거<b>{ko(hits)}건 · {groups.length}종</b></span>
+            <span>시작<b>{fmtTime(inc.first_seen)}</b></span>
+            <span>마지막 활동<b>{ago(inc.last_seen, now)}</b></span>
+            <span>진행 시간<b>{dur(span)}</b></span>
+            <span>점수<b>{inc.score}</b></span>
+          </div>
+          <p className="reason"><b>판정 이유</b>{inc.reason ?? "-"}</p>
+        </section>
+
+        <section className="card state" aria-labelledby="state-title">
+          <header><h2 id="state-title">대응 상태</h2><span className="muted">단추를 누르면 메모와 함께 저장</span></header>
+          <div className="state__body">
+            <div className="seg" role="group" aria-label="상태 고르기">
+              {STATUSES.map((s) => (
+                <button key={s} type="button" aria-pressed={s === inc.status} disabled={saving} onClick={() => save(s)}>{STATUS_NAME[s]}</button>
+              ))}
+            </div>
+            <label htmlFor="inc-note">메모</label>
+            <textarea id="inc-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="조사하면서 알게 된 것 (선택)" />
+            <p className="hint" aria-live="polite">{saving ? "저장하는 중…" : saved}</p>
+          </div>
+        </section>
+      </div>
+
+      <IncidentStory id={id} story={story} closed={inc.closed} lastSeen={inc.last_seen} />
+      <Targets targets={inc.targets} />
+      <Logs data={data} />
+    </div>
+  );
+}
+
+function Targets({ targets }: { targets: IncidentDetail["incident"]["targets"] }) {
+  const [all, setAll] = useState(false);
+  const { attacked, decoy } = splitTargets(targets);
+  const shown = all ? attacked : attacked.slice(0, TARGETS_SHOWN);
+  const capped = targets.length >= 50;   // 판정은 대상을 50곳까지만 기록 (worker/judge.py MAX_TARGETS)
+  return (
+    <section className="card" aria-labelledby="targets-title">
+      <header><h2 id="targets-title">대상</h2>
+        <span className="muted">공격받은 지점 {attacked.length}곳{capped ? " (50곳까지만 기록)" : ""}{decoy.length ? ` · 미끼 경로 ${decoy.length}곳` : ""}</span></header>
+      <div className="targets">
+        <div>
+          <h3>공격받은 지점</h3>
+          {attacked.length === 0 ? <p className="muted">없음</p> : (
+            <ul className="chips">
+              {shown.map((p) => <li key={p}><code>{p}</code></li>)}
+              {attacked.length > TARGETS_SHOWN && (
+                <li><button type="button" className="more-n" aria-expanded={all} onClick={() => setAll(!all)}>
+                  {all ? "접기" : `+${attacked.length - TARGETS_SHOWN}곳 더 보기`}</button></li>
+              )}
+            </ul>
+          )}
+        </div>
+        {decoy.length > 0 && (
+          <div>
+            <h3>미끼 경로 <span>(페이지를 읽어야만 알 수 있는 경로. 공격받은 지점이 아님)</span></h3>
+            <ul className="chips">{decoy.map((p) => <li key={p}><code>{p}</code></li>)}</ul>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Logs({ data }: { data: IncidentDetail }) {
+  const { logs } = data, total = data.logs_total ?? logs.length;
+  return (
+    <section className="card" aria-labelledby="logs-title">
+      <header><h2 id="logs-title">근거 로그</h2>
+        <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 처음 ${ko(logs.length)}줄` : ""}</span></header>
+      {logs.length === 0 ? <p className="empty">근거가 가리키는 로그 줄이 없습니다.</p> : (
+        <div className="logs table-wrap">
+          <table>
+            <thead><tr><th scope="col">시간</th><th scope="col">IP</th><th scope="col">요청</th><th scope="col">응답</th><th scope="col">User-Agent</th></tr></thead>
+            <tbody>
+              {logs.map((l) => (
+                <tr key={l.id}>
+                  <td className="mono">{fmtTime(l.time, false)}</td>
+                  <td className="mono">{l.ip ?? "-"}</td>
+                  <td>
+                    <code>{l.method ?? ""} {l.path ?? ""}{l.query ? `?${l.query}` : ""}</code>
+                    {l.decoy && <span className="decoy-chip">디코이 접근</span>}
+                    <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
+                  </td>
+                  <td className={`mono${l.status && l.status >= 400 ? " bad" : ""}`}>{l.status ?? "-"}</td>
+                  <td className="ua">{l.user_agent ?? "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

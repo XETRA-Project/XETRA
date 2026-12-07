@@ -53,8 +53,29 @@ export interface EvidenceStep {
   detector: string;
   detail: Matched | null;
   linked_ip: string | null;
+  // 사건 페이지용 (상황판은 안 씀)
+  matched?: Matched | null;
+  rule_ids?: string[];
+  detectors?: string[];
 }
 
-export interface VerdictStep { type: "verdict"; time: string; actor: Actor; stage: Stage; severity: Severity }
+export interface VerdictStep {
+  type: "verdict"; time: string; actor: Actor; stage: Stage; severity: Severity;
+  // 사건 페이지용 (상황판은 안 씀)
+  id?: number;
+  prev_actor?: Actor | null;
+  prev_stage?: Stage | null;
+  prev_severity?: Severity | null;
+  reason?: string | null;
+  alerted_at?: string | null;
+  trigger?: { kind: string; title: string } | null;   // 판정을 바꾼 근거 묶음
+}
 
 export interface Storyline { incident_id: number; steps: (EvidenceStep | VerdictStep)[] }
+
+// GET /api/incidents/{id}/hits: 근거 묶음 하나의 근거와 그 로그 줄
+export interface Hit {
+  id: number; time: string; log_id: number | null; matched: Matched | null;
+  method: string | null; path: string | null; query: string | null; status: number | null;
+}
+export interface Hits { total: number; items: Hit[] }
