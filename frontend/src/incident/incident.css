@@ -86,6 +86,7 @@
 .inc .ev.link .dot::after {content: ""; position: absolute; inset: 2.5px; border-radius: 50%; background: var(--accent);}
 .inc .ev.attack .dot {background: var(--crit); border-color: var(--crit);}
 .inc .sig {font-size: 12px;}
+.inc .ev__row .el {font-size: 12.5px; color: var(--text-2); white-space: nowrap;}
 .inc .sig.is-ai {background: var(--hl); color: var(--hl-ink);}
 .inc .trig {font-size: 12px; font-weight: 600; padding: 0 8px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--accent) 60%, transparent); color: var(--accent); white-space: nowrap;}
 

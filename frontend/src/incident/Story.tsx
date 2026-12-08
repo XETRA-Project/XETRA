@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { ACTOR_NAME, DETECTOR_NAME, GRADE_NAME, SEVERITY_NAME, STAGE_NAME, valueText } from "../labels";
 import { clock, euro, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Hit, Hits, Storyline, VerdictStep } from "../dashboard/types";
+import type { Matched } from "../types";
 import { Mark, partsOf, Req } from "./highlight";
 
 const REF_KINDS = new Set(["scanner_ua", "profile"]);   // 무게가 작은 근거: 단계 안에서 접어 둠
@@ -29,6 +30,19 @@ export function dur(seconds: number): string {
   const h = Math.floor(m / 60);
   if (h < 24) return m % 60 ? `${h}시간 ${m % 60}분` : `${h}시간`;
   return h % 24 ? `${Math.floor(h / 24)}일 ${h % 24}시간` : `${Math.floor(h / 24)}일`;
+}
+
+// R-094 근거(matched.field = bait_reuse_verified)의 발급 후 걸린 시간. 없거나 다른 근거면 null
+const FAST_REUSE_S = 10;   // 이 시간 이하면 강조: 사람이 읽고 옮겨 적기 어려운 속도
+function reuseOf(m: Matched | null | undefined): { sec: number; req: string | null } | null {
+  if (m?.field !== "bait_reuse_verified" || typeof m.elapsed_seconds !== "number") return null;
+  return { sec: m.elapsed_seconds, req: typeof m.issued_request_id === "string" ? m.issued_request_id : null };
+}
+// "1.8초", "42초", 1분 넘으면 dur()과 같게
+const secText = (s: number) => (s < 60 ? `${Math.round(Math.max(0, s) * 10) / 10}초` : dur(s));
+function Elapsed({ sec }: { sec: number }) {
+  const t = `발급 후 ${secText(sec)}`;
+  return sec <= FAST_REUSE_S ? <mark className="hit">{t}</mark> : <span>{t}</span>;
 }
 
 // 상황판 스토리라인과 같은 점 모양
@@ -157,7 +171,7 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
 }) {
   const panel = `ev-${e.kind}-${e.title}`.replace(/[^\w가-힣-]/g, "_");
   const path = e.detail?.field === "path" ? valueText(e.detail.value) : null;
-  const m = e.matched;
+  const m = e.matched, reuse = reuseOf(m);
   const showMatched = m && !(m.field === "path" && valueText(m.value) === path);
   const next = state ? HIT_STEPS.find((n) => n > state.limit) : undefined;
   return (
@@ -169,6 +183,7 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
         <span className="t"><b>{e.title}</b>
           {e.signal && <span className={`sig${e.signal.startsWith("AI") ? " is-ai" : ""}`}>{e.signal}</span>}
           {trigger && <span className="trig">판정을 바꿈</span>}
+          {reuse && <span className="el"><Elapsed sec={reuse.sec} /></span>}
         </span>
         <code className="p">{path ?? (e.detail ? `${e.detail.field} = ${valueText(e.detail.value)}` : "-")}</code>
         <span className="n"><b>{ko(e.count)}회</b>{e.count > 1 && <span className="muted"> · 마지막 {clock(e.last_time, true)}</span>}</span>
