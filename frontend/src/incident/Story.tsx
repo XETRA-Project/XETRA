@@ -192,7 +192,9 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
         <div className="ev__more" id={panel}>
           <dl className="kv">
             {path && <><dt>경로</dt><dd><code>{path}</code></dd></>}
-            {showMatched && <><dt>걸린 값</dt><dd><span className="muted">{FIELD_NAME[m!.field] ?? m!.field} = </span><code>{valueText(m!.value)}</code></dd></>}
+            {showMatched && <><dt>걸린 값</dt><dd><span className="muted">{FIELD_NAME[m!.field] ?? m!.field} = </span><code>{valueText(m!.value)}</code>
+              {reuse && <><span className="muted"> · 발급 요청 </span><code>{reuse.req ?? "-"}</code><span className="muted"> · </span><Elapsed sec={reuse.sec} />
+                {e.count > 1 && <span className="muted"> (처음 걸린 요청 기준)</span>}</>}</dd></>}
             {e.linked_ip && <><dt>연결된 IP</dt><dd><code>{e.linked_ip}</code> <span className="muted">이 미끼 토큰을 처음 받아 간 IP</span></dd></>}
             <dt>걸린 시각</dt><dd>{e.count > 1 ? `${clock(e.time, true)} ~ ${clock(e.last_time, true)} · ${ko(e.count)}회` : `${clock(e.time, true)} · 1회`}</dd>
             <dt>탐지</dt><dd>{(e.detectors ?? [e.detector]).map((d) => DETECTOR_NAME[d] ?? d).join(", ")} · 강도 {GRADE_NAME[e.grade]}
