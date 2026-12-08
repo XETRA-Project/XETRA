@@ -148,6 +148,7 @@
 .dash .next .pick:hover {background: var(--fill);}
 .dash .next .pick:focus-visible {outline-offset: -3px;}
 .dash .next .who {font-size: 15px; font-weight: 600;}
+.dash .next .who .num {margin-right: 8px; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted);}
 .dash .next .ev {grid-column: 2; font-size: 13.5px; color: var(--muted);}
 .dash .next .ip {text-align: right;}
 .dash .next .ago {grid-column: 3; text-align: right; font-size: 13px; color: var(--muted); white-space: nowrap;}

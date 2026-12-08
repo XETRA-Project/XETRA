@@ -20,11 +20,12 @@
 .legacy .list {padding: 12px 8px;}
 .legacy .list h2 {padding: 0 10px;}
 .legacy .empty {padding: 4px 10px; margin: 0;}
-.legacy .row {display: grid; grid-template-columns: 56px 190px minmax(120px, 1.2fr) minmax(120px, 1fr) 230px 110px; gap: 12px; align-items: center; width: 100%; padding: 10px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer;}
+.legacy .row {display: grid; grid-template-columns: 56px 230px minmax(120px, 1.2fr) minmax(120px, 1fr) 230px 110px; gap: 12px; align-items: center; width: 100%; padding: 10px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer;}
 .legacy .row:hover {background: var(--fill-2);}
 .legacy .row.closed {opacity: .55;}
 .legacy .row > span {overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
 .legacy .c-who {font-weight: 600;}
+.legacy .c-who .num {margin-right: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted);}   /* 사건 번호: 대시보드 열린 사건과 같은 자리(심각도 뒤) */
 .legacy .c-target {font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;}
 .legacy .c-st {display: flex; gap: 6px; justify-content: flex-end;}
 .legacy .fold {border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; padding: 4px 10px; color: var(--text);}
