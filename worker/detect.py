@@ -161,6 +161,13 @@ def _window(cur, rules: Rules, row: dict) -> list:
     return out
 
 
+def _recent_single(cur, rule, row: dict) -> bool:
+    """xetra.dedupe가 있는 단건 룰: 같은 룰·같은 IP로 dedupe초 안에 이미 쓴 근거가 있는가 (미끼 경로 밑을 수천 번 두드려도 근거는 10분에 1건)"""
+    cur.execute("SELECT 1 FROM detections WHERE rule_id = %s AND ip = %s AND time >= %s AND time <= %s LIMIT 1",
+                (rule.name, row["ip_obj"], row["time"] - timedelta(seconds=rule.dedupe), row["time"]))
+    return cur.fetchone() is not None
+
+
 def _recent_alert(cur, c, row: dict, key: str) -> bool:
     """같은 (상관 룰, 묶음 값)으로 timespan 안에 이미 쓴 근거가 있는가"""
     cur.execute("SELECT 1 FROM detections WHERE rule_id = %s AND ip = %s AND matched->>'value' = %s "
@@ -221,6 +228,8 @@ def _detect_row(cur, rules: Rules, row: dict) -> int:
         if m is not None:
             hits[rule.name] = m
             if rule.meta is not None:
+                if rule.dedupe and _recent_single(cur, rule, row):
+                    continue
                 linked = _linked_ip(cur, row) if rule.kind == "decoy" else None
                 if rule.name == "xetra_r094_verified_bait_reuse":
                     m = bait_evidence

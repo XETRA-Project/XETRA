@@ -328,6 +328,7 @@ class Rule:
     meta: object            # (detector, kind, grade) 또는 None
     selections: dict = field(repr=False)
     condition: object = field(repr=False)
+    dedupe: int = 0         # xetra.dedupe(초): 같은 IP로 이 시간 안에 쓴 근거가 있으면 다시 쓰지 않음. 0 = 요청마다
 
     @property
     def detector(self):
@@ -393,7 +394,7 @@ def from_dict(doc: dict):
         raise RuleError(f"{name}: detection/condition이 없음")
     sels = {k: compile_selection(v) for k, v in det.items()}
     return Rule(name, _title(doc, xetra), xetra.get("signal", ""), level, meta, sels,
-                compile_condition(cond, list(sels)))
+                compile_condition(cond, list(sels)), secs(xetra["dedupe"]) if xetra.get("dedupe") else 0)
 
 
 def load_rules(rules_dir: str):
