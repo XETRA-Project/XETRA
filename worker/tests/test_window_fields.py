@@ -78,37 +78,53 @@ def test_redirect_other_ip_does_not_count():
     assert not any(marked(rows, "redirect_bypass_retry"))
 
 
-# ---- 실제 탐지 진입점: DB에서 읽은 최근 요청으로 계산하고 룰이 걸림
+# ---- 실제 탐지 진입점: DB에서 읽은 최근 요청으로 필드를 계산하고, R-043은 (IP, 경로)마다 10분에 한 번만 알림
 
 class Cursor:
-    def __init__(self, recent):
-        self.recent, self.calls, self.rowcount, self._last = recent, [], 1, []
+    def __init__(self, recent, db_row, alerted=False):
+        self.recent, self.db_row, self.alerted = recent, db_row, alerted
+        self.calls, self.rowcount, self._all, self._one = [], 1, [], None
 
     def execute(self, sql, params):
         self.calls.append((sql, params))
-        if sql.startswith("SELECT status FROM logs"):
-            self._last = [(s,) for s in self.recent]
-        else:
-            self._last = []
+        self._all, self._one = [], None
+        if sql.startswith("SELECT status FROM logs"):          # window_fields: 같은 IP·경로 최근 응답 코드
+            self._all = [(s,) for s in self.recent]
+        elif sql.startswith("SELECT id, time"):                 # _window: 상관룰용 최근 요청 (지금 줄만)
+            self._all = [self.db_row]
+        elif sql.startswith("SELECT 1 FROM detections"):        # _recent_alert
+            self._one = (1,) if self.alerted else None
 
     def fetchall(self):
-        return self._last
+        return self._all
 
     def fetchone(self):
-        return None
+        return self._one
 
 
-def test_detect_row_writes_differential_probe_evidence():
-    loaded = detect.load_rules(str(RULE_DIR))
-    rule = next(r for r in loaded.singles if r.name == "xetra_r043_differential_probe")
+def _login_row():
     now = datetime(2026, 12, 8, tzinfo=timezone.utc)
-    row = {"id": 30, "time": now, "time_unix_s": now.timestamp(), "ip": "192.0.2.9",
-           "ip_obj": ipaddress.ip_address("192.0.2.9"), "method": "POST", "path": "/rest/user/login",
-           "query": "", "status": 500, "raw": {}}
-    cur = Cursor([200, 401, 401, 401, 200, 401, 500, 500])
-    assert detect._detect_row(cur, detect.Rules([rule], []), row) == 1
-    sql, params = cur.calls[0]
-    assert params[1] == "/rest/user/login" and params[2] == now - timedelta(seconds=600)
-    assert cur.calls[-1][1]["kind"] == "sequence"   # AI 증거 (medium)
-    cur = Cursor([200, 200, 304, 304, 200, 200, 404, 404])
-    assert detect._detect_row(cur, detect.Rules([rule], []), row) == 0
+    ip = ipaddress.ip_address("192.0.2.9")
+    row = {"id": 30, "time": now, "time_unix_s": now.timestamp(), "source": "web", "ip": "192.0.2.9",
+           "ip_obj": ip, "method": "POST", "path": "/rest/user/login", "query": "", "status": 500, "raw": {}}
+    db_row = tuple(ip if c == "ip" else row.get(c) for c in detect.LOG_COLUMNS)   # DB에서 다시 읽은 줄 (필드 없음)
+    return now, row, db_row
+
+
+def test_detect_row_writes_one_differential_probe_alert():
+    rules = detect.load_rules(str(RULE_DIR))
+    names = [r.name for r in rules.singles] + [c.name for c in rules.corrs]
+    assert "xetra_r043_differential_probe_hit" in names and "xetra_r043_differential_probe" in names
+    now, row, db_row = _login_row()
+    cur = Cursor([200, 401, 401, 401, 200, 401, 500, 500], db_row)
+    assert detect._detect_row(cur, rules, dict(row)) == 1
+    assert cur.calls[0][1][1] == "/rest/user/login" and cur.calls[0][1][2] == now - timedelta(seconds=600)
+    params = cur.calls[-1][1]
+    assert params["rule_id"] == "xetra_r043_differential_probe" and params["kind"] == "sequence"
+    assert params["matched"].obj == {"field": "ip,path", "value": "192.0.2.9|/rest/user/login"}
+    # 같은 IP·경로로 10분 안에 이미 알림을 썼으면 다시 쓰지 않음
+    cur = Cursor([200, 401, 401, 401, 200, 401, 500, 500], db_row, alerted=True)
+    assert detect._detect_row(cur, rules, dict(row)) == 0
+    # 2xx·3xx·4xx만이면 필드가 거짓이라 알림 없음
+    cur = Cursor([200, 200, 304, 304, 200, 200, 404, 404], db_row)
+    assert detect._detect_row(cur, rules, dict(row)) == 0

@@ -44,7 +44,7 @@ def main():
     if opt['baseline']:   # run_id별로 나눠서 세고 합침 (위장 UA가 브라우저로 분류되지 않게 전부 'tool')
         segs = C.defaultdict(list)
         for p in opt['baseline']:
-            for l in open(p, encoding='utf-8'):
+            for l in open(p, encoding='utf-8', errors='replace'):
                 r = json.loads(l)
                 if r.get('run_id'):
                     segs[r['run_id']].append(l)

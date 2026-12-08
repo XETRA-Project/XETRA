@@ -94,7 +94,8 @@ def secs(s):
 
 
 def run(rules, path):
-    rows = sorted((norm(json.loads(l)) for l in open(path, encoding='utf-8')), key=lambda r: r['time_unix_s'])
+    # 깨진 바이트(예: %c0%af를 풀어 쓴 0xc0)가 든 로그도 읽게 함. 워커 수집(worker/collect.py)도 "replace"로 읽음
+    rows = sorted((norm(json.loads(l)) for l in open(path, encoding='utf-8', errors='replace')), key=lambda r: r['time_unix_s'])
     add_window_fields(rows)
     hits = {i: [r for r in rows if hit(ru, r)] for i, ru in rules.items() if 'detection' in ru}
     res = {}
