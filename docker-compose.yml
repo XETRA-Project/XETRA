@@ -55,6 +55,8 @@ services:
       db: { condition: service_healthy }
     environment:
       DATABASE_URL: postgresql://xetra:xetra@db:5432/xetra
+    volumes:
+      - ./rules:/app/rules:ro                 # 룰 정보 API (api/rules.py)가 시작할 때 읽음
     ports:
       - "${API_PORT:-8000}:8000"
 

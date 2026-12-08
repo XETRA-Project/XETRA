@@ -4,7 +4,7 @@ import Shell, { type Section } from "./Shell";
 import Dashboard from "./pages/Dashboard";
 import IncidentPage from "./incident/Page";
 import IncidentList from "./pages/IncidentList";
-import Placeholder from "./pages/Placeholder";
+import Rules from "./pages/Rules";
 import Settings from "./pages/Settings";
 import "./theme.css";
 import "./shell.css";
@@ -29,7 +29,7 @@ function route(h: string): { section: Section; title: string; page: JSX.Element 
   if (detail) return { section: "incidents", title: `Incident #${detail[1]}`, page: <IncidentPage key={detail[1]} id={Number(detail[1])} /> };
   // 사건 목록은 아직 뼈대 때 화면 (.legacy)
   if (h.startsWith("#/incidents")) return { section: "incidents", title: "Incidents", page: <div className="legacy"><IncidentList onOpen={(id) => go(`#/incidents/${id}`)} /></div> };
-  if (h.startsWith("#/rules")) return { section: "rules", title: "Rules", page: <Placeholder title="탐지 룰" note="룰 목록과 걸린 횟수를 보는 화면입니다. 상황판 다음에 만듭니다." /> };
+  if (h.startsWith("#/rules")) return { section: "rules", title: "Rules", page: <Rules /> };
   if (h.startsWith("#/settings")) return { section: "settings", title: "Settings", page: <Settings /> };
   return { section: "dashboard", title: "Dashboard", page: <Dashboard /> };
 }

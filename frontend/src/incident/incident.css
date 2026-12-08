@@ -6,6 +6,8 @@
 .inc code {font-family: var(--font-mono); font-size: 12.5px; letter-spacing: -0.01em; overflow-wrap: anywhere;}
 .inc .table-wrap {overflow-x: auto;}
 .inc .bad {color: var(--crit); font-weight: 500;}
+/* 걸린 값 강조 (incident/highlight.tsx): 기존 강조색(--hl) 그대로. 줄이 바뀌어도 칸마다 모서리 유지 */
+.inc mark.hit {background: var(--hl); color: var(--hl-ink); border-radius: 3px; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone;}
 
 /* 1·2. 요약 + 대응 상태 */
 .inc .cols {display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr);}
@@ -107,7 +109,7 @@
 .inc .hits th {text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 2px 12px 4px 0;}
 .inc .hits td {padding: 5px 12px 5px 0; border-top: 1px solid var(--line); vertical-align: top; font-family: var(--font-mono); white-space: nowrap;}
 .inc .hits td.req {white-space: normal; overflow-wrap: anywhere; min-width: 160px;}
-/* 긴 쿼리는 두 줄까지만 (전체 값은 위의 "걸린 값"과 근거 로그 원본에 있음) */
+/* 긴 쿼리는 두 줄까지만 (전체 값은 위의 "걸린 값"과 "근거가 가리킨 요청"의 원본에 있음) */
 .inc .hits td.req span {display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;}
 .inc .hits th:last-child, .inc .hits td:last-child {text-align: right; padding-right: 0;}
 .inc .hits .err {color: var(--crit); font-size: 13px;}
@@ -142,12 +144,23 @@
 .inc .chips .more-n {min-height: 28px; padding: 0 10px; border-radius: 6px; border: 1px dashed var(--line-2); background: none; font-size: 12.5px; color: var(--muted);}
 .inc .chips .more-n:hover {color: var(--ink); background: var(--fill);}
 
-/* 5. 근거 로그 */
+/* Rules 화면 (pages/Rules.tsx): 스토리라인 단계(.chap)·kv 표를 그대로 쓰고 간격만 맞춤 (번호 원이 없어 들여쓰기 없음) */
+.inc .rules .chap .why {margin-left: 0;}
+.inc .rules .kv {margin: 10px 0 8px;}
+.inc .rules .refs {margin: 0;}
+.inc .rules .refs > .chap {padding: 12px 14px 8px;}
+.inc .refs-list {display: grid; gap: 2px;}
+.inc .refs-list a {color: var(--accent); text-underline-offset: 3px;}
+.inc .refs-list a code {color: inherit;}
+
+/* 5. 근거가 가리킨 요청 (예전 이름 "근거 로그") */
+.inc .logs-note {flex-basis: 100%;}   /* 제목 줄 아래 한 줄 안내 */
 .inc .logs {padding: 0 24px 20px;}
 .inc .logs table {width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px;}
 .inc .logs th {text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 12px 6px 0; white-space: nowrap;}
 .inc .logs td {padding: 7px 12px 7px 0; border-top: 1px solid var(--line); vertical-align: top;}
 .inc .logs .ua {max-width: 280px; color: var(--muted); overflow-wrap: anywhere;}
+.inc .logs .rules {min-width: 120px; max-width: 220px; font-size: 12.5px;}   /* 걸린 근거 제목 (detections의 log_id로 찾음) */
 .inc .logs details summary {font-size: 12.5px; color: var(--muted); min-height: 24px;}
 .inc .logs pre {margin: 6px 0 0; padding: 8px; border-radius: 6px; background: var(--fill); border: 1px solid var(--line); font: 12px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 720px;}
 .inc .decoy-chip {display: inline-block; margin-left: 6px; font-size: 11.5px; font-weight: 600; padding: 0 7px; border-radius: 999px; background: color-mix(in oklab, var(--accent) 16%, var(--card)); color: var(--accent); white-space: nowrap;}

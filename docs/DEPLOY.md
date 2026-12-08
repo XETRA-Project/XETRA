@@ -54,7 +54,7 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | `STATIC_DIR` | API가 내보낼 빌드한 화면 폴더. 비우면 화면을 내보내지 않음 | 비움 | `/app/web` (이미지에 들어 있음) | `api/Dockerfile.web` |
 | `DB_MEM`, `WORKER_MEM`, `WEB_MEM` | 컨테이너 메모리 상한. 작은 서버에서 웹서버 몫을 뺏지 않게 | `256m`, `192m`, `192m` | 그대로 | `.env` |
 | `DISCORD_WEBHOOK_URL` | 알림을 보낼 디스코드 주소 (비우면 콘솔 출력) | 비움 | 비움 | `.env` |
-| `RULES_DIR` | 탐지 룰 폴더 | `/app/rules/sigma` | 그대로 | worker 환경 변수 |
+| `RULES_DIR` | 탐지 룰 폴더. worker는 탐지에, API(`web`)는 룰 정보(`/api/rules`)에 씀. 둘 다 저장소 `./rules`를 `/app/rules`에 붙임 | `/app/rules/sigma` | 그대로 | worker·API 환경 변수 |
 | 시간대 | DB 시간대. 지금은 `db/schema.sql`과 compose에 `Asia/Seoul`로 고정 | `Asia/Seoul` | 그대로 | 아직 설정 아님 |
 
 ## 3. 상황판 화면 띄우기

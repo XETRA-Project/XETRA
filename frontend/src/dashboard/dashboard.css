@@ -47,7 +47,7 @@
 .dash .ax {font: 600 12.5px var(--font-text);}
 .dash .ax.a {fill: var(--accent);}
 .dash .ax.b {fill: var(--line2);}
-.dash .mark {font: 600 12.5px var(--font-text); fill: var(--ink);}
+.dash .mark {font: 600 12.5px var(--font-text); fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round;}   /* 점선 위에서도 읽히게 카드색 테두리 */
 .dash .grid {display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr);}
 @media (min-width: 768px) {
   .dash .grid {gap: 24px;}
@@ -73,6 +73,11 @@
 .dash .track {display: grid; gap: 14px; position: relative;}
 .dash .step {display: grid; grid-template-columns: 13px 1fr; gap: 2px 12px; position: relative;}
 .dash .step time {grid-column: 2; font: 400 12px var(--font-mono); color: var(--muted);}
+/* 앞 단계와 같은 시각 (Story.tsx): 가로 배치에서는 점 높이를 맞추려 자리만 남기고, 세로 배치에서는 줄을 접음. 화면 읽기 프로그램은 그대로 읽음 */
+.dash .step time.same {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;}
+@media (min-width: 768px) {
+  .dash .step time.same {position: static; width: auto; height: auto; overflow: visible; clip-path: none; color: transparent; user-select: none;}
+}
 .dash .step i {grid-row: 1 / span 3; width: 13px; height: 13px; border-radius: 50%; margin-top: 3px; border: 1.5px solid var(--muted); background: var(--card); position: relative;}
 .dash .step.decoy i {background: var(--accent); border-color: var(--accent);}
 .dash .step.link i {border-color: var(--accent);}
@@ -89,6 +94,12 @@
 .dash .tip code {font: 500 12.5px/1.4 var(--font-mono); overflow-wrap: anywhere;}
 .dash .step:hover .tip, .dash .step:focus .tip {opacity: 1; visibility: visible; transform: none;}
 /* 툴팁 위치는 Story.tsx 가 정함: 꼬리는 점을 가리키고, 몸통은 카드 밖으로 나가지 않게 */
+/* 같은 툴팁을 표 안의 글자에 붙일 때 (사건 페이지 룰 이름, incident/rules.tsx): 가로 스크롤 표에서 잘리지 않게 화면 기준으로 놓음 */
+.dash .has-tip {position: relative; border-radius: 4px; outline-offset: 2px; cursor: help; text-decoration: underline dotted color-mix(in oklab, var(--muted) 70%, transparent); text-underline-offset: 3px;}
+.dash .has-tip:hover .tip, .dash .has-tip:focus .tip {opacity: 1; visibility: visible; transform: none;}
+.dash .tip.fixed {position: fixed; left: var(--tx, 0); top: var(--ty, 0); bottom: auto; z-index: 20; cursor: auto; font-weight: 400; text-align: left; white-space: normal;}
+.dash .tip.below::after {top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--ink);}
+.dash .tip > span {font-size: 12.5px; line-height: 1.45;}
 @media (min-width: 768px) {
   .dash .track {grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 0; padding-top: 4px;}
   .dash .track::before {content: ""; position: absolute; left: 6px; right: calc(100% / var(--n, 6) - 6px); top: 32px; height: 1px; background: var(--line-2);}
@@ -110,13 +121,20 @@
 .dash .sev-low, .dash .sev-info {--c: var(--muted);}
 .dash .ai {display: inline-block; padding: 0 6px; margin-right: 6px; border-radius: 4px; font: 500 11.5px/18px var(--font-mono); background: var(--hl); color: var(--hl-ink); vertical-align: 1px;}
 /* 열린 사건 */
-.dash .next {display: flex; flex-direction: column; min-height: 0;}
-/* 목록은 카드 안에서만 스크롤. 카드 높이는 옆의 스토리라인이 정함 (contain: size) */
-.dash .next__box {position: relative; flex: 1 1 0; min-height: 260px; contain: size; border-top: 1px solid var(--line);}
-@media (max-width: 1279px) {
-  .dash .next__box {flex: none; contain: none; height: 440px;}
+/* 카드 높이는 내용만큼. 넘치면 목록만 카드 안에서 스크롤
+   - 넓은 화면: 바깥 칸(.next)은 옆 스토리라인 높이로 늘고(contain: size라 목록 길이가 줄 높이를 키우지 않음),
+     카드는 그 높이까지만 (max-height: 100%)
+   - 좁은 화면: 목록 최대 440px */
+.dash .next {min-width: 0;}
+.dash .next__card {display: flex; flex-direction: column; min-height: 0;}
+@media (min-width: 1280px) {
+  .dash .next {contain: size; min-height: 260px;}
+  .dash .next__card {max-height: 100%;}
 }
-.dash .next__scroll {position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;}
+.dash .next__scroll {flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line);}
+@media (max-width: 1279px) {
+  .dash .next__scroll {max-height: 440px;}
+}
 /* 스크롤 바: 가는 둥근 막대, 바탕은 투명. 표준 속성(Chrome·Firefox) + WebKit 속성(Safari) */
 .dash .next__scroll {scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--ink) 24%, transparent) transparent;}
 .dash .next__scroll:hover {scrollbar-color: color-mix(in oklab, var(--ink) 40%, transparent) transparent;}

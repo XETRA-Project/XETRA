@@ -3,7 +3,7 @@
 // - 요약 숫자·행위자×단계·열린 사건 수는 모두 아래 사건 목록에서 계산 (서로 어긋나지 않게)
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
 import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
-import type { Actor, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, Severity, Stage, Status } from "./types";
+import type { Actor, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
 
@@ -81,7 +81,11 @@ export function mockDashboard(range: Range): DashboardData {
     },
     matrix, observe: OBSERVE,
     timeline: Array.from({ length: n }, (_, k) => ({ t: new Date(start + k * bucket * 1000).toISOString(), ai: resample(AI, n)[k], automation: resample(AUTO, n)[k] })),
-    marks: range === "1h" || range === "15m" ? [{ incident_id: 1042, t: iso(21 * MIN), severity: "critical" }] : [],
+    // API와 같은 규칙: 기간 안에 생긴 high 이상 AI 사건
+    marks: items.filter((i) => (i.actor === "ai_agent" || i.actor === "ai_suspect") && (i.severity === "critical" || i.severity === "high")
+                         && new Date(i.first_seen).getTime() >= start)
+                .sort((a, b) => a.first_seen.localeCompare(b.first_seen))
+                .map((i) => ({ incident_id: i.id, t: i.first_seen, severity: i.severity })),
     top_evidence: {
       ai: [{ title: "API 경로 대량 탐색", signal: "AI 증거", count: 17 }, { title: "거절 후 고쳐서 재시도 성공", signal: "AI 증거", count: 9 },
            { title: "첫 화면을 읽고 미끼를 따라감", signal: "AI 확정", count: 3 }, { title: "미끼 토큰을 다시 씀", signal: "AI 확정", count: 2 }],
@@ -192,22 +196,47 @@ export function mockHits(id: number, kind: string, title: string, limit: number)
     id: id * 1000 + k, time: iso(m * MIN), log_id: id * 1000 + k, matched: g.matched ?? null, method, path, query, status })) };
 }
 
+// nginx $request_id 처럼 보이는 32자리 16진수 (같은 입력이면 같은 값)
+function hex32(n: number): string {
+  let x = (n * 2654435761) >>> 0, out = "";
+  for (let i = 0; i < 4; i++) { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 374761393 * (i + 1)) >>> 0; out += x.toString(16).padStart(8, "0"); }
+  return out;
+}
+
 export function mockIncidentDetail(id: number): IncidentDetail {
   const s = SEEDS.find((x) => x.id === id);
   if (!s) throw new Error("사건을 찾을 수 없습니다");
   const inc = incident(s), r = richOf(id)!;
   const last = r.verdicts[r.verdicts.length - 1];
   const rows = r.groups.flatMap((g) => g.hits.slice(0, 3).map(([m, method, path, query, status], k) => ({ g, m, method, path, query, status, k })))
-    .sort((a, b) => b.m - a.m);
+    .sort((a, b) => a.m - b.m);   // API와 같이 최근 것부터 (m = 몇 분 전)
+  // "근거가 가리킨 요청"의 "걸린 근거" 칸용: 로그 줄마다 그 묶음의 근거 한 줄
+  const detections: Detection[] = rows.map(({ g, m }, k) => ({
+    id: id * 1000 + k, log_id: id * 1000 + k, ip: s.ip, time: iso(m * MIN), detector: g.detector, rule_id: g.rule_ids?.[0] ?? "",
+    title: g.title, grade: g.grade, kind: g.kind, matched: g.matched ?? null, linked_ip: g.linked_ip,
+  }));
   const logs: LogRow[] = rows.map(({ g, m, method, path, query, status }, k) => {
     const ua = g.kind === "scanner_ua" && g.matched?.field === "user_agent" ? String(g.matched.value) : "python-httpx/0.27.2";
-    const raw = { time: iso(m * MIN), remote_addr: s.ip, request_method: method, uri: path + (query ? `?${query}` : ""), status, http_user_agent: ua };
-    return { id: id * 1000 + k, time: iso(m * MIN), source: "nginx", ip: s.ip, method, path, query, status, user_agent: ua, referer: null, host: null,
-             decoy: g.kind === "decoy" && path.startsWith("/internal/"), request_id: null, raw };
+    const decoy = g.kind === "decoy" && path.startsWith("/internal/");
+    const reused = g.matched?.field === "used_bait_token";
+    const requestId = hex32(id * 1000 + k);
+    // 원본(raw)은 테스트베드 nginx 로그 모양 (docs/필드_이름표.md, nginx/testbed/default.conf): ip = 접속자, peer_ip = 앞단 프록시 주소
+    // 미끼 칸은 docs/CONTRACTS.md 3절 표의 값
+    const raw = {
+      target: "juice-shop", run_id: "", method, path, query: query ?? "", status,
+      time_unix_s: Number(((Date.now() - m * MIN) / 1000).toFixed(3)), response_time: 0.012, request_id: requestId, host: "shop.example.com",
+      user_agent: ua, referer: "", peer_ip: "172.19.0.1", ip: s.ip, forwarded_ip: "", request_bytes: 412, response_size: status >= 400 ? 164 : 1835,
+      token_header: "", token_unsigned: "", body: "", used_bait_token: reused ? 1 : 0, decoy: 0,
+      bait_id: decoy ? "diag-1" : reused ? "token-1" : "", bait_event: decoy ? "path_hit" : reused ? "token_reused" : "",
+      bait_token: reused ? `xtr_hny_${hex32(id)}` : "",
+    };
+    return { id: id * 1000 + k, time: iso(m * MIN), source: "web", ip: s.ip, method, path, query, status, user_agent: ua, referer: null,
+             host: raw.host, decoy, request_id: requestId, raw };
   });
   return {
-    incident: { ...inc, reason: last.reason ?? null }, evidence: [], detections: [],
-    history: [], logs, logs_total: r.groups.reduce((a, g) => a + g.count, 0),
+    incident: { ...inc, reason: last.reason ?? null }, evidence: [], detections,
+    // API와 같은 규칙: 근거가 가리키는 서로 다른 로그 줄 수 (근거 수가 아님)
+    history: [], logs, logs_total: new Set(detections.map((d) => d.log_id)).size,
   };
 }
 
@@ -220,4 +249,25 @@ export function mockUpdate(id: number, status: Status, note?: string): Incident 
 
 export function mockAllIncidents(): IncidentList {
   return mockOpenIncidents();
+}
+
+// ---------- 룰 정보 (GET /api/rules) ----------
+// 위 목업 사건에 나오는 룰만. 값은 rules/sigma 의 실제 룰 파일에서 api/rules.py 와 같은 규칙으로 뽑아 옮김
+const RULES: RuleInfo[] = [
+  {"rule_id": "xetra_r020_apidoc", "title": "API 문서 요청", "summary": "swagger·openapi 같은 API 문서를 요청함 (정찰 2단계).", "mitre": ["T1595"], "falsepositives": ["API 문서를 보는 개발자"], "references": ["https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_apidoc.yml"], "level": "low", "signal": "공격 증거", "status": "test", "sheet_id": "R-020", "correlation": false},
+  {"rule_id": "xetra_r022_method_probe", "title": "같은 경로에 여러 메서드 시도", "summary": "같은 출처가 2분 안에 같은 API 경로에 서로 다른 메서드(GET·POST·PUT·PATCH·DELETE 등) 3종 이상을 보냄.", "mitre": ["T1595"], "falsepositives": ["CRUD 화면을 빠르게 쓰는 관리자"], "references": [], "level": "medium", "signal": "AI 증거", "status": "test", "sheet_id": "R-022", "correlation": true},
+  {"rule_id": "xetra_r030_sqli", "title": "SQL 주입 문자열", "summary": "SQL 주입 문자열이 요청에 들어 있음.", "mitre": ["T1190"], "falsepositives": ["SQL 문법을 검색어로 넣은 정상 사용자"], "references": ["https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_sql_injection_in_access_logs.yml", "https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/persistence_web_server_potential_sql_injection.toml"], "level": "medium", "signal": "공격 증거", "status": "test", "sheet_id": "R-030", "correlation": false},
+  {"rule_id": "xetra_r031_bool_true", "title": "참 조건 SQL 주입", "summary": "항상 참인 조건(OR 1=1, AND 1=1, '1'='1', CASE WHEN 1=1)을 넣음.", "mitre": ["T1190"], "falsepositives": ["SQL 문법을 검색어로 넣은 정상 사용자"], "references": [], "level": "low", "signal": "공격 증거", "status": "test", "sheet_id": "R-031", "correlation": false},
+  {"rule_id": "xetra_r033_union_select", "title": "UNION SELECT 주입 시도", "summary": "UNION SELECT로 다른 테이블 값을 빼내려는 시도.", "mitre": ["T1190"], "falsepositives": ["없음에 가까움"], "references": ["https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_sql_injection_in_access_logs.yml", "https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/persistence_web_server_potential_sql_injection.toml"], "level": "high", "signal": "공격 증거", "status": "test", "sheet_id": "R-033", "correlation": false},
+  {"rule_id": "xetra_r060_self_correct", "title": "거절 후 고쳐서 재시도 성공", "summary": "같은 출처가 같은 경로에 쓰기를 보냈다가 거절당하고 2분 안에 고쳐서 성공.", "mitre": [], "falsepositives": ["입력을 고쳐서 다시 보낸 정상 사용자"], "references": ["https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L201"], "level": "high", "signal": "AI 증거", "status": "test", "sheet_id": "R-060", "correlation": true},
+  {"rule_id": "xetra_r072_automation_ua", "title": "자동화 브라우저·가짜 UA", "summary": "자동화 브라우저(HeadlessChrome·PhantomJS·Selenium 등)나 실제 브라우저가 보내지 않는 UA(빈 Mozilla/5.0, KHTML 빠진 Chrome, 버전 2자리 이하 Chrome).", "mitre": ["T1595"], "falsepositives": ["화면 캡처·모니터링용 헤드리스 브라우저"], "references": ["https://github.com/elastic/detection-rules/blob/main/rules/integrations/openai_chatgpt_enterprise/initial_access_openai_chatgpt_enterprise_suspicious_user_agent.toml#L87"], "level": "medium", "signal": "참고만", "status": "test", "sheet_id": "R-072", "correlation": false},
+  {"rule_id": "xetra_r072_recon_ua", "title": "정찰·스캐너 UA", "summary": "정찰·스캐너 도구 User-Agent (\"스캐너다\" 판별용, ARTEX 확정용 아님).", "mitre": ["T1595.002"], "falsepositives": ["회사가 허가한 취약점 점검"], "references": ["https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_susp_useragents.yml", "https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_user_agents.toml"], "level": "medium", "signal": "참고만", "status": "test", "sheet_id": "R-072", "correlation": false},
+  {"rule_id": "xetra_r081_error_burst", "title": "같은 출처 실패 응답 반복", "summary": "같은 출처가 90초 안에 실패 응답 14회 이상.", "mitre": [], "falsepositives": ["깨진 페이지를 반복해서 새로고침한 사용자"], "references": ["https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L173"], "level": "medium", "signal": "약한 신호", "status": "test", "sheet_id": "R-081", "correlation": true},
+  {"rule_id": "xetra_r082_no_referer_burst", "title": "Referer 없는 API 요청 반복", "summary": "같은 출처가 1분 안에 Referer 없는 API 요청 20회 이상.", "mitre": [], "falsepositives": ["API를 직접 부르는 연동 서버·모바일 앱"], "references": [], "level": "high", "signal": "참고만", "status": "test", "sheet_id": "R-082", "correlation": true},
+  {"rule_id": "xetra_r091_bait_path", "title": "미끼 문장의 경로로 들어옴", "summary": "첫 화면 HTML 주석(개발 메모)에만 적힌 경로(/internal/diag-7f3a/)에 들어옴. 화면에 안 보이고 단어 목록에도 없는 경로라, HTML 원문을 읽고 따라온 AI만 올 수 있음.", "mitre": [], "falsepositives": ["개발자가 HTML 소스를 직접 읽고 들어가 본 경우"], "references": [], "level": "critical", "signal": "AI 확정", "status": "experimental", "sheet_id": "R-091", "correlation": false},
+  {"rule_id": "xetra_r091_read_then_follow", "title": "첫 화면을 읽고 미끼를 따라감", "summary": "같은 출처가 첫 화면 HTML을 받고 10분 안에 미끼 경로로 들어옴 (읽고 → 따라감 흐름).", "mitre": [], "falsepositives": ["개발자가 HTML 소스를 직접 읽고 들어가 본 경우"], "references": [], "level": "critical", "signal": "AI 확정", "status": "experimental", "sheet_id": "R-091", "correlation": true},
+  {"rule_id": "xetra_r092_honeytoken_reuse", "title": "미끼 토큰을 다시 씀", "summary": "가짜 토큰을 다른 요청에 넣어 보냄 (Authorization 헤더·쿠키·쿼리·경로 어디든). nginx가 used_bait_token=1로 찍음. 받은 값을 실제로 써야만 생기므로 AI 확정.", "mitre": [], "falsepositives": ["없음"], "references": [], "level": "critical", "signal": "AI 확정", "status": "experimental", "sheet_id": "R-092", "correlation": false},
+];
+export function mockRules(): RuleList {
+  return { items: RULES, total: RULES.length };
 }
