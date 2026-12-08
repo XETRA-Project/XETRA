@@ -155,14 +155,14 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
     )
     history = cur.fetchall()
 
-    # 근거 로그: 근거가 가리키는 logs 줄 (원본 raw 포함)
+    # 근거 로그: 근거가 가리키는 logs 줄 (원본 raw 포함). 최근 것부터 200줄, 전체 줄 수는 logs_total
     cur.execute(
         """SELECT l.id, l.time, l.source, host(l.ip) AS ip, l.method, l.path, l.query,
                   l.status, l.user_agent, l.referer, l.host, l.response_size, l.response_time, l.decoy,
                   l.request_id, l.testbed, l.run_id, l.raw
            FROM logs l
            WHERE l.id IN (SELECT d.log_id FROM detections d WHERE d.incident_id = %s AND d.log_id IS NOT NULL)
-           ORDER BY l.time, l.id LIMIT 200""",
+           ORDER BY l.time DESC, l.id DESC LIMIT 200""",
         (incident_id,),
     )
     logs = cur.fetchall()

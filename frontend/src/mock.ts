@@ -3,7 +3,7 @@
 // - 요약 숫자·행위자×단계·열린 사건 수는 모두 아래 사건 목록에서 계산 (서로 어긋나지 않게)
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
 import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
-import type { Actor, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, Severity, Stage, Status } from "./types";
+import type { Actor, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, Severity, Stage, Status } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
 
@@ -202,7 +202,12 @@ export function mockIncidentDetail(id: number): IncidentDetail {
   const inc = incident(s), r = richOf(id)!;
   const last = r.verdicts[r.verdicts.length - 1];
   const rows = r.groups.flatMap((g) => g.hits.slice(0, 3).map(([m, method, path, query, status], k) => ({ g, m, method, path, query, status, k })))
-    .sort((a, b) => b.m - a.m);
+    .sort((a, b) => a.m - b.m);   // API와 같이 최근 것부터 (m = 몇 분 전)
+  // 근거 로그의 "걸린 근거" 칸용: 로그 줄마다 그 묶음의 근거 한 줄
+  const detections: Detection[] = rows.map(({ g, m }, k) => ({
+    id: id * 1000 + k, log_id: id * 1000 + k, ip: s.ip, time: iso(m * MIN), detector: g.detector, rule_id: g.rule_ids?.[0] ?? "",
+    title: g.title, grade: g.grade, kind: g.kind, matched: g.matched ?? null, linked_ip: g.linked_ip,
+  }));
   const logs: LogRow[] = rows.map(({ g, m, method, path, query, status }, k) => {
     const ua = g.kind === "scanner_ua" && g.matched?.field === "user_agent" ? String(g.matched.value) : "python-httpx/0.27.2";
     const raw = { time: iso(m * MIN), remote_addr: s.ip, request_method: method, uri: path + (query ? `?${query}` : ""), status, http_user_agent: ua };
@@ -210,7 +215,7 @@ export function mockIncidentDetail(id: number): IncidentDetail {
              decoy: g.kind === "decoy" && path.startsWith("/internal/"), request_id: null, raw };
   });
   return {
-    incident: { ...inc, reason: last.reason ?? null }, evidence: [], detections: [],
+    incident: { ...inc, reason: last.reason ?? null }, evidence: [], detections,
     history: [], logs, logs_total: r.groups.reduce((a, g) => a + g.count, 0),
   };
 }

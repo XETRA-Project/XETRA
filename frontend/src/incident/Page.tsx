@@ -162,16 +162,29 @@ function Targets({ targets }: { targets: IncidentDetail["incident"]["targets"] }
   );
 }
 
+// 로그 줄 id → 그 줄에 걸린 근거 제목들 (이미 받은 detections에서 찾음. 못 찾으면 빈칸)
+function titlesByLog(data: IncidentDetail): Map<number, string[]> {
+  const m = new Map<number, string[]>();
+  for (const d of data.detections) {
+    if (d.log_id == null) continue;
+    const list = m.get(d.log_id) ?? [];
+    if (!list.includes(d.title)) list.push(d.title);
+    m.set(d.log_id, list);
+  }
+  return m;
+}
+
 function Logs({ data }: { data: IncidentDetail }) {
   const { logs } = data, total = data.logs_total ?? logs.length;
+  const titles = titlesByLog(data);
   return (
     <section className="card" aria-labelledby="logs-title">
       <header><h2 id="logs-title">근거 로그</h2>
-        <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 처음 ${ko(logs.length)}줄` : ""}</span></header>
+        <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 최근 ${ko(logs.length)}줄` : ""} · 최근 순</span></header>
       {logs.length === 0 ? <p className="empty">근거가 가리키는 로그 줄이 없습니다.</p> : (
         <div className="logs table-wrap">
           <table>
-            <thead><tr><th scope="col">시간</th><th scope="col">IP</th><th scope="col">요청</th><th scope="col">응답</th><th scope="col">User-Agent</th></tr></thead>
+            <thead><tr><th scope="col">시간</th><th scope="col">IP</th><th scope="col">요청</th><th scope="col">걸린 근거</th><th scope="col">응답</th><th scope="col">User-Agent</th></tr></thead>
             <tbody>
               {logs.map((l) => (
                 <tr key={l.id}>
@@ -182,6 +195,7 @@ function Logs({ data }: { data: IncidentDetail }) {
                     {l.decoy && <span className="decoy-chip">디코이 접근</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
                   </td>
+                  <td className="rules">{(titles.get(l.id) ?? []).join(", ")}</td>
                   <td className={`mono${l.status && l.status >= 400 ? " bad" : ""}`}>{l.status ?? "-"}</td>
                   <td className="ua">{l.user_agent ?? "-"}</td>
                 </tr>
