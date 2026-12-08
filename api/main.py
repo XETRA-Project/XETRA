@@ -62,11 +62,13 @@ HITS = "(SELECT count(*) FROM detections d WHERE d.incident_id = i.id) AS hits"
 # 공격받은 지점과 미끼 경로로 나눌 때 씀 (docs/DASHBOARD.md 3절 "기존 API에 더하는 것")
 # - 미끼 룰: 탐지기가 decoy이거나 시트 번호가 R-090~099 (rules.BAIT_RULE_IDS). 인자 %(bait_rules)s
 # - 주소로 잡은 것만: matched.field가 path·decoy. 가짜 열쇠를 진짜 API에 넣어 보낸 요청은 주소가 진짜라 빠짐
+# - targets에 든 경로만: 화면은 targets(최대 50곳)를 나누는 데만 씀. 미끼 주소 밑을 수천 곳 두드린 사건도 응답이 커지지 않게
 DECOY_PATHS = """ARRAY(
     SELECT DISTINCT l.path FROM detections d JOIN logs l ON l.id = d.log_id
     WHERE d.incident_id = i.id
       AND (d.detector = 'decoy' OR d.rule_id = ANY(%(bait_rules)s::text[]))
       AND d.matched->>'field' IN ('path', 'decoy')
+      AND l.path IN (SELECT t->>'path' FROM jsonb_array_elements(i.targets) AS t)
     ORDER BY l.path) AS decoy_paths"""
 
 SEVERITY_ORDER = """CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
