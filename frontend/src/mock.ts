@@ -3,6 +3,7 @@
 // - 요약 숫자·행위자×단계·열린 사건 수는 모두 아래 사건 목록에서 계산 (서로 어긋나지 않게)
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
 import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
+import { applyListQuery, type ListQuery } from "./listQuery";
 import type { Actor, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
@@ -286,8 +287,17 @@ export function mockUpdate(id: number, status: Status, note?: string): Incident 
   return incident(s);
 }
 
-export function mockAllIncidents(): IncidentList {
-  return mockOpenIncidents();
+// 사건 목록 화면용: 닫힌 사건 3건을 더해 같은 조건을 적용 (listQuery.ts applyListQuery)
+const CLOSED: Seed[] = [
+  { id: 1021, sev: "critical", actor: "ai_agent", stage: "success_suspected", ip: "203.0.113.88", status: "resolved", evidence: ["로그인 우회 성공 의심", "UNION SELECT 주입 시도"], targets: ["/rest/user/login", "/api/Users"], lastMin: 190, firstMin: 260, score: 95, hits: 312 },
+  { id: 1018, sev: "medium", actor: "ai_suspect", stage: "recon", ip: "192.0.2.61", status: "false_positive", evidence: ["API 경로 대량 탐색"], targets: ["/api-docs", "/api/Products"], lastMin: 320, firstMin: 345, score: 25, hits: 19 },
+  { id: 1012, sev: "low", actor: "automation", stage: "recon", ip: "198.51.100.150", status: "resolved", evidence: ["정찰·스캐너 UA"], targets: ["/robots.txt", "/.env"], lastMin: 600, firstMin: 640, score: 10, hits: 48 },
+];
+export function mockListIncidents(query: ListQuery): IncidentList {
+  const closed = CLOSED.map((s) => ({ ...incident(s), closed: true, closed_at: iso(s.lastMin * MIN) }));
+  const all = applyListQuery([...openIncidents(), ...closed], query);
+  const items = all.slice(0, 200);
+  return { items, total: all.length, limit: 200, offset: 0 };
 }
 
 // ---------- 룰 정보 (GET /api/rules) ----------

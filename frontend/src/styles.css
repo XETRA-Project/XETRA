@@ -28,7 +28,42 @@
 .legacy .c-who .num {display: inline-block; min-width: var(--num-w, 0); margin-right: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted);}   /* 사건 번호: 대시보드 열린 사건과 같은 자리(심각도 뒤) */
 .legacy .c-target {font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;}
 .legacy .c-st {display: flex; gap: 6px; justify-content: flex-end;}
-.legacy .fold {border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; padding: 4px 10px; color: var(--text);}
+/* 사건 목록의 검색·필터·정렬 막대 (docs/DASHBOARD.md 5-2절) */
+.legacy .fbar {display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 4px 10px 14px;}
+.legacy .fsearch {flex: 1 1 260px; max-width: 360px; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--fill); color: var(--muted);}
+.legacy .fsearch:focus-within {outline: 3px solid var(--accent); outline-offset: 2px;}
+.legacy .fsearch input {flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); font-size: 14px;}
+.legacy .fsearch input::placeholder {color: var(--muted);}
+.legacy .fseg {display: inline-flex; padding: 3px; border-radius: 999px; background: var(--fill); border: 1px solid var(--line);}
+.legacy .fseg button {min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: none; font-size: 13.5px; font-weight: 500; color: var(--muted); transition: background-color .15s ease-out, color .15s ease-out;}
+.legacy .fseg button:hover {color: var(--ink);}
+.legacy .fseg button[aria-pressed="true"] {background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line-2);}
+.legacy .fbtn {display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: none; font-size: 13.5px; font-weight: 600; transition: background-color .15s ease-out;}
+.legacy .fbtn:hover, .legacy .fbtn[aria-expanded="true"] {background: var(--fill-2);}
+.legacy .fcount {display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 12px; font-weight: 700;}
+.legacy .fspacer {flex: 1;}
+.legacy .fsort {display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted);}
+.legacy .fsort select {min-height: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink); font-weight: 600;}
+.legacy .fpanel {display: grid; gap: 12px 32px; padding: 14px 10px 16px; border-top: 1px solid var(--line);}
+@media (min-width: 1280px) { .legacy .fpanel {grid-template-columns: repeat(2, minmax(0, 1fr));} }
+.legacy .fgroup {display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px 12px;}
+.legacy .flabel {font-size: 13px; color: var(--muted);}
+.legacy .fchips {display: flex; flex-wrap: wrap; gap: 8px;}
+.legacy .fchip {display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: none; font-size: 13.5px; color: var(--text-2); transition: background-color .15s ease-out, border-color .15s ease-out;}
+.legacy .fchip:hover {background: var(--fill-2);}
+.legacy .fchip[aria-pressed="true"], .legacy .fchip.on {border-color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, var(--card)); color: var(--ink); font-weight: 600;}
+.legacy .fchip .icon {color: var(--accent);}
+.legacy .fapplied {display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 10px 14px; border-top: 1px solid var(--line); font-size: 13px;}
+.legacy .fapplied .fchip {min-height: 32px; padding: 0 10px 0 12px; font-size: 13px;}
+.legacy .fapplied .fchip .muted {font-weight: 500;}
+.legacy .flink {border: 0; background: none; padding: 6px 4px; color: var(--accent); font-weight: 600; font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px;}
+.legacy .fclear {justify-self: start;}
+.legacy .fempty {margin: 0; padding: 28px 10px; color: var(--muted); border-top: 1px solid var(--line);}
+@media (max-width: 767px) {
+  .legacy .fsearch {flex-basis: 100%; max-width: none;}
+  .legacy .fspacer {display: none;}
+  .legacy .fgroup {grid-template-columns: minmax(0, 1fr);}
+}
 .legacy .sev {display: inline-block; min-width: 42px; text-align: center; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--card);}   /* 진한 바탕 위 글자: 라이트는 흰색, 다크는 어두운색 */
 .legacy .sev-critical {background: var(--critical);}
 .legacy .sev-high {background: var(--high);}

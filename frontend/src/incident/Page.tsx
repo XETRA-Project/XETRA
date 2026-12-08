@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getIncident, getPipeline, getStoryline, updateIncident } from "../api";
 import { Icon } from "../icons";
 import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } from "../labels";
+import { lastListHash } from "../listQuery";
 import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
 import type { Detection, IncidentDetail, Status } from "../types";
@@ -58,7 +59,7 @@ export default function IncidentPage({ id }: { id: number }) {
 
   const head = (
     <div className="page-head">
-      <a className="back" href="#/incidents"><Icon name="chevronLeft" size={16} />사건 목록</a>
+      <a className="back" href={lastListHash()}><Icon name="chevronLeft" size={16} />사건 목록</a>
       <h1>사건 #{id}</h1>
       <span className="spacer" />
       {data && (
