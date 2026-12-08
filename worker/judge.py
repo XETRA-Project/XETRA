@@ -127,7 +127,9 @@ def ai_rules(evs: list) -> set:
 
 
 def actor_of(evs: list, cfg: dict = None) -> str:
-    """위에서부터 먼저 맞는 것 (docs/CONTRACTS.md 5절)"""
+    """위에서부터 먼저 맞는 것 (docs/CONTRACTS.md 5절).
+    공개 도구 지문(tool_fingerprint, 알려진 AI 도구 UA 등)은 위조·공유가 쉬워 혼자서는 AI 의심으로 올리지 않음:
+    AI 증거 룰이 1개라도 함께 있을 때 보강 근거로만 쓰고, 지문만 있으면 자동화 도구"""
     cfg = cfg or CONFIG
     kinds = {e.kind for e in evs}
     n_ai = len(ai_rules(evs))
@@ -135,13 +137,11 @@ def actor_of(evs: list, cfg: dict = None) -> str:
         return "ai_agent"
     if any(e.kind == "decoy" and not e.from_scanner for e in evs):   # 미끼 접촉(꼬리표 "디코이 접촉"). 스캐너 UA 요청은 뺌
         return "ai_suspect"
-    if "tool_fingerprint" in kinds:
-        return "ai_suspect"
     if n_ai >= cfg["ai_suspect_min_rules"]:
         return "ai_suspect"
-    if n_ai >= 1 and kinds & AUTOMATION:
+    if n_ai >= 1 and ("tool_fingerprint" in kinds or kinds & AUTOMATION):   # 지문은 AI 증거의 보강으로만
         return "ai_suspect"
-    if kinds & AUTOMATION or any(cfg["scanner_rules"].intersection(e.rule_ids) for e in evs):
+    if "tool_fingerprint" in kinds or kinds & AUTOMATION or any(cfg["scanner_rules"].intersection(e.rule_ids) for e in evs):
         return "automation"
     return "observe"
 
@@ -202,6 +202,8 @@ def reason_of(evs: list, v: Verdict, linked_ips=()) -> str:
     n_ai = len(ai_rules(evs))
     if v.actor == "ai_suspect" and n_ai:
         strong += f" (AI 증거 룰 {n_ai}개)"
+    if v.actor == "automation" and any(e.kind == "tool_fingerprint" for e in evs):
+        strong += " (공개 도구 지문 일치: UA는 위조할 수 있어 단독으로는 자동화 도구로 봄)"
 
     total = sum(e.count for e in evs)
     firsts = [e.first for e in evs if e.first]

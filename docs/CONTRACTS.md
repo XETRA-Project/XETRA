@@ -8,7 +8,7 @@ DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응�
 - 탐지기는 기존 `raw`에서 `bait_event`, `bait_token`, `bait_id`를 읽습니다. DB 스키마 변경은 없습니다.
 - `bait_reuse_verified`는 탐지 중 계산하는 boolean입니다. 현재 토큰의 32자리 소문자 hex request_id가 같은 host/testbed의 GET 200 token_issued 기록에 있고, 발급 후 10분 이내인 경우만 true입니다. 발급 로그가 아직 수집되지 않으면 검증되지 않은 접촉으로 남습니다.
 - R-094는 검증된 재사용을 `디코이 검증` 신호(decoy / decoy_verified / medium)로 기록합니다. matched에는 발급 log_id, request_id, 경과 초를 남깁니다. 정보 재사용 근거이며 IP 동일인 병합에는 쓰지 않습니다.
-- `디코이 접촉` 신호는 decoy / decoy / weak입니다. 기존 `AI 확정` 신호도 호환성을 위해 이 의미로 읽습니다. (2026-12-08 변경, 리뷰 제안 반영, 팀 확정 필요) 판정에서 디코이 접촉(decoy, 스캐너 UA 요청 제외)은 ai_suspect, 디코이 검증(decoy_verified)은 ai_agent입니다. tool_fingerprint는 ai_suspect입니다. 과거 사건은 다음 근거 처리 때 재평가되며 자동 일괄 수정되지 않습니다.
+- `디코이 접촉` 신호는 decoy / decoy / weak입니다. 기존 `AI 확정` 신호도 호환성을 위해 이 의미로 읽습니다. (2026-12-08 변경, 리뷰 제안 반영, 팀 확정 필요) 판정에서 디코이 접촉(decoy, 스캐너 UA 요청 제외)은 ai_suspect, 디코이 검증(decoy_verified)은 ai_agent입니다. tool_fingerprint는 단독으로 automation이고 AI 증거 룰과 함께일 때만 ai_suspect를 보강합니다 (2026-12-08 변경). 과거 사건은 다음 근거 처리 때 재평가되며 자동 일괄 수정되지 않습니다.
 - R-093의 IP 연결도 같은 host/testbed, GET 200, 10분 및 정확한 토큰 URL을 요구합니다. HTML 삽입 여부와 사람/크롤러/AI 구분은 별도 검증이 필요합니다.
 
 ## 1. 전체 흐름
@@ -219,17 +219,18 @@ AI 증거     : sequence, retry, think_act   ← 개수는 kind가 아니라 서
 ```
 ai_agent   : decoy_verified가 있음 (R-094, 발급 기록과 일치하는 미끼 토큰 재사용)
 ai_suspect : 스캐너 UA 요청이 아닌 요청의 decoy가 있음 (R-091~093, 미끼 접촉)
-ai_suspect : tool_fingerprint가 있음 (도구 지문은 위조 가능)
 ai_suspect : 서로 다른 AI 증거 룰이 ai_suspect_min_rules(2)개 이상
-ai_suspect : AI 증거 룰 1개 + 일반 증거
-automation : 일반 증거 또는 스캐너 UA 룰의 근거가 있음
+ai_suspect : AI 증거 룰 1개 + (tool_fingerprint 또는 일반 증거)
+automation : tool_fingerprint, 일반 증거 또는 스캐너 UA 룰의 근거가 있음
 observe    : 그 밖 (스캐너 UA 룰이 아닌 약한 근거만, 또는 AI 증거 1개만)
 ```
 decoy_verified(R-094)가 있으면 ai_agent, 스캐너 UA 요청이 아닌 요청의 decoy(R-091~093)가 있으면 ai_suspect입니다. 스캐너 UA 요청(`from_scanner`)에서 나온 decoy는 AI 근거로 보지 않습니다. (2026-12-08 변경, 리뷰 제안 반영, 팀 확정 필요)
 
+tool_fingerprint(공개 AI 도구 UA)는 위조·공유가 쉽고 ARTEX 공격 트래픽에는 고유 UA가 없는 경우가 많아 혼자서는 AI 의심으로 올리지 않습니다. 지문만 있으면 automation, AI 증거 룰이 1개라도 함께 있으면 ai_suspect입니다. (2026-12-08 변경, 예전에는 지문만으로 ai_suspect)
+
 스캐너 UA 룰의 근거(kind `scanner_ua`, weak)는 약한 근거지만 행위자를 automation으로 올립니다. 같은 `scanner_ua`라도 `scanner_rules`에 없는 룰(예: `xetra_r072_automation_ua`)은 올리지 않습니다.
 
-예 (`worker/tests/test_judge.py`): 스캐너 UA 룰 + SQL 인젝션 → automation · attempt · medium, 스캐너 UA 룰만 → automation · recon · low, 스캐너 UA 요청의 AI 증거 + 스캐너 UA 룰 + 약한 신호 → automation · recon · low, 디코이 접촉만 → ai_suspect · recon · medium, 디코이 검증 → ai_agent · recon · high.
+예 (`worker/tests/test_judge.py`): 스캐너 UA 룰 + SQL 인젝션 → automation · attempt · medium, 스캐너 UA 룰만 → automation · recon · low, 스캐너 UA 요청의 AI 증거 + 스캐너 UA 룰 + 약한 신호 → automation · recon · low, 디코이 접촉만 → ai_suspect · recon · medium, 디코이 검증 → ai_agent · recon · high, 도구 지문만 → automation · recon · low, 도구 지문 + AI 증거 룰 1개 → ai_suspect · recon · medium.
 
 (2026-12-04 변경) 예전 규칙은 kind 종류 수로 셌기 때문에, AI 증거가 여러 개여도 전부 sequence면 observe였고, 약한 근거 두 종류만으로도 automation이었습니다.
 
