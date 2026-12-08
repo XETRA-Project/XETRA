@@ -12,7 +12,7 @@ type Step = EvidenceStep | VerdictStep;
 function kindOf(s: Step): string {
   if (s.type === "verdict") return "verdict";
   if (s.linked_ip) return "link";
-  if (s.kind === "decoy" || s.kind === "tool_fingerprint") return "decoy";
+  if (s.kind === "decoy" || s.kind === "decoy_verified" || s.kind === "tool_fingerprint") return "decoy";
   if (s.kind === "web_attack" || s.kind === "success_suspected") return "attack";
   return "plain";
 }

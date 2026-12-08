@@ -13,7 +13,9 @@ thresholds:
 
 # 룰 파일의 xetra.signal(꼬리표) 값이 판정에서 하는 역할
 signals:
-  AI 확정:   {role: confirm,   desc: "미끼를 따라옴 (디코이) — 걸리면 바로 AI"}
+  AI 확정:   {role: decoy,     desc: "예전 꼬리표 (2026-12-07부터 디코이 접촉과 같게 읽음)"}
+  디코이 접촉: {role: decoy,    desc: "미끼 경로·미끼 토큰에 닿음 (R-091~093) — 사람·크롤러도 닿을 수 있어 AI 의심"}
+  디코이 검증: {role: verified, desc: "발급 기록과 일치하는 미끼 토큰 재사용 (R-094) — 걸리면 AI 확정. 워커가 bait_reuse_verified를 계산해야 걸림"}
   AI 증거:   {role: ai,        desc: "응답을 보고 행동을 바꿈 — 스캐너 로그에서 0건이어야 함"}
   공격 증거: {role: attack,    desc: "공격 문자열·패턴 — AI·스캐너 둘 다 걸림, 공격인지만 판단"}
   약한 신호: {role: weak,      desc: "사람도 걸릴 수 있음 — 혼자서는 판단 안 함"}
@@ -26,3 +28,4 @@ attack_levels: [low, medium, high, critical]
 changelog:
   - "2026-12-01: 최초 작성. ARTEX 2·3차 + sqlmap·nuclei 기준 로그 + 정상 브라우저(1·2차)로 정함"
   - "2026-12-01: R-081(실패 반복)을 약한 신호로 — 1차 정상 브라우저 1명이 로그인 전 화면에서 걸림"
+  - "2026-12-08: 꼬리표 디코이 접촉(R-091~093)·디코이 검증(R-094) 추가. 디코이 접촉 → AI 의심, 디코이 검증 → AI 확정 (워커 ai_suspect / ai_agent와 맞춤, 팀 확정 필요). 예전 AI 확정은 디코이 접촉으로 읽음"

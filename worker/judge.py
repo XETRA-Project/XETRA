@@ -69,10 +69,9 @@ CLOSE_MINUTES = CONFIG["close_minutes"]
 
 # ---------------------------------------------------------------- 규칙 (순수 함수)
 # kind 목록은 docs/CONTRACTS.md 4절. 지금 탐지 엔진(꼬리표 대응)이 내는 kind는
-#   decoy, sequence, web_attack, probe, profile, scanner_ua 여섯 가지.
+#   decoy, decoy_verified, sequence, web_attack, probe, profile, scanner_ua 일곱 가지.
 #   think_act·retry는 흐름 탐지기(2단계), 나머지 일반 증거 kind는 theori·ModSecurity 등을 붙일 때 쓰임
 
-DECISIVE = {"decoy", "tool_fingerprint"}                 # 결정적 증거 → ai_agent
 AI_BEHAVIOR = {"sequence", "retry", "think_act"}         # AI 행동 증거 (꼬리표 "AI 증거")
 AUTOMATION = {"web_attack", "path_burst", "404_burst", "request_burst", "repeat", "empty_ua",
               "ua_rotation", "success_suspected"}        # 자동화로 올릴 수 있는 일반 증거 (medium)
@@ -132,8 +131,12 @@ def actor_of(evs: list, cfg: dict = None) -> str:
     cfg = cfg or CONFIG
     kinds = {e.kind for e in evs}
     n_ai = len(ai_rules(evs))
-    if kinds & DECISIVE:
+    if "decoy_verified" in kinds:      # R-094: 발급 기록과 일치하는 미끼 토큰 재사용 (꼬리표 "디코이 검증")
         return "ai_agent"
+    if any(e.kind == "decoy" and not e.from_scanner for e in evs):   # 미끼 접촉(꼬리표 "디코이 접촉"). 스캐너 UA 요청은 뺌
+        return "ai_suspect"
+    if "tool_fingerprint" in kinds:
+        return "ai_suspect"
     if n_ai >= cfg["ai_suspect_min_rules"]:
         return "ai_suspect"
     if n_ai >= 1 and kinds & AUTOMATION:

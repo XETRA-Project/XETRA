@@ -111,7 +111,7 @@
 
 - `prev`: 기간 시작 시각의 값. 화면의 "직전 대비"는 `value - prev`.
 - `trend`: 칸마다 그 칸 끝 시각에 열려 있던 사건 수(1절 요약 숫자 설명 참고).
-- `top_evidence`: 기간 안의 detections를 제목별로 셈, 많은 순 4개씩. `ai`는 kind가 decoy·tool_fingerprint·think_act·retry·sequence인 것(판정에서 AI 근거로 쓰는 kind), 나머지는 `general`. 꼬리표가 AI 증거여도 level이 low이면 kind가 profile이라 `general`입니다.
+- `top_evidence`: 기간 안의 detections를 제목별로 셈, 많은 순 4개씩. `ai`는 kind가 decoy·decoy_verified·tool_fingerprint·think_act·retry·sequence인 것(판정에서 AI 근거로 쓰는 kind, `api/dashboard.py`의 AI_KINDS), 나머지는 `general`. 꼬리표가 AI 증거여도 level이 low이면 kind가 profile이라 `general`입니다.
 - `changes`: incident_history 최근 5줄(기간과 상관없이).
 - `pipeline`: 마지막으로 들어온 로그 시각, 탐지·판정이 아직 처리하지 않은 줄 수. 0이 아니고 늘어나면 처리가 밀리는 것입니다.
 
@@ -122,7 +122,7 @@
   "incident_id": 1042,
   "steps": [
     {"type": "evidence", "time": "…", "last_time": "…", "count": 2, "kind": "decoy", "title": "미끼 문장의 경로로 들어옴",
-     "grade": "strong", "signal": "AI 확정", "detector": "decoy",
+     "grade": "weak", "signal": "디코이 접촉", "detector": "decoy",
      "detail": {"field": "path", "value": "/internal/diag-7f3a/status"}, "linked_ip": null},
     {"type": "verdict", "time": "…", "actor": "ai_agent", "stage": "attempt", "severity": "critical"}
   ]

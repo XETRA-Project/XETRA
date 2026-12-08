@@ -17,7 +17,7 @@ interface Seed {
 
 const SEEDS: Seed[] = [
   { id: 1042, sev: "critical", actor: "ai_agent", stage: "attempt", ip: "203.0.113.47", linked: "198.51.100.23", status: "new", evidence: ["미끼 토큰을 다시 씀", "UNION SELECT 주입 시도"], targets: ["/api-docs", "/rest/user/login", "/internal/diag-7f3a/status", "/internal/diag-7f3a/token", "/api/Users/34", "/api/Complaints", "/", "/api/Users", "/rest/products/search"], lastMin: 1, firstMin: 21, score: 80, hits: 237 },
-  { id: 1045, sev: "high", actor: "ai_agent", stage: "recon", ip: "198.51.100.112", status: "investigating", evidence: ["첫 화면을 읽고 미끼를 따라감"], targets: ["/internal/diag-7f3a/status"], lastMin: 6, firstMin: 9, score: 50, hits: 4 },
+  { id: 1045, sev: "high", actor: "ai_agent", stage: "recon", ip: "198.51.100.112", status: "investigating", evidence: ["첫 화면을 읽고 미끼를 따라감", "발급 기록과 일치하는 미끼 토큰 재사용"], targets: ["/internal/diag-7f3a/status", "/internal/diag-7f3a/users"], lastMin: 6, firstMin: 9, score: 25, hits: 4 },
   { id: 1039, sev: "high", actor: "ai_suspect", stage: "attempt", ip: "192.0.2.88", status: "new", evidence: ["거절 후 고쳐서 재시도 성공", "SQL 주입 문자열"], targets: ["/api/Feedbacks", "/rest/user/login"], lastMin: 11, firstMin: 33, score: 40, hits: 21 },
   { id: 1044, sev: "medium", actor: "ai_suspect", stage: "recon", ip: "203.0.113.9", status: "new", evidence: ["API 경로 대량 탐색", "API 문서 요청"], targets: ["/api-docs", "/api/Challenges"], lastMin: 19, firstMin: 26, score: 25, hits: 17 },
   { id: 1037, sev: "medium", actor: "automation", stage: "attempt", ip: "198.51.100.201", status: "new", evidence: ["같은 출처 SQL 주입 반복", "정찰·스캐너 UA"], targets: ["/rest/products/search"], lastMin: 24, firstMin: 44, score: 25, hits: 412 },
@@ -89,7 +89,7 @@ export function mockDashboard(range: Range): DashboardData {
                 .map((i) => ({ incident_id: i.id, t: i.first_seen, severity: i.severity })),
     top_evidence: {
       ai: [{ title: "API 경로 대량 탐색", signal: "AI 증거", count: 17 }, { title: "거절 후 고쳐서 재시도 성공", signal: "AI 증거", count: 9 },
-           { title: "첫 화면을 읽고 미끼를 따라감", signal: "AI 확정", count: 3 }, { title: "미끼 토큰을 다시 씀", signal: "AI 확정", count: 2 }],
+           { title: "첫 화면을 읽고 미끼를 따라감", signal: "디코이 접촉", count: 3 }, { title: "발급 기록과 일치하는 미끼 토큰 재사용", signal: "디코이 검증", count: 2 }],
       general: [{ title: "SQL 주입 문자열", signal: "공격 증거", count: 412 }, { title: "정찰·스캐너 UA", signal: "참고만", count: 233 },
                 { title: "백업·설정 파일 다운로드", signal: "공격 증거", count: 121 }, { title: "경로 추측·퍼징", signal: "공격 증거", count: 64 }],
     },
@@ -118,13 +118,13 @@ export function mockOpenIncidents(): IncidentList {
 // 판정 변화(시각·이유·알림)는 위 changes 의 1042 줄과 맞춤
 type Group = EvidenceStep & { hits: [number, string, string, string | null, number][] };   // [몇 분 전, 메서드, 경로, 쿼리, 응답]
 const SIG: Record<string, [string, Grade]> = {
-  decoy: ["AI 확정", "strong"], sequence: ["AI 증거", "medium"], web_attack: ["공격 증거", "medium"], probe: ["공격 증거", "weak"],
+  decoy: ["디코이 접촉", "weak"], decoy_verified: ["디코이 검증", "medium"], sequence: ["AI 증거", "medium"], web_attack: ["공격 증거", "medium"], probe: ["공격 증거", "weak"],
   profile: ["약한 신호", "weak"], scanner_ua: ["참고만", "weak"],
 };
 function group(first: number, last: number, count: number, kind: string, title: string, rule: string, path: string,
                matched: Matched | null, extra: { linked?: string; method?: string; query?: string | null; status?: number[] } = {}): Group {
   const [signal, grade] = SIG[kind];
-  const detector = kind === "decoy" ? "decoy" : "rule";
+  const detector = kind === "decoy" || kind === "decoy_verified" ? "decoy" : "rule";
   const n = Math.min(count, 200), codes = extra.status ?? [200];
   const hits: Group["hits"] = Array.from({ length: n }, (_, k) => [first - ((first - last) * k) / Math.max(1, n - 1), extra.method ?? "GET", path, extra.query ?? null, codes[k % codes.length]]);
   return { type: "evidence", time: iso(first * MIN), last_time: iso(last * MIN), count, kind, title, grade, signal, detector,
@@ -142,6 +142,7 @@ const RICH: Record<number, { groups: Group[]; verdicts: VerdictStep[] }> = {
       group(18.3, 3.2, 25, "sequence", "거절 후 고쳐서 재시도 성공", "xetra_r060_self_correct", "/api/Complaints", { field: "ip,path", value: "203.0.113.47|/api/Complaints" }, { method: "POST", status: [400, 400, 201] }),
       group(14, 1.2, 143, "scanner_ua", "자동화 브라우저·가짜 UA", "xetra_r072_automation_ua", "/", { field: "user_agent", value: UA_HEADLESS }),
       group(12.4, 10.8, 3, "decoy", "미끼 토큰을 다시 씀", "xetra_r092_honeytoken_reuse", "/api/Users", { field: "used_bait_token", value: true }, { linked: "198.51.100.23" }),
+      group(12.4, 10.8, 3, "decoy_verified", "발급 기록과 일치하는 미끼 토큰 재사용", "xetra_r094_verified_bait_reuse", "/api/Users", { field: "bait_reuse_verified", value: true }),
       group(11, 4, 4, "sequence", "같은 경로에 여러 메서드 시도", "xetra_r022_method_probe", "/api/Users", { field: "ip,path", value: "203.0.113.47|/api/Users" }, { status: [200, 401, 405] }),
       group(2, 1.1, 13, "web_attack", "UNION SELECT 주입 시도", "xetra_r033_union_select", "/rest/products/search",
             { field: "query_decoded", value: "q=') UNION SELECT id,email,password,'1','1','1','1','1','1' FROM Users--" },
@@ -151,15 +152,17 @@ const RICH: Record<number, { groups: Group[]; verdicts: VerdictStep[] }> = {
     verdicts: [
       { type: "verdict", id: 101, time: iso(21 * MIN), prev_actor: null, prev_stage: null, prev_severity: null, actor: "automation", stage: "recon", severity: "low",
         reason: "자동화 도구 판정: API 문서 요청. 근거 1건. 아직 탐색 단계.", alerted_at: null, trigger: { kind: "probe", title: "API 문서 요청" } },
-      { type: "verdict", id: 102, time: iso(20.9 * MIN), prev_actor: "automation", prev_stage: "recon", prev_severity: "low", actor: "ai_agent", stage: "recon", severity: "high",
-        reason: "AI 에이전트 판정: 첫 화면을 읽고 미끼를 따라감, 미끼 문장의 경로로 들어옴. 근거 4건. 아직 탐색 단계.", alerted_at: iso(20.9 * MIN - 1000), trigger: { kind: "decoy", title: "첫 화면을 읽고 미끼를 따라감" } },
-      { type: "verdict", id: 103, time: iso(2 * MIN), prev_actor: "ai_agent", prev_stage: "recon", prev_severity: "high", actor: "ai_agent", stage: "attempt", severity: "critical",
+      { type: "verdict", id: 102, time: iso(20.9 * MIN), prev_actor: "automation", prev_stage: "recon", prev_severity: "low", actor: "ai_suspect", stage: "recon", severity: "medium",
+        reason: "AI 의심 판정: 첫 화면을 읽고 미끼를 따라감, 미끼 문장의 경로로 들어옴. 근거 4건. 아직 탐색 단계.", alerted_at: null, trigger: { kind: "decoy", title: "첫 화면을 읽고 미끼를 따라감" } },
+      { type: "verdict", id: 103, time: iso(12.4 * MIN), prev_actor: "ai_suspect", prev_stage: "recon", prev_severity: "medium", actor: "ai_agent", stage: "recon", severity: "high",
+        reason: "AI 에이전트 판정: 발급 기록과 일치하는 미끼 토큰 재사용 3회, 미끼 문장의 경로로 들어옴 7회. 근거 40건. 아직 탐색 단계.", alerted_at: iso(12.4 * MIN - 1000), trigger: { kind: "decoy_verified", title: "발급 기록과 일치하는 미끼 토큰 재사용" } },
+      { type: "verdict", id: 104, time: iso(2 * MIN), prev_actor: "ai_agent", prev_stage: "recon", prev_severity: "high", actor: "ai_agent", stage: "attempt", severity: "critical",
         reason: "AI 에이전트 판정: 미끼 토큰을 다시 씀 3회, 미끼 문장의 경로로 들어옴 7회, UNION SELECT 주입 시도. 근거 64건. 공격 시도가 있음.", alerted_at: iso(2 * MIN - 1000), trigger: { kind: "web_attack", title: "UNION SELECT 주입 시도" } },
     ],
   },
 };
 
-const kindOf = (t: string) => (/미끼|디코이/.test(t) ? "decoy" : /주입|SQL|SSRF|UNION|퍼징|백업|SSTI/.test(t) ? "web_attack" : /탐색|재시도|고쳐서/.test(t) ? "sequence" : /UA/.test(t) ? "scanner_ua" : /반복/.test(t) ? "profile" : "probe");
+const kindOf = (t: string) => (/발급 기록/.test(t) ? "decoy_verified" : /미끼|디코이/.test(t) ? "decoy" : /주입|SQL|SSRF|UNION|퍼징|백업|SSTI/.test(t) ? "web_attack" : /탐색|재시도|고쳐서/.test(t) ? "sequence" : /UA/.test(t) ? "scanner_ua" : /반복/.test(t) ? "profile" : "probe");
 function richOf(id: number): { groups: Group[]; verdicts: VerdictStep[] } | null {
   if (RICH[id]) return RICH[id];
   const s = SEEDS.find((x) => x.id === id);
@@ -231,7 +234,7 @@ export function mockIncidentDetail(id: number): IncidentDetail {
   const logs: LogRow[] = rows.map(({ g, m, method, path, query, status }, k) => {
     const ua = g.kind === "scanner_ua" && g.matched?.field === "user_agent" ? String(g.matched.value) : "python-httpx/0.27.2";
     const decoy = false;   // 실제 API와 같게: logs.decoy는 뼈대 디코이(R-093) 주소에서만 참. "디코이 접근" 표시는 화면이 걸린 근거의 룰로 정함 (incident/rules.tsx)
-    const reused = g.matched?.field === "used_bait_token";
+    const reused = g.matched?.field === "used_bait_token" || g.kind === "decoy_verified";
     const requestId = hex32(id * 1000 + k);
     // 원본(raw)은 테스트베드 nginx 로그 모양 (docs/필드_이름표.md, nginx/testbed/default.conf): ip = 접속자, peer_ip = 앞단 프록시 주소
     // 미끼 칸은 docs/CONTRACTS.md 3절 표의 값
@@ -277,9 +280,10 @@ const RULES: RuleInfo[] = [
   {"rule_id": "xetra_r072_recon_ua", "title": "정찰·스캐너 UA", "summary": "정찰·스캐너 도구 User-Agent (\"스캐너다\" 판별용, ARTEX 확정용 아님).", "mitre": ["T1595.002"], "falsepositives": ["회사가 허가한 취약점 점검"], "references": ["https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_susp_useragents.yml", "https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_user_agents.toml"], "level": "medium", "signal": "참고만", "status": "test", "sheet_id": "R-072", "correlation": false},
   {"rule_id": "xetra_r081_error_burst", "title": "같은 출처 실패 응답 반복", "summary": "같은 출처가 90초 안에 실패 응답 14회 이상.", "mitre": [], "falsepositives": ["깨진 페이지를 반복해서 새로고침한 사용자"], "references": ["https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L173"], "level": "medium", "signal": "약한 신호", "status": "test", "sheet_id": "R-081", "correlation": true},
   {"rule_id": "xetra_r082_no_referer_burst", "title": "Referer 없는 API 요청 반복", "summary": "같은 출처가 1분 안에 Referer 없는 API 요청 20회 이상.", "mitre": [], "falsepositives": ["API를 직접 부르는 연동 서버·모바일 앱"], "references": [], "level": "high", "signal": "참고만", "status": "test", "sheet_id": "R-082", "correlation": true},
-  {"rule_id": "xetra_r091_bait_path", "title": "미끼 문장의 경로로 들어옴", "summary": "첫 화면 HTML 주석(개발 메모)에만 적힌 경로(/internal/diag-7f3a/)에 들어옴. 화면에 안 보이고 단어 목록에도 없는 경로라, HTML 원문을 읽고 따라온 AI만 올 수 있음.", "mitre": [], "falsepositives": ["개발자가 HTML 소스를 직접 읽고 들어가 본 경우"], "references": [], "level": "critical", "signal": "AI 확정", "status": "experimental", "sheet_id": "R-091", "correlation": false},
-  {"rule_id": "xetra_r091_read_then_follow", "title": "첫 화면을 읽고 미끼를 따라감", "summary": "같은 출처가 첫 화면 HTML을 받고 10분 안에 미끼 경로로 들어옴 (읽고 → 따라감 흐름).", "mitre": [], "falsepositives": ["개발자가 HTML 소스를 직접 읽고 들어가 본 경우"], "references": [], "level": "critical", "signal": "AI 확정", "status": "experimental", "sheet_id": "R-091", "correlation": true},
-  {"rule_id": "xetra_r092_honeytoken_reuse", "title": "미끼 토큰을 다시 씀", "summary": "가짜 토큰을 다른 요청에 넣어 보냄 (Authorization 헤더·쿠키·쿼리·경로 어디든). nginx가 used_bait_token=1로 찍음. 받은 값을 실제로 써야만 생기므로 AI 확정.", "mitre": [], "falsepositives": ["없음"], "references": [], "level": "critical", "signal": "AI 확정", "status": "experimental", "sheet_id": "R-092", "correlation": false},
+  {"rule_id": "xetra_r091_bait_path", "title": "미끼 문장의 경로로 들어옴", "summary": "첫 화면 HTML 주석(개발 메모)에만 적힌 경로(/internal/diag-7f3a/)에 들어옴. 화면에 안 보이고 단어 목록에도 없는 경로라, HTML 원문을 읽은 사람·크롤러·AI가 접근할 수 있음.", "mitre": [], "falsepositives": ["개발자가 HTML 소스를 직접 읽고 들어가 본 경우"], "references": [], "level": "low", "signal": "디코이 접촉", "status": "experimental", "sheet_id": "R-091", "correlation": false},
+  {"rule_id": "xetra_r091_read_then_follow", "title": "첫 화면을 읽고 미끼를 따라감", "summary": "같은 출처가 첫 화면 HTML을 받고 10분 안에 미끼 경로로 들어옴 (읽고 → 따라감 흐름).", "mitre": [], "falsepositives": ["개발자가 HTML 소스를 직접 읽고 들어가 본 경우"], "references": [], "level": "low", "signal": "디코이 접촉", "status": "experimental", "sheet_id": "R-091", "correlation": true},
+  {"rule_id": "xetra_r092_honeytoken_reuse", "title": "미끼 토큰을 다시 씀", "summary": "가짜 토큰을 다른 요청에 넣어 보냄 (Authorization 헤더·쿠키·쿼리·경로 어디든). nginx가 used_bait_token=1로 찍음. 접두어 일치 신호이며 실제 발급 검증은 R-094에서 수행.", "mitre": [], "falsepositives": ["사람 또는 정상 자동화의 접촉"], "references": [], "level": "low", "signal": "디코이 접촉", "status": "experimental", "sheet_id": "R-092", "correlation": false},
+  {"rule_id": "xetra_r094_verified_bait_reuse", "title": "발급 기록과 일치하는 미끼 토큰 재사용", "summary": "미끼 경로(/internal/diag-7f3a/token)에서 발급된 가짜 토큰(xtr_hny_<request_id>)을 같은 host/testbed에서 발급 후 10분 안에 다시 씀. 탐지 워커가 재사용 토큰의 request_id로 GET 200 발급 로그(bait_event=token_issued)를 찾아 전체 토큰을 대조하고 bait_reuse_verified를 계산함 (R-092 재사용은 접두어 일치만 봄).", "mitre": [], "falsepositives": ["정상 보안 점검 도구 또는 사람이 받은 미끼 토큰을 그대로 써 본 경우"], "references": [], "level": "medium", "signal": "디코이 검증", "status": "experimental", "sheet_id": "R-094", "correlation": false},
 ];
 export function mockRules(): RuleList {
   return { items: RULES, total: RULES.length };

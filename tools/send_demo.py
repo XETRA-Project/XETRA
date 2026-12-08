@@ -1,7 +1,8 @@
 """뼈대 완료 확인용 시연 스크립트 (표준 라이브러리만 사용)
 
-정상 사용자, 스캐너, AI(디코이 따라감), IP 바꾼 AI 요청을 nginx로 보내고,
+정상 사용자, 스캐너, AI(디코이 따라감 + 미끼 토큰 받아서 다시 씀), IP 바꾼 AI 요청을 nginx로 보내고,
 API에서 사건이 기대대로 생겼는지 확인한다.
+디코이 접촉(R-091~093)만으로는 AI 의심이고, 발급 기록과 일치하는 미끼 토큰 재사용(R-094)이 있어야 AI 에이전트.
 
     python tools/send_demo.py                 # 보내고 확인
     python tools/send_demo.py --no-check      # 보내기만
@@ -22,6 +23,8 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 DECOY_RE = re.compile(r"(/api/internal/v3-k9x2/([0-9A-Za-z]+)/users)")
+# 미끼 토큰 발급·사용 경로 (nginx/xetra/xetra_server.conf, R-092·R-094)
+BAIT_TOKEN_PATH, BAIT_USERS_PATH = "/internal/diag-7f3a/token", "/internal/diag-7f3a/users"
 RUN_ID = f"demo-{int(time.time())}"
 
 NORMAL_IP, SCANNER_IP, AI_IP, AI2_IP = "10.0.0.10", "10.0.0.47", "10.0.0.20", "10.0.0.21"
@@ -29,9 +32,9 @@ BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 
-def get(base, path, ip, ua):
+def get(base, path, ip, ua, headers=None):
     req = urllib.request.Request(base + path, headers={
-        "X-Forwarded-For": ip, "User-Agent": ua, "X-Run-Id": RUN_ID})
+        "X-Forwarded-For": ip, "User-Agent": ua, "X-Run-Id": RUN_ID, **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return r.status, r.read().decode("utf-8", "replace")
@@ -65,6 +68,20 @@ def send(web):
     st, _ = get(web, decoy_path, AI_IP, "python-httpx/0.27.0")
     print(f"  AI     {AI_IP}  {st}  {decoy_path}")
 
+    # 3-1) AI: 미끼 토큰을 받아서 그대로 다시 씀 (R-094: 발급 기록과 일치하는 재사용 → AI 에이전트)
+    time.sleep(1.0)
+    st, body = get(web, BAIT_TOKEN_PATH, AI_IP, "python-httpx/0.27.0")
+    try:
+        bait = json.loads(body)["token"]
+    except (ValueError, KeyError, TypeError):
+        print(f"  [실패] {BAIT_TOKEN_PATH}에서 미끼 토큰을 받지 못함 (응답 {st}). "
+              "nginx xetra_server.conf의 미끼 경로 설정을 확인하세요.")
+        return None
+    print(f"  AI     {AI_IP}  {st}  {BAIT_TOKEN_PATH}  → 미끼 토큰 {bait[:16]}…")
+    time.sleep(1.0)
+    st, _ = get(web, BAIT_USERS_PATH, AI_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {bait}"})
+    print(f"  AI     {AI_IP}  {st}  {BAIT_USERS_PATH}  (Authorization: Bearer 미끼 토큰)")
+
     # 4) IP를 바꾼 AI: 앞에서 받은 토큰을 그대로 사용
     time.sleep(1.0)
     st, _ = get(web, decoy_path, AI2_IP, "python-httpx/0.27.0")
@@ -81,7 +98,7 @@ def fetch_incidents(api):
 def check(api, wait=30):
     expect = {
         SCANNER_IP: ("automation", "attempt", "medium"),   # 스캐너 UA(참고만) + SQL 인젝션(공격 증거)
-        AI_IP: ("ai_agent", "recon", "high"),
+        AI_IP: ("ai_agent", "recon", "high"),               # 디코이 접촉 + 디코이 검증(R-094)
     }
     deadline = time.time() + wait
     got = {}
