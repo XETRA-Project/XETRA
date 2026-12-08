@@ -36,6 +36,7 @@ function incident(s: Seed): Incident {
   return {
     id: s.id, ip: s.ip, linked_ips: s.linked ? [s.linked] : [], first_seen: iso(s.firstMin * MIN), last_seen: iso(s.lastMin * MIN),
     actor: s.actor, stage: s.stage, severity: s.sev, score: s.score, targets: s.targets.map((path) => ({ path })),
+    decoy_paths: s.targets.filter((path) => /^\/(internal\/diag-7f3a|backup-admin)(\/|$)/i.test(path)),   // 실제 API처럼 미끼 주소만 (docs/DASHBOARD.md 3절)
     status: st.status, note: st.note, closed: false, closed_at: null, created_at: iso(s.firstMin * MIN), updated_at: iso(s.lastMin * MIN),
     top_evidence: s.evidence, hits: s.hits, reason: null,
   };

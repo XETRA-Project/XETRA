@@ -80,6 +80,10 @@ def load(rules_dir: str = RULES_DIR) -> dict:
 
 RULES = load()
 
+# 미끼 룰의 rule_id: 시트 번호가 디코이 블록(R-090~099)인 룰. 사건 API가 미끼 주소(decoy_paths)를 고를 때 씀
+# (화면의 "디코이 접근" 표시와 같은 기준. docs/DASHBOARD.md 3절·5절)
+BAIT_RULE_IDS = sorted(r["rule_id"] for r in RULES.values() if re.match(r"^R-09\d$", r["sheet_id"] or ""))
+
 
 @router.get("/api/rules")
 def rules():
