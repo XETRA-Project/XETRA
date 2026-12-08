@@ -229,7 +229,7 @@ export function mockIncidentDetail(id: number): IncidentDetail {
   }));
   const logs: LogRow[] = rows.map(({ g, m, method, path, query, status }, k) => {
     const ua = g.kind === "scanner_ua" && g.matched?.field === "user_agent" ? String(g.matched.value) : "python-httpx/0.27.2";
-    const decoy = g.kind === "decoy" && path.startsWith("/internal/");   // 화면의 "디코이 접근" 표시용 (raw의 decoy와 별개)
+    const decoy = false;   // 실제 API와 같게: logs.decoy는 뼈대 디코이(R-093) 주소에서만 참. "디코이 접근" 표시는 화면이 걸린 근거의 룰로 정함 (incident/rules.tsx)
     const reused = g.matched?.field === "used_bait_token";
     const requestId = hex32(id * 1000 + k);
     // 원본(raw)은 테스트베드 nginx 로그 모양 (docs/필드_이름표.md, nginx/testbed/default.conf): ip = 접속자, peer_ip = 앞단 프록시 주소

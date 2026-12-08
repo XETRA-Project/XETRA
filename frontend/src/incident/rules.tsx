@@ -3,7 +3,25 @@
 // 룰 설명은 저장소 룰 파일에서 온 글이지만, 로그 값처럼 JSX 텍스트로만 출력
 import { useEffect, useState } from "react";
 import { getRules } from "../api";
-import type { RuleInfo } from "../types";
+import type { Detection, LogRow, RuleInfo } from "../types";
+
+// 미끼 룰인가: 시트 번호가 디코이 블록(R-090~099). 룰 정보를 아직 못 불러왔으면 탐지기 이름(decoy)으로 대신 봄
+// (R-090처럼 꼬리표가 "공격 증거"인 미끼 룰은 탐지기가 rule이라, 시트 번호가 있어야 알아봄)
+export function isBaitRule(d: Detection, rules: Map<string, RuleInfo>): boolean {
+  return d.detector === "decoy" || /^R-09\d$/.test(rules.get(d.rule_id)?.sheet_id ?? "");
+}
+
+// 요청 한 줄의 미끼 표시 (docs/DASHBOARD.md 5절 "근거가 가리킨 요청"). 그 줄에 걸린 근거(evs)의 룰로 정함
+// - token: 가짜 열쇠를 넣어 보낸 요청 → "미끼 토큰 사용"
+// - decoy: 미끼 주소로 온 요청 → "디코이 접근". logs.decoy(뼈대 디코이 R-093)가 참이면 근거가 없어도 표시
+//   가짜 열쇠를 쓴 요청은 주소가 진짜 API일 수 있어서, 주소로 걸린 미끼 근거(matched.field가 path·decoy)가 있을 때만 함께 표시
+export function baitMarks(log: LogRow, evs: Detection[], rules: Map<string, RuleInfo>): { decoy: boolean; token: boolean } {
+  const bait = evs.filter((d) => isBaitRule(d, rules));
+  const used = typeof log.raw === "object" && log.raw !== null ? (log.raw as Record<string, unknown>).used_bait_token : undefined;
+  const token = bait.length > 0 && (bait.some((d) => d.matched?.field === "used_bait_token") || used === 1 || used === "1" || used === true);
+  const byPath = bait.some((d) => d.matched?.field === "path" || d.matched?.field === "decoy");
+  return { decoy: log.decoy || byPath || (bait.length > 0 && !token), token };
+}
 
 // rule_id → 룰 정보. 불러오기 전이나 실패하면 빈 Map (룰 이름만 보이고 툴팁이 없음)
 export function useRules(): Map<string, RuleInfo> {

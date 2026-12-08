@@ -8,7 +8,7 @@ import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
 import type { Detection, IncidentDetail, Status } from "../types";
 import { Mark, partsOf, Req } from "./highlight";
-import { RuleName, useRules, useTipFollow } from "./rules";
+import { baitMarks, RuleName, useRules, useTipFollow } from "./rules";
 import { dur, IncidentStory } from "./Story";
 import "./incident.css";
 
@@ -193,14 +193,15 @@ function Logs({ data }: { data: IncidentDetail }) {
             <thead><tr><th scope="col">시간</th><th scope="col">IP</th><th scope="col">요청</th><th scope="col">걸린 근거</th><th scope="col">응답</th><th scope="col">User-Agent</th></tr></thead>
             <tbody>
               {logs.map((l) => {
-                const evs = byLog.get(l.id) ?? [], parts = partsOf(evs.map((d) => d.matched));
+                const evs = byLog.get(l.id) ?? [], parts = partsOf(evs.map((d) => d.matched)), bait = baitMarks(l, evs, rules);
                 return (
                 <tr key={l.id}>
                   <td className="mono">{fmtTime(l.time, false)}</td>
                   <td className="mono">{l.ip ?? "-"}</td>
                   <td>
                     <code><Req method={l.method} path={l.path} query={l.query} parts={parts} /></code>
-                    {l.decoy && <span className="decoy-chip">디코이 접근</span>}
+                    {bait.decoy && <span className="decoy-chip">디코이 접근</span>}
+                    {bait.token && <span className="decoy-chip">미끼 토큰 사용</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
                   </td>
                   <td className="rules">
