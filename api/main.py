@@ -3,6 +3,7 @@
     GET   /api/health
     GET   /api/dashboard?range=                 대시보드 (dashboard.py, docs/DASHBOARD.md)
     GET   /api/incidents/{id}/storyline         사건 스토리라인 (dashboard.py)
+    GET   /api/rules                            룰 정보: 설명·MITRE·오탐 가능성·출처 (rules.py, 시작할 때 읽어 둠)
     GET   /api/incidents?severity=&actor=&status=&open=&limit=&offset=
     GET   /api/incidents/{id}
     PATCH /api/incidents/{id}   {"status": ..., "note": ...}
@@ -62,8 +63,10 @@ SEVERITY_ORDER = """CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WH
 
 
 from dashboard import router as dashboard_router  # noqa: E402  (get_conn 을 먼저 정의한 뒤 불러옴)
+from rules import router as rules_router  # noqa: E402
 
 app.include_router(dashboard_router)
+app.include_router(rules_router)
 
 
 @app.get("/api/health")

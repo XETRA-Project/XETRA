@@ -52,6 +52,8 @@ services:
       db: { condition: service_healthy }
     environment:
       DATABASE_URL: *db_url
+    volumes:
+      - ./rules:/app/rules:ro                 # 룰 정보 API (api/rules.py)가 시작할 때 읽음
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-5173}:8000"
     mem_limit: ${WEB_MEM:-192m}

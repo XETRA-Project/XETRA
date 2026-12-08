@@ -153,6 +153,24 @@
 
 - `logs_total`: 근거가 가리키는 로그 줄 수. `logs`는 최근 것부터 200줄까지만 주므로 "원본 N줄 중 최근 200줄"을 보여줄 때 씁니다.
 
+### `GET /api/rules`
+
+룰 정보. 사건 페이지의 룰 설명 툴팁과 Rules 화면이 씁니다. 읽기 전용입니다.
+
+```json
+{"total": 77, "items": [
+  {"rule_id": "xetra_r033_union_select", "title": "UNION SELECT 주입 시도", "summary": "UNION SELECT로 다른 테이블 값을 빼내려는 시도.",
+   "mitre": ["T1190"], "falsepositives": ["없음에 가까움"], "references": ["https://github.com/SigmaHQ/…"],
+   "level": "high", "signal": "공격 증거", "status": "test", "sheet_id": "R-033", "correlation": false}
+]}
+```
+
+- API가 시작할 때 `RULES_DIR`(기본 `/app/rules/sigma`)의 룰 파일을 한 번 읽어 둡니다. 요청 값으로 파일 경로를 만들지 않습니다. 룰을 바꾸면 API(`web`)도 재시작합니다.
+- `rule_id`는 Sigma `name`(= `detections.rule_id`). 파일에 없는 룰(ModSecurity CRS 번호 등)은 목록에 없고, 화면은 설명 없이 이름만 보여줍니다.
+- `summary`: `description`에서 출처 앞 부분만. "원본: …"과 "직접 작성 / 근거: …" 부분은 뺍니다.
+- `mitre`: `tags`의 `attack.t####`(하위 기법 `.###` 포함)를 대문자로. 전술 태그(`attack.initial_access` 등)는 넣지 않습니다.
+- 순서: 시트 번호(`xetra.sheet_id`) → `rule_id`.
+
 ### `GET /api/pipeline`
 
 왼쪽 메뉴의 처리 상태와 "사건" 옆 숫자용. 5초마다 부릅니다.

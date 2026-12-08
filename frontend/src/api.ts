@@ -1,5 +1,5 @@
 import type { DashboardData, Hits, Range, Storyline } from "./dashboard/types";
-import type { Incident, IncidentDetail, IncidentList, Pipeline, Status } from "./types";
+import type { Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
 import * as mock from "./mock";
 
 // 목업 모드(?mock)에서는 서버 대신 mock.ts 의 데이터를 씀
@@ -49,6 +49,14 @@ export function listOpenIncidents(): Promise<IncidentList> {
 export function getStoryline(id: number, full = false): Promise<Storyline> {
   if (mock.isMock) return fake(() => (full ? mock.mockStoryline(id, 100, 100) : mock.mockStoryline(id)));
   return req(`/api/incidents/${id}/storyline${full ? "?limit=100&verdicts=100" : ""}`);
+}
+
+// 룰 정보: API가 시작할 때 읽어 둔 것이라 바뀌지 않으므로 한 번만 부르고 재사용 (실패하면 다음에 다시)
+let rulesOnce: Promise<RuleList> | null = null;
+export function getRules(): Promise<RuleList> {
+  if (mock.isMock) return fake(mock.mockRules);
+  rulesOnce ??= req<RuleList>("/api/rules").catch((e) => { rulesOnce = null; throw e; });
+  return rulesOnce;
 }
 
 // 사건 페이지에서 근거 묶음 한 줄을 펼칠 때
