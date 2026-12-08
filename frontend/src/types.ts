@@ -12,6 +12,10 @@ export interface Target {
 export interface Matched {
   field: string;
   value: unknown;
+  // R-094(bait_reuse_verified)만: 대조한 발급 로그와 발급 후 걸린 시간 (worker/detect.py verify_bait)
+  issued_log_id?: number;
+  issued_request_id?: string;
+  elapsed_seconds?: number;
 }
 
 export interface Incident {
