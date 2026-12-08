@@ -94,6 +94,12 @@
 .dash .tip code {font: 500 12.5px/1.4 var(--font-mono); overflow-wrap: anywhere;}
 .dash .step:hover .tip, .dash .step:focus .tip {opacity: 1; visibility: visible; transform: none;}
 /* 툴팁 위치는 Story.tsx 가 정함: 꼬리는 점을 가리키고, 몸통은 카드 밖으로 나가지 않게 */
+/* 같은 툴팁을 표 안의 글자에 붙일 때 (사건 페이지 룰 이름, incident/rules.tsx): 가로 스크롤 표에서 잘리지 않게 화면 기준으로 놓음 */
+.dash .has-tip {position: relative; border-radius: 4px; outline-offset: 2px; cursor: help; text-decoration: underline dotted color-mix(in oklab, var(--muted) 70%, transparent); text-underline-offset: 3px;}
+.dash .has-tip:hover .tip, .dash .has-tip:focus .tip {opacity: 1; visibility: visible; transform: none;}
+.dash .tip.fixed {position: fixed; left: var(--tx, 0); top: var(--ty, 0); bottom: auto; z-index: 20; cursor: auto; font-weight: 400; text-align: left; white-space: normal;}
+.dash .tip.below::after {top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--ink);}
+.dash .tip > span {font-size: 12.5px; line-height: 1.45;}
 @media (min-width: 768px) {
   .dash .track {grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 0; padding-top: 4px;}
   .dash .track::before {content: ""; position: absolute; left: 6px; right: calc(100% / var(--n, 6) - 6px); top: 32px; height: 1px; background: var(--line-2);}

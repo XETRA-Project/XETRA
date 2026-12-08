@@ -6,7 +6,8 @@ import { Icon } from "../icons";
 import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } from "../labels";
 import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
-import type { IncidentDetail, Status } from "../types";
+import type { Detection, IncidentDetail, Status } from "../types";
+import { RuleName, useRules, useTipFollow } from "./rules";
 import { dur, IncidentStory } from "./Story";
 import "./incident.css";
 
@@ -162,13 +163,13 @@ function Targets({ targets }: { targets: IncidentDetail["incident"]["targets"] }
   );
 }
 
-// 로그 줄 id → 그 줄에 걸린 근거 제목들 (이미 받은 detections에서 찾음. 못 찾으면 빈칸)
-function titlesByLog(data: IncidentDetail): Map<number, string[]> {
-  const m = new Map<number, string[]>();
+// 로그 줄 id → 그 줄에 걸린 근거들 (이미 받은 detections에서 찾음. 못 찾으면 빈칸). 같은 제목은 한 번만
+function evidenceByLog(data: IncidentDetail): Map<number, Detection[]> {
+  const m = new Map<number, Detection[]>();
   for (const d of data.detections) {
     if (d.log_id == null) continue;
     const list = m.get(d.log_id) ?? [];
-    if (!list.includes(d.title)) list.push(d.title);
+    if (!list.some((x) => x.title === d.title)) list.push(d);
     m.set(d.log_id, list);
   }
   return m;
@@ -176,9 +177,12 @@ function titlesByLog(data: IncidentDetail): Map<number, string[]> {
 
 function Logs({ data }: { data: IncidentDetail }) {
   const { logs } = data, total = data.logs_total ?? logs.length;
-  const titles = titlesByLog(data);
+  const byLog = evidenceByLog(data);
+  const rules = useRules();
+  const ref = useRef<HTMLElement>(null);
+  useTipFollow(ref);
   return (
-    <section className="card" aria-labelledby="logs-title">
+    <section className="card" aria-labelledby="logs-title" ref={ref}>
       <header><h2 id="logs-title">근거 로그</h2>
         <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 최근 ${ko(logs.length)}줄` : ""} · 최근 순</span></header>
       {logs.length === 0 ? <p className="empty">근거가 가리키는 로그 줄이 없습니다.</p> : (
@@ -195,7 +199,11 @@ function Logs({ data }: { data: IncidentDetail }) {
                     {l.decoy && <span className="decoy-chip">디코이 접근</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
                   </td>
-                  <td className="rules">{(titles.get(l.id) ?? []).join(", ")}</td>
+                  <td className="rules">
+                    {(byLog.get(l.id) ?? []).map((d, k) => (
+                      <span key={d.title}>{k > 0 && ", "}<RuleName title={d.title} info={rules.get(d.rule_id)} tipId={`rule-tip-${l.id}-${k}`} /></span>
+                    ))}
+                  </td>
                   <td className={`mono${l.status && l.status >= 400 ? " bad" : ""}`}>{l.status ?? "-"}</td>
                   <td className="ua">{l.user_agent ?? "-"}</td>
                 </tr>
