@@ -142,15 +142,6 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
     evidence = cur.fetchall()
 
     cur.execute(
-        """SELECT d.id, d.log_id, host(d.ip) AS ip, d.time, d.detector, d.rule_id, d.title, d.grade,
-                  d.kind, d.matched, host(d.linked_ip) AS linked_ip,
-                  d.window_start, d.window_end, d.observed, d.threshold
-           FROM detections d WHERE d.incident_id = %s ORDER BY d.time, d.id LIMIT 500""",
-        (incident_id,),
-    )
-    detections = cur.fetchall()
-
-    cur.execute(
         """SELECT id, time, prev_actor, prev_stage, prev_severity, actor, stage, severity,
                   detection_id, reason, alerted_at
            FROM incident_history WHERE incident_id = %s ORDER BY time, id""",
@@ -172,6 +163,20 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
     cur.execute(
         "SELECT count(DISTINCT log_id) AS n FROM detections WHERE incident_id = %s AND log_id IS NOT NULL", (incident_id,))
     logs_total = cur.fetchone()["n"]
+
+    # 근거 목록: 오래된 것부터 500개 + 위 logs 줄을 가리키는 근거 전부 (화면의 "걸린 근거" 칸이 비지 않게)
+    cur.execute(
+        """SELECT d.id, d.log_id, host(d.ip) AS ip, d.time, d.detector, d.rule_id, d.title, d.grade,
+                  d.kind, d.matched, host(d.linked_ip) AS linked_ip,
+                  d.window_start, d.window_end, d.observed, d.threshold
+           FROM detections d
+           WHERE d.incident_id = %(id)s
+             AND (d.log_id = ANY(%(log_ids)s)
+                  OR d.id IN (SELECT id FROM detections WHERE incident_id = %(id)s ORDER BY time, id LIMIT 500))
+           ORDER BY d.time, d.id""",
+        {"id": incident_id, "log_ids": [l["id"] for l in logs]},
+    )
+    detections = cur.fetchall()
 
     return {"incident": inc, "evidence": evidence, "detections": detections, "history": history, "logs": logs,
             "logs_total": logs_total}
