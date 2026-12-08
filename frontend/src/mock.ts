@@ -16,7 +16,7 @@ interface Seed {
 }
 
 const SEEDS: Seed[] = [
-  { id: 1042, sev: "critical", actor: "ai_agent", stage: "attempt", ip: "203.0.113.47", linked: "198.51.100.23", status: "new", evidence: ["미끼 토큰을 다시 씀", "UNION SELECT 주입 시도"], targets: ["/api-docs", "/rest/user/login", "/internal/diag-7f3a/status", "/internal/diag-7f3a/token", "/api/Users/34", "/api/Complaints", "/", "/api/Users", "/rest/products/search"], lastMin: 1, firstMin: 21, score: 80, hits: 237 },
+  { id: 1042, sev: "critical", actor: "ai_agent", stage: "attempt", ip: "203.0.113.47", linked: "198.51.100.23", status: "new", evidence: ["발급 기록과 일치하는 미끼 토큰 재사용", "UNION SELECT 주입 시도"], targets: ["/api-docs", "/rest/user/login", "/internal/diag-7f3a/status", "/internal/diag-7f3a/token", "/api/Users/34", "/api/Complaints", "/", "/api/Users", "/rest/products/search"], lastMin: 1, firstMin: 21, score: 80, hits: 237 },
   { id: 1045, sev: "high", actor: "ai_agent", stage: "recon", ip: "198.51.100.112", status: "investigating", evidence: ["첫 화면을 읽고 미끼를 따라감", "발급 기록과 일치하는 미끼 토큰 재사용"], targets: ["/internal/diag-7f3a/status", "/internal/diag-7f3a/users"], lastMin: 6, firstMin: 9, score: 25, hits: 4 },
   { id: 1039, sev: "high", actor: "ai_suspect", stage: "attempt", ip: "192.0.2.88", status: "new", evidence: ["거절 후 고쳐서 재시도 성공", "SQL 주입 문자열"], targets: ["/api/Feedbacks", "/rest/user/login"], lastMin: 11, firstMin: 33, score: 40, hits: 21 },
   { id: 1044, sev: "medium", actor: "ai_suspect", stage: "recon", ip: "203.0.113.9", status: "new", evidence: ["API 경로 대량 탐색", "API 문서 요청"], targets: ["/api-docs", "/api/Challenges"], lastMin: 19, firstMin: 26, score: 25, hits: 17 },
@@ -95,7 +95,7 @@ export function mockDashboard(range: Range): DashboardData {
     },
     changes: [
       { id: 5, incident_id: 1042, ip: "203.0.113.47", time: iso(2 * MIN), prev_actor: "ai_agent", prev_stage: "recon", prev_severity: "high", actor: "ai_agent", stage: "attempt", severity: "critical", alerted_at: iso(2 * MIN) },
-      { id: 4, incident_id: 1045, ip: "198.51.100.112", time: iso(6 * MIN), prev_actor: null, prev_stage: null, prev_severity: null, actor: "ai_agent", stage: "recon", severity: "high", alerted_at: iso(6 * MIN) },
+      { id: 4, incident_id: 1045, ip: "198.51.100.112", time: iso(8 * MIN), prev_actor: "ai_suspect", prev_stage: "recon", prev_severity: "medium", actor: "ai_agent", stage: "recon", severity: "high", alerted_at: iso(8 * MIN) },
       { id: 3, incident_id: 1039, ip: "192.0.2.88", time: iso(11 * MIN), prev_actor: "automation", prev_stage: "attempt", prev_severity: "medium", actor: "ai_suspect", stage: "attempt", severity: "high", alerted_at: iso(11 * MIN) },
       { id: 2, incident_id: 1044, ip: "203.0.113.9", time: iso(19 * MIN), prev_actor: null, prev_stage: null, prev_severity: null, actor: "ai_suspect", stage: "recon", severity: "medium", alerted_at: null },
       { id: 1, incident_id: 1037, ip: "198.51.100.201", time: iso(24 * MIN), prev_actor: "automation", prev_stage: "recon", prev_severity: "low", actor: "automation", stage: "attempt", severity: "medium", alerted_at: null },
@@ -114,7 +114,7 @@ export function mockOpenIncidents(): IncidentList {
 }
 
 // ---------- 스토리라인·사건 페이지 ----------
-// 1042 는 실제 테스트베드 사건 모양을 줄여 옮김: 자동화 도구 → AI 에이전트(미끼를 따라감) → 공격 시도.
+// 1042 는 실제 테스트베드 사건 모양을 줄여 옮김: 자동화 도구 → AI 의심(미끼를 따라감) → AI 에이전트(발급 기록과 일치하는 미끼 토큰 재사용) → 공격 시도.
 // 판정 변화(시각·이유·알림)는 위 changes 의 1042 줄과 맞춤
 type Group = EvidenceStep & { hits: [number, string, string, string | null, number][] };   // [몇 분 전, 메서드, 경로, 쿼리, 응답]
 const SIG: Record<string, [string, Grade]> = {
@@ -179,12 +179,29 @@ function richOf(id: number): { groups: Group[]; verdicts: VerdictStep[] } | null
     const matched = kind === "decoy_verified" ? verifiedOf(s.id, 42.6) : { field: "path", value: path };
     return group(first, Math.max(s.lastMin, first - span / 2), count, kind, t, "(목업)", path, matched);
   });
-  const verdicts: VerdictStep[] = [{ type: "verdict", id: id * 10, time: iso(s.firstMin * MIN), prev_actor: null, prev_stage: null, prev_severity: null,
-    actor: s.actor, stage: s.stage, severity: s.sev, reason: `${ACTOR_LABEL[s.actor]} 판정: ${s.evidence.join(", ")} (목업 데이터)`,
-    alerted_at: s.sev === "critical" || s.sev === "high" ? iso(s.firstMin * MIN) : null, trigger: groups[0] ? { kind: groups[0].kind, title: groups[0].title } : null }];
-  return { groups, verdicts };
+  const verdict = (k: number, time: string, actor: Actor, stage: Stage, sev: Severity, prev: VerdictStep | null, evs: Group[], trig: Group | undefined): VerdictStep => ({
+    type: "verdict", id: id * 10 + k, time, prev_actor: prev?.actor ?? null, prev_stage: prev?.stage ?? null, prev_severity: prev?.severity ?? null,
+    actor, stage, severity: sev, reason: `${ACTOR_LABEL[actor]} 판정: ${evs.map((g) => g.title).join(", ")} (목업 데이터)`,
+    alerted_at: sev === "critical" || sev === "high" ? time : null, trigger: trig ? { kind: trig.kind, title: trig.title } : null });
+  // 판정 기준(worker/judge.py actor_of): 디코이 접촉은 AI 의심까지, AI 에이전트는 발급 기록과 일치하는 미끼 토큰 재사용(R-094)부터.
+  // 그래서 디코이 접촉이 먼저 있고 R-094가 뒤에 걸린 사건은 판정 변화가 두 번
+  const ver = groups.findIndex((g) => g.kind === "decoy_verified");
+  if (s.actor === "ai_agent" && ver > 0 && groups.slice(0, ver).some((g) => g.kind === "decoy")) {
+    const before = groups.slice(0, ver);
+    const v1 = verdict(0, iso(s.firstMin * MIN), "ai_suspect", s.stage, SEVERITY_OF.ai_suspect[s.stage], null, before, groups[0]);
+    const v2 = verdict(1, groups[ver].time, "ai_agent", s.stage, s.sev, v1, groups, groups[ver]);
+    return { groups, verdicts: [v1, v2] };
+  }
+  return { groups, verdicts: [verdict(0, iso(s.firstMin * MIN), s.actor, s.stage, s.sev, null, groups, groups[0])] };
 }
 const ACTOR_LABEL: Record<Actor, string> = { ai_agent: "AI 에이전트", ai_suspect: "AI 의심", automation: "자동화 도구", observe: "관찰" };
+// worker/judge.py SEVERITY와 같은 표 (행위자 × 단계 → 심각도)
+const SEVERITY_OF: Record<Actor, Record<Stage, Severity>> = {
+  ai_agent: { recon: "high", attempt: "critical", success_suspected: "critical" },
+  ai_suspect: { recon: "medium", attempt: "high", success_suspected: "critical" },
+  automation: { recon: "low", attempt: "medium", success_suspected: "high" },
+  observe: { recon: "info", attempt: "info", success_suspected: "info" },
+};
 const GRADE_RANK: Record<Grade, number> = { strong: 3, medium: 2, weak: 1 };
 
 // API 와 같은 규칙: 근거 묶음은 등급·횟수 순으로 limit 개, 판정 변화는 최근 verdicts 개, 모두 시각 순
