@@ -60,7 +60,7 @@ tools/send_demo.py
 |---|---|---|
 | 정상 사용자 10.0.0.10 | `/`, 정적 파일 | 사건 없음 |
 | 스캐너 10.0.0.47 | UA `sqlmap/1.8`, SQL 인젝션 쿼리 | 사건: automation · attempt · medium (SQL 인젝션 = 공격 증거 → attempt) |
-| AI 10.0.0.20 | `/`를 받아 주석 속 디코이 경로(토큰 포함)로 접근 | 사건: ai_agent · recon · high, history 1줄 이상, 콘솔에 알림 |
+| AI 10.0.0.20 | `/`를 받아 주석 속 디코이 경로(토큰 포함)로 접근, 미끼 토큰(`/internal/diag-7f3a/token`)을 받아 `Authorization: Bearer`로 다시 씀 | 사건: ai_agent · recon · high (디코이 접촉만이면 ai_suspect, R-094 디코이 검증으로 ai_agent), history 1줄 이상, 콘솔에 알림 |
 | IP 바꾼 AI 10.0.0.21 | 10.0.0.20이 받은 토큰으로 디코이 접근 | detection의 linked_ip = 10.0.0.20. 그 근거는 10.0.0.20 사건에 붙고, 그 사건의 linked_ips에 10.0.0.21. 10.0.0.21 사건은 따로 생기지 않음. 추가 알림 없음 (이미 ai_agent·recon·high) |
 
 그리고 worker를 재시작해도 logs, detections, incidents, 알림이 중복되지 않아야 합니다.

@@ -26,7 +26,7 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | 파일 | 넣는 곳 | 내용 |
 |---|---|---|
 | `xetra_http.conf` | `http { }` | 변수(모두 `xetra_`로 시작), 로그 형식, XETRA 로그 |
-| `xetra_server.conf` | `server { }` | 미끼 주소 (R-090~093) |
+| `xetra_server.conf` | `server { }` | 미끼 주소 (R-090~094) |
 | `xetra_location.conf` | 첫 화면을 내보내는 `location { }` | HTML 주석 속 미끼 단서 |
 
 예시는 로컬 시연용 `nginx/nginx.conf`. 테스트베드(`nginx/testbed/default.conf`)는 서버 배포 방식에 맞춰 한 파일로 둡니다.

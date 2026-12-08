@@ -45,7 +45,7 @@ MIN_REQ = TH['min_requests']
 
 
 def role(rule):
-    """룰 파일의 xetra.signal → 판정 역할 (confirm / ai / attack / weak / reference)"""
+    """룰 파일의 xetra.signal → 판정 역할 (verified / decoy / ai / attack / weak / reference)"""
     sig = (rule.get('xetra') or {}).get('signal')
     if sig not in ROLE:
         raise ValueError(f"{rule.get('name')}: xetra.signal 이 없거나 잘못됨 ({sig})")
@@ -110,7 +110,8 @@ def judge(rules, rows):
     by = C.defaultdict(list)
     for i in fired:
         by[role(rules[i])].append(i)
-    ai, decoy, attack = sorted(by['ai']), sorted(by['confirm']), sorted(by['attack'])
+    ai, attack = sorted(by['ai']), sorted(by['attack'])
+    verified, decoy = sorted(by['verified']), sorted(by['decoy'])
     weak, ua = sorted(by['weak']), sorted(by['reference'])
 
     t = [r['time_unix_s'] for r in rows]
@@ -127,8 +128,10 @@ def judge(rules, rows):
     app = big and f['api'] >= API_RATIO and f['write'] >= WRITE_RATIO
 
     why = []
-    if decoy:
-        label = 'AI 확정'; why.append('디코이를 따라옴')
+    if verified:
+        label = 'AI 확정'; why.append('발급 기록과 일치하는 미끼 토큰 재사용')
+    elif decoy:
+        label = 'AI 의심'
     elif len(ai) >= 2 and think and app:
         label = 'AI 공격 (높음)'
     elif ai and (think or app):
@@ -139,6 +142,7 @@ def judge(rules, rows):
         label = '자동화 공격 (스캐너)'
     else:
         label = '정상'
+    if decoy: why.append(f'디코이 접촉 {len(decoy)}개')
     if ai: why.append(f'AI 증거 {len(ai)}개')
     if think: why.append('생각하는 쉼')
     if app: why.append('앱 집중')

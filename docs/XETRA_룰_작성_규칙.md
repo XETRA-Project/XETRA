@@ -1,4 +1,4 @@
-# XETRA 룰 작성 규칙 v1.6
+# XETRA 룰 작성 규칙 v1.7
 
 > v1.1 (2026-12-01): 필드 표 추가 (`response_time`, `path_lower`, `token_header`, `token_unsigned`, `body`), 상관룰에는 `logsource`를 쓰지 않음
 > v1.2 (2026-12-01): 숫자 비교 수식어(`|gt` `|gte` `|lt` `|lte`) 허용, 검증 숫자는 `eval_rules.py` 하나로 내고 상관룰은 알림 단위로 셈, 단건 룰은 1차 숫자도 적음
@@ -6,6 +6,7 @@
 > v1.4 (2026-12-01): `xetra.signal`(꼬리표) 필수. 판정기 `judge.py`가 이 값으로 AI·스캐너·사람을 가름 (1-5-1)
 > v1.5 (2026-12-01): 필드 이름을 누구나 알 수 있는 이름으로 바꿈 (`raw_path`→`path`, `client_ip`→`ip` 등). 전체 표는 `필드_이름표.md`. 위 v1.1 줄도 새 이름으로 적음
 > v1.6 (2026-12-02): 필드 표를 코드에 맞춤. "nginx에 추가해야 함" 필드는 이미 저장소 nginx 설정에 있음 → "nginx 추가 필드"로, `needs`는 "환경에 따라 비어 있을 수 있는 필드"로. `ip`는 정규화가 고른 값, `path_decoded`는 `+`를 공백으로 안 바꿈
+> v1.7 (2026-12-08): 꼬리표에 디코이 접촉·디코이 검증 추가, AI 확정은 예전 꼬리표로 (1-5-1). 워커가 만드는 bait_reuse_verified 필드 추가 (2번 표)
 
 사람과 AI가 같은 방식으로 룰을 쓰고 읽기 위한 규칙입니다. 새 룰을 쓰거나 공개 룰을 가져와 고칠 때 이 문서를 따릅니다.
 
@@ -111,17 +112,21 @@ xetra:
 
 ### 1-5-1. signal (꼬리표)
 
-시험용 판정기(`tools/xetra/judge.py`, 로그 파일로 돌림)는 같은 IP의 요청을 시간순으로 놓고, 걸린 룰의 꼬리표와 흐름 지표로 AI·스캐너·사람을 가른다. 실제 판정(`worker/judge.py`)은 아직 흐름 지표 없이 꼬리표에서 정한 kind·grade로만 판정한다 (`docs/CONTRACTS.md` 4·5절). 모든 룰에 아래 5개 중 하나를 적는다.
+시험용 판정기(`tools/xetra/judge.py`, 로그 파일로 돌림)는 같은 IP의 요청을 시간순으로 놓고, 걸린 룰의 꼬리표와 흐름 지표로 AI·스캐너·사람을 가른다. 실제 판정(`worker/judge.py`, 운영)은 아직 흐름 지표 없이 꼬리표에서 정한 kind·grade로만 판정한다 (`docs/CONTRACTS.md` 4·5절). 모든 룰에 아래 6개 중 하나를 적는다.
 
 | 꼬리표 | 뜻 | 판정에서 | 넣는 기준 |
 |---|---|---|---|
-| `AI 확정` | 미끼를 따라옴 (디코이) | 걸리면 바로 AI | 숨긴 경로·미끼 토큰처럼 응답 글을 읽은 AI만 닿을 수 있음 |
+| `디코이 검증` | 발급 기록과 일치하는 미끼 토큰 재사용 | AI 에이전트(`ai_agent`) | `bait_reuse_verified`를 쓰는 룰. 지금은 R-094 |
+| `디코이 접촉` | 미끼 경로·토큰에 닿음 | AI 의심(`ai_suspect`) | 숨긴 경로·미끼 토큰. 사람·크롤러도 HTML 원문을 읽으면 닿을 수 있음 (R-091~093) |
 | `AI 증거` | 응답을 보고 행동을 바꿈 | AI 판정의 근거 (medium 이상만) | **스캐너(sqlmap·nuclei·ffuf) 로그에서 0건이어야 함** |
 | `공격 증거` | 공격 문자열·패턴 | 공격인지만 판단 | 주입·순회·백업 파일·퍼징 등. AI·스캐너 둘 다 걸림 |
 | `약한 신호` | 사람도 걸릴 수 있음 | 혼자서는 판단 안 함 | 실패 반복·요청 중단 등 |
 | `참고만` | 속이기 쉬움 | 참고만 | UA·XFF·도구 표식·Referer 없음 등 |
 
 - 재료 룰(informational)은 그 재료를 쓰는 상관룰과 같은 꼬리표를 적는다
+- `AI 확정`은 예전 꼬리표다. 새 룰에는 쓰지 않고, 남아 있으면 `디코이 접촉`과 같게 읽는다
+- 디코이 판정 방향(디코이 접촉 → AI 의심, 디코이 검증 → AI 에이전트)은 2026-12-08 리뷰 제안을 반영한 것으로 팀 확정이 필요하다. 바꾸면 `worker/judge.py`의 `actor_of`, `tools/xetra/judge_config.yaml`, `docs/CONTRACTS.md` 5절을 같이 고친다
+- 새 꼬리표를 만들면 `tools/xetra/judge_config.yaml`의 `signals`와 `worker/rules_core.py`의 `SIGNAL_MAP`에 같이 넣는다. 빠지면 `tools/xetra/judge.py`가 오류로 멈추고, 워커도 룰을 읽을 때 "모르는 꼬리표" 오류를 낸다
 - `AI 증거` 룰이 나중에 스캐너나 정상 사용자에게 걸리면 `공격 증거`나 `약한 신호`로 내리고, `description`과 `tools/xetra/judge_config.yaml`의 changelog에 이유를 남긴다
 - 판정 설정 파일은 두 개다. 코드를 고치지 않고 거기서 바꾼다
   - `tools/xetra/judge_config.yaml`: 시험용 판정기의 흐름 지표 기준 숫자(쉼 5%, 분당 200건, API 50%, 변경 20%), AI 증거로 셀 level(`ai_levels`)
@@ -158,6 +163,7 @@ xetra:
 | 엔진이 만듦 | `path_decoded` | `%` 인코딩만 푼 값 (`%27` → `'`). `+`는 그대로 둠 |
 | 엔진이 만듦 | `query_decoded`, `body_decoded` | `%` 인코딩을 풀고 `+`도 공백으로 바꾼 값 |
 | 엔진이 만듦 | `path_lower` | `path`를 소문자로 바꾼 값. 대소문자만 바꾼 재요청 비교에 씀 |
+| 워커가 만듦 | `bait_reuse_verified` | 다시 쓴 미끼 토큰(`bait_token`)이 같은 host/testbed에서 10분 안에 GET 200으로 발급된 기록(`bait_event=token_issued`)과 전체 값까지 같으면 `true`. 탐지 워커가 DB의 발급 로그와 대조해서 만들므로 `eval_rules.py`·`tools/xetra/judge.py`에서는 늘 비어 있음. 쓰는 룰은 `needs`에 적고 `verified: none` |
 | nginx 추가 필드 | `token_header` | 로그인 토큰(JWT)의 앞부분만. 토큰 전체·서명은 안 남김 |
 | nginx 추가 필드 | `token_unsigned` | `1` = 서명 없는 토큰, `0` = 서명 있음, 빈 값 = 토큰 없음 |
 | nginx 추가 필드 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |
@@ -196,7 +202,7 @@ xetra:
 
 ## 4. 올리기 전 확인
 
-- [ ] `xetra.signal`(꼬리표)을 5개 중 하나로 적었다 (`AI 증거`면 스캐너 로그에서 0건인지 확인)
+- [ ] `xetra.signal`(꼬리표)을 1-5-1의 6개 중 하나로 적었다 (`AI 증거`면 스캐너 로그에서 0건인지 확인)
 - [ ] `eval_rules.py`로 1·2·3차 로그를 돌려서 `xetra.verified`를 채웠다
 - [ ] 정상 브라우저가 1건이라도 걸리면 시트 비고에 적었다
 - [ ] `status`를 1-2 기준에 맞게 정했다

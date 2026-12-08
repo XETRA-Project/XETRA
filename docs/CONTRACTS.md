@@ -3,6 +3,14 @@
 이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) (2026-12-07: 미끼·복제 서버 필드 5개 추가. 아직 DB 칸 없이 nginx 로그에만 남김, 3절 끝) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
 DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응답 형식은 [DASHBOARD.md](DASHBOARD.md)가 기준입니다.
 
+## 2026-12-07 디코이 검증 확장
+
+- 탐지기는 기존 `raw`에서 `bait_event`, `bait_token`, `bait_id`를 읽습니다. DB 스키마 변경은 없습니다.
+- `bait_reuse_verified`는 탐지 중 계산하는 boolean입니다. 현재 토큰의 32자리 소문자 hex request_id가 같은 host/testbed의 GET 200 token_issued 기록에 있고, 발급 후 10분 이내인 경우만 true입니다. 발급 로그가 아직 수집되지 않으면 검증되지 않은 접촉으로 남습니다.
+- R-094는 검증된 재사용을 `디코이 검증` 신호(decoy / decoy_verified / medium)로 기록합니다. matched에는 발급 log_id, request_id, 경과 초를 남깁니다. 정보 재사용 근거이며 IP 동일인 병합에는 쓰지 않습니다.
+- `디코이 접촉` 신호는 decoy / decoy / weak입니다. 기존 `AI 확정` 신호도 호환성을 위해 이 의미로 읽습니다. (2026-12-08 변경, 리뷰 제안 반영, 팀 확정 필요) 판정에서 디코이 접촉(decoy, 스캐너 UA 요청 제외)은 ai_suspect, 디코이 검증(decoy_verified)은 ai_agent입니다. tool_fingerprint는 ai_suspect입니다. 과거 사건은 다음 근거 처리 때 재평가되며 자동 일괄 수정되지 않습니다.
+- R-093의 IP 연결도 같은 host/testbed, GET 200, 10분 및 정확한 토큰 URL을 요구합니다. HTML 삽입 여부와 사람/크롤러/AI 구분은 별도 검증이 필요합니다.
+
 ## 1. 전체 흐름
 
 ```
@@ -69,15 +77,15 @@ nginx/ModSecurity/Suricata 로그 파일
 
 탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음).
 
-### nginx는 남기지만 아직 logs에 넣지 않는 필드
+### raw에 보관하는 미끼 필드
 
-미끼와 복제 서버용 필드입니다. 정규화는 이 필드를 `raw`에만 보관합니다. DB 칸, 탐지, 판정에 쓰는 방법은 4~5절을 고칠 때 정하고, 그때 위 표로 옮깁니다.
+미끼와 복제 서버용 필드입니다. 정규화는 raw에 보관하며, 발급 검증은 bait_event와 bait_token을 raw에서 직접 읽습니다. shadow 관련 필드는 아직 판정에 사용하지 않습니다.
 
 | nginx 필드 | 값 | 빈 경우 |
 |---|---|---|
 | `bait_id` | 미끼 이름. 지금 값: `robots-1`, `note-1`, `admin-1`, `diag-1`, `token-1` | 미끼와 상관없는 요청 |
 | `bait_event` | 미끼에서 일어난 일. 아래 5개 중 하나 | 미끼와 상관없는 요청 |
-| `bait_token` | 요청에 들어 있던 가짜 열쇠 값 (헤더·쿠키·주소에서 찾음) | 가짜 열쇠가 없음 |
+| `bait_token` | 발급 응답에 넣은 값 또는 요청에 들어 있던 가짜 열쇠 값 | 가짜 열쇠가 없음 |
 | `shadow` | 복제 서버가 처리한 요청이면 `1`, 아니면 `0` | 없음 (항상 값이 있음) |
 | `used_shadow_secret` | 복제 서버에만 있는 가짜 계정·키가 요청에 들어 있으면 `1`, 아니면 `0` | 없음 (항상 값이 있음) |
 
@@ -117,7 +125,9 @@ nginx/ModSecurity/Suricata 로그 파일
 
 | 종류 | kind | grade |
 |---|---|---|
-| 결정적 증거 | decoy, tool_fingerprint | strong (norma UA만 medium) |
+| 도구 지문 | tool_fingerprint | strong (norma UA만 medium) |
+| 디코이 접촉 | decoy | weak |
+| 디코이 검증 | decoy_verified | medium |
 | AI 행동 증거 | think_act, retry, sequence | medium |
 | 일반 증거 | scanner_ua | weak |
 | 일반 증거 | path_burst, 404_burst, request_burst, repeat, empty_ua, ua_rotation | medium |
@@ -136,7 +146,8 @@ XETRA 룰은 `xetra.signal` 꼬리표 하나만 적고, 엔진이 아래 표로 
 
 | 꼬리표 | detector / kind / grade | 뜻 |
 |---|---|---|
-| AI 확정 | decoy / decoy / strong | 미끼를 따라옴 → ai_agent |
+| 디코이 접촉 (과거 AI 확정 포함) | decoy / decoy / weak | 미끼 경로·토큰에 닿음 → 행위자 ai_suspect (사람·크롤러도 닿을 수 있음) |
+| 디코이 검증 | decoy / decoy_verified / medium | 발급 기록과 일치하는 미끼 토큰 재사용 (R-094) → 행위자 ai_agent |
 | AI 증거 (level medium 이상) | rule / sequence / medium | 응답을 보고 행동을 바꿈 (AI 행동 증거) |
 | AI 증거 (level low) | rule / profile / weak | 스캐너도 할 수 있는 정도 |
 | 공격 증거 (level medium 이상) | rule / web_attack / medium | 공격 문자열·패턴 → 진행 단계 attempt |
@@ -194,27 +205,31 @@ theori 룰의 kind/grade 대응 (룰 파일에 `xetra:` 블록이 없을 때):
 
 ### 근거 분류
 ```
-결정적 증거 : decoy, tool_fingerprint
+도구 지문   : tool_fingerprint
+디코이 관측 : decoy, decoy_verified
 AI 증거     : sequence, retry, think_act   ← 개수는 kind가 아니라 서로 다른 rule_id로 셈
 일반 증거   : web_attack, path_burst, 404_burst, request_burst, repeat, empty_ua, ua_rotation, success_suspected
 약한 근거   : probe, profile, scanner_ua, protocol, same_tls_fp
 ```
 지금 탐지 엔진(꼬리표 대응)은 AI 증거 룰을 전부 `kind = sequence`로 보냅니다. 그래서 AI 증거는 `rule_id`로 셉니다 (같은 룰이 여러 번 걸려도 1개).
 
-스캐너 UA 룰(`scanner_rules`)에 걸린 요청(같은 `log_id`)에서 나온 AI 증거는 개수에서 뺍니다. 요청 단위라서 같은 IP의 다른 요청에서 나온 AI 증거는 그대로 셉니다. 결정적 증거, 진행 단계, 점수에는 영향이 없습니다.
+스캐너 UA 룰(`scanner_rules`)에 걸린 요청(같은 `log_id`)에서 나온 AI 증거는 개수에서 뺍니다. 요청 단위라서 같은 IP의 다른 요청에서 나온 AI 증거는 그대로 셉니다. 도구 지문, 진행 단계, 점수에는 영향이 없습니다.
 
 ### 행위자 (위에서부터 먼저 맞는 것)
 ```
-ai_agent   : 결정적 증거가 있음
+ai_agent   : decoy_verified가 있음 (R-094, 발급 기록과 일치하는 미끼 토큰 재사용)
+ai_suspect : 스캐너 UA 요청이 아닌 요청의 decoy가 있음 (R-091~093, 미끼 접촉)
+ai_suspect : tool_fingerprint가 있음 (도구 지문은 위조 가능)
 ai_suspect : 서로 다른 AI 증거 룰이 ai_suspect_min_rules(2)개 이상
 ai_suspect : AI 증거 룰 1개 + 일반 증거
 automation : 일반 증거 또는 스캐너 UA 룰의 근거가 있음
 observe    : 그 밖 (스캐너 UA 룰이 아닌 약한 근거만, 또는 AI 증거 1개만)
 ```
+decoy_verified(R-094)가 있으면 ai_agent, 스캐너 UA 요청이 아닌 요청의 decoy(R-091~093)가 있으면 ai_suspect입니다. 스캐너 UA 요청(`from_scanner`)에서 나온 decoy는 AI 근거로 보지 않습니다. (2026-12-08 변경, 리뷰 제안 반영, 팀 확정 필요)
+
 스캐너 UA 룰의 근거(kind `scanner_ua`, weak)는 약한 근거지만 행위자를 automation으로 올립니다. 같은 `scanner_ua`라도 `scanner_rules`에 없는 룰(예: `xetra_r072_automation_ua`)은 올리지 않습니다.
 
-예 (`worker/tests/test_judge.py`): 스캐너 UA 룰 + SQL 인젝션 → automation · attempt · medium, 스캐너 UA 룰만 → automation · recon · low, 스캐너 UA 요청의 AI 증거 + 스캐너 UA 룰 + 약한 신호 → automation · recon · low.
-디코이를 더 엄격하게 보는 것(디코이 + 빠른 토큰 재사용 또는 AI 증거 → ai_agent, 디코이만 → ai_suspect)은 흐름 탐지기를 붙일 때(2단계) 정합니다.
+예 (`worker/tests/test_judge.py`): 스캐너 UA 룰 + SQL 인젝션 → automation · attempt · medium, 스캐너 UA 룰만 → automation · recon · low, 스캐너 UA 요청의 AI 증거 + 스캐너 UA 룰 + 약한 신호 → automation · recon · low, 디코이 접촉만 → ai_suspect · recon · medium, 디코이 검증 → ai_agent · recon · high.
 
 (2026-12-04 변경) 예전 규칙은 kind 종류 수로 셌기 때문에, AI 증거가 여러 개여도 전부 sequence면 observe였고, 약한 근거 두 종류만으로도 automation이었습니다.
 

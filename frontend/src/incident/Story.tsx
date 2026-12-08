@@ -13,6 +13,7 @@ const HIT_STEPS = [20, 100, 200];                       // 펼쳤을 때 요청 
 const FIELD_NAME: Record<string, string> = {
   path: "경로", path_decoded: "풀어 쓴 경로", query: "쿼리", query_decoded: "풀어 쓴 쿼리", user_agent: "UA", ip: "IP",
   method: "메서드", used_bait_token: "미끼 토큰 사용", decoy: "디코이", token_unsigned: "서명 없는 토큰",
+  bait_reuse_verified: "발급 기록과 일치",
 };
 
 const ms = (iso: string) => new Date(iso).getTime();
@@ -33,7 +34,7 @@ export function dur(seconds: number): string {
 // 상황판 스토리라인과 같은 점 모양
 function dotOf(e: EvidenceStep): string {
   if (e.linked_ip) return "link";
-  if (e.kind === "decoy" || e.kind === "tool_fingerprint") return "decoy";
+  if (e.kind === "decoy" || e.kind === "decoy_verified" || e.kind === "tool_fingerprint") return "decoy";
   if (e.kind === "web_attack" || e.kind === "success_suspected") return "attack";
   return "plain";
 }

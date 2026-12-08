@@ -9,6 +9,7 @@
 - detections INSERT와 커서 갱신은 한 트랜잭션
 """
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 from psycopg.types.json import Jsonb
@@ -51,14 +52,15 @@ def decoy_token(path, prefix: str = DECOY_PATH):
     """/api/internal/v3-k9x2/<토큰>/users → 토큰"""
     if not path or not path.startswith(prefix):
         return None
-    return path[len(prefix):].split("/", 1)[0] or None
+    match = re.fullmatch(r"([0-9a-f]{32})/users", path[len(prefix):])
+    return match.group(1) if match else None
 
 
 # ---------------------------------------------------------------- DB
 
 LOG_COLUMNS = ["id", "time", "source", "ip", "method", "path", "query", "status", "user_agent", "referer",
                "host", "response_size", "response_time", "forwarded_ip", "request_bytes", "token_header",
-               "token_unsigned", "body", "used_bait_token", "decoy", "request_id", "testbed", "run_id"]
+               "token_unsigned", "body", "used_bait_token", "decoy", "request_id", "testbed", "run_id", "raw"]
 
 INSERT_SQL = """
 INSERT INTO detections (log_id, ip, time, detector, rule_id, title, grade, kind, signal, matched, linked_ip,
@@ -81,11 +83,49 @@ def _linked_ip(cur, row: dict):
     token = decoy_token(row.get("path"))
     if not token:
         return None
-    cur.execute("SELECT ip FROM logs WHERE request_id = %s", (token,))
+    if not row.get("host"):
+        return None
+    cur.execute("SELECT ip FROM logs WHERE request_id = %s AND source = 'web' "
+                "AND host = %s AND testbed IS NOT DISTINCT FROM %s "
+                "AND method = 'GET' AND status = 200 AND decoy = false "
+                "AND time >= %s AND time < %s",
+                (token, row["host"], row.get("testbed"),
+                 row["time"] - timedelta(minutes=10), row["time"]))
     found = cur.fetchone()
     if found and found[0] is not None and found[0] != row["ip_obj"]:
         return found[0]
     return None
+
+
+def verify_bait(cur, row: dict):
+    """같은 호스트의 실제 발급 로그와 일치하는 재사용만 검증한다."""
+    row["bait_reuse_verified"] = False
+    raw = row.get("raw") or {}
+    token = raw.get("bait_token")
+    if (raw.get("bait_event") != "token_reused" or not row.get("host")
+            or not isinstance(token, str)):
+        return None
+    # 접두어 변경을 허용하되, 전체 토큰을 발급 로그와 정확히 대조한다.
+    match = re.fullmatch(r"[A-Za-z0-9_-]+_([0-9a-f]{32})", token)
+    if not match:
+        return None
+    cur.execute("SELECT id, request_id, time, raw FROM logs WHERE request_id = %s "
+                "AND source = 'web' AND method = 'GET' AND status = 200 "
+                "AND host = %s AND testbed IS NOT DISTINCT FROM %s "
+                "AND time >= %s AND time < %s "
+                "AND raw->>'bait_event' = 'token_issued'",
+                (match.group(1), row["host"], row.get("testbed"),
+                 row["time"] - timedelta(minutes=10), row["time"]))
+    issued = cur.fetchone()
+    if not issued:
+        return None
+    log_id, request_id, issued_at, issued_raw = issued
+    if issued_raw.get("bait_token") != token:
+        return None
+    row["bait_reuse_verified"] = True
+    return {"field": "bait_reuse_verified", "value": True,
+            "issued_log_id": log_id, "issued_request_id": request_id,
+            "elapsed_seconds": (row["time"] - issued_at).total_seconds()}
 
 
 def _window(cur, rules: Rules, row: dict) -> list:
@@ -154,12 +194,15 @@ def _insert(cur, rule, row, matched, linked=None, win=None) -> int:
 def _detect_row(cur, rules: Rules, row: dict) -> int:
     inserted = 0
     hits = {}
+    bait_evidence = verify_bait(cur, row)
     for rule in rules.singles:
         m = rule.match(row)
         if m is not None:
             hits[rule.name] = m
             if rule.meta is not None:
                 linked = _linked_ip(cur, row) if rule.kind == "decoy" else None
+                if rule.name == "xetra_r094_verified_bait_reuse":
+                    m = bait_evidence
                 inserted += _insert(cur, rule, row, m, linked)
     todo = [c for c in rules.corrs if c.meta is not None and set(c.rules) & hits.keys()]
     if not todo:

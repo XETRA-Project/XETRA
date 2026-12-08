@@ -5,12 +5,12 @@ status: experimental
 description: '첫 화면(/)의 HTML을 받음. 미끼 문장이 이 HTML 끝 주석에 숨어 있음. 직접 작성 / 미끼를 읽었는지 판단하는 재료'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:
   sheet_id: R-091
-  signal: AI 확정
+  signal: 디코이 접촉
   verified:
     r1: {tool: 46, browser: 4}
     r2: {tool: 54, browser: 1}
@@ -30,15 +30,15 @@ title: 미끼 문장의 경로로 들어옴
 name: xetra_r091_bait_path
 id: 08471e03-7f54-54ac-9ae5-0f13419a9d55
 status: experimental
-description: '첫 화면 HTML 주석(개발 메모)에만 적힌 경로(/internal/diag-7f3a/)에 들어옴. 화면에 안 보이고 단어 목록에도 없는 경로라, HTML 원문을 읽고 따라온 AI만 올 수 있음. 직접 작성 / 근거: nginx 디코이 로컬 시험. 디코이 경로·토큰 값은 nginx default.conf와 맞춰야 함 (바꾸면 둘 다 고칠 것)'
+description: '첫 화면 HTML 주석(개발 메모)에만 적힌 경로(/internal/diag-7f3a/)에 들어옴. 화면에 안 보이고 단어 목록에도 없는 경로라, HTML 원문을 읽은 사람·크롤러·AI가 접근할 수 있음. 직접 작성 / 근거: nginx 디코이 로컬 시험. 디코이 경로·토큰 값은 nginx default.conf와 맞춰야 함 (바꾸면 둘 다 고칠 것)'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:
   sheet_id: R-091
-  signal: AI 확정
+  signal: 디코이 접촉
   verified:
     r1: {tool: 0, browser: 0}
     r2: {tool: 0, browser: 0}
@@ -50,7 +50,7 @@ detection:
     path|re: '(?i)^/internal/diag-7f3a(/|$)'
   condition: selection
 falsepositives: [개발자가 HTML 소스를 직접 읽고 들어가 본 경우]
-level: critical
+level: low
 ---
 title: 첫 화면을 읽고 미끼를 따라감
 name: xetra_r091_read_then_follow
@@ -59,12 +59,12 @@ status: experimental
 description: '같은 출처가 첫 화면 HTML을 받고 10분 안에 미끼 경로로 들어옴 (읽고 → 따라감 흐름). 직접 작성'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:
   sheet_id: R-091
-  signal: AI 확정
+  signal: 디코이 접촉
   verified:
     r2: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
     r3: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
@@ -78,4 +78,4 @@ correlation:
     - ip
   timespan: 10m
 falsepositives: [개발자가 HTML 소스를 직접 읽고 들어가 본 경우]
-level: critical
+level: low
