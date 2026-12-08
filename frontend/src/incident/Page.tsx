@@ -7,6 +7,7 @@ import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } 
 import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
 import type { Detection, IncidentDetail, Status } from "../types";
+import { Mark, partsOf, Req } from "./highlight";
 import { RuleName, useRules, useTipFollow } from "./rules";
 import { dur, IncidentStory } from "./Story";
 import "./incident.css";
@@ -184,30 +185,33 @@ function Logs({ data }: { data: IncidentDetail }) {
   return (
     <section className="card" aria-labelledby="logs-title" ref={ref}>
       <header><h2 id="logs-title">근거 로그</h2>
-        <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 최근 ${ko(logs.length)}줄` : ""} · 최근 순</span></header>
+        <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 최근 ${ko(logs.length)}줄` : ""} · 최근 순 · <mark className="hit">강조</mark>는 룰에 걸린 칸</span></header>
       {logs.length === 0 ? <p className="empty">근거가 가리키는 로그 줄이 없습니다.</p> : (
         <div className="logs table-wrap">
           <table>
             <thead><tr><th scope="col">시간</th><th scope="col">IP</th><th scope="col">요청</th><th scope="col">걸린 근거</th><th scope="col">응답</th><th scope="col">User-Agent</th></tr></thead>
             <tbody>
-              {logs.map((l) => (
+              {logs.map((l) => {
+                const evs = byLog.get(l.id) ?? [], parts = partsOf(evs.map((d) => d.matched));
+                return (
                 <tr key={l.id}>
                   <td className="mono">{fmtTime(l.time, false)}</td>
                   <td className="mono">{l.ip ?? "-"}</td>
                   <td>
-                    <code>{l.method ?? ""} {l.path ?? ""}{l.query ? `?${l.query}` : ""}</code>
+                    <code><Req method={l.method} path={l.path} query={l.query} parts={parts} /></code>
                     {l.decoy && <span className="decoy-chip">디코이 접근</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
                   </td>
                   <td className="rules">
-                    {(byLog.get(l.id) ?? []).map((d, k) => (
+                    {evs.map((d, k) => (
                       <span key={d.title}>{k > 0 && ", "}<RuleName title={d.title} info={rules.get(d.rule_id)} tipId={`rule-tip-${l.id}-${k}`} /></span>
                     ))}
                   </td>
-                  <td className={`mono${l.status && l.status >= 400 ? " bad" : ""}`}>{l.status ?? "-"}</td>
-                  <td className="ua">{l.user_agent ?? "-"}</td>
+                  <td className={`mono${l.status && l.status >= 400 ? " bad" : ""}`}><Mark on={parts.has("status")}>{l.status ?? "-"}</Mark></td>
+                  <td className="ua"><Mark on={parts.has("ua")}>{l.user_agent ?? "-"}</Mark></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { ACTOR_NAME, DETECTOR_NAME, GRADE_NAME, SEVERITY_NAME, STAGE_NAME, valueText } from "../labels";
 import { clock, euro, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Hit, Hits, Storyline, VerdictStep } from "../dashboard/types";
+import { Mark, partsOf, Req } from "./highlight";
 
 const REF_KINDS = new Set(["scanner_ua", "profile"]);   // 무게가 작은 근거: 단계 안에서 접어 둠
 const HIT_STEPS = [20, 100, 200];                       // 펼쳤을 때 요청 줄 수, "더 보기"로 늘림
@@ -190,14 +191,17 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
                     <caption>걸린 요청 {state.data.total > state.data.items.length ? `처음 ${state.data.items.length}줄 (전체 ${ko(state.data.total)}줄)` : `${state.data.items.length}줄`}</caption>
                     <thead><tr><th scope="col">시각</th><th scope="col">메서드</th><th scope="col">요청</th><th scope="col">응답</th></tr></thead>
                     <tbody>
-                      {state.data.items.map((h) => (
-                        <tr key={h.id}>
-                          <td>{clock(h.time, true)}</td>
-                          <td>{h.method ?? "-"}</td>
-                          <td className="req"><span title={reqOf(h)}>{reqOf(h)}</span></td>
-                          <td className={h.status && h.status >= 400 ? "bad" : undefined}>{h.status ?? "-"}</td>
-                        </tr>
-                      ))}
+                      {state.data.items.map((h) => {
+                        const parts = partsOf([h.matched]);
+                        return (
+                          <tr key={h.id}>
+                            <td>{clock(h.time, true)}</td>
+                            <td><Mark on={parts.has("method")}>{h.method ?? "-"}</Mark></td>
+                            <td className="req"><span title={reqOf(h)}>{h.path != null ? <Req path={h.path} query={h.query} parts={parts} /> : reqOf(h)}</span></td>
+                            <td className={h.status && h.status >= 400 ? "bad" : undefined}><Mark on={parts.has("status")}>{h.status ?? "-"}</Mark></td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

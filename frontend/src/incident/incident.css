@@ -6,6 +6,8 @@
 .inc code {font-family: var(--font-mono); font-size: 12.5px; letter-spacing: -0.01em; overflow-wrap: anywhere;}
 .inc .table-wrap {overflow-x: auto;}
 .inc .bad {color: var(--crit); font-weight: 500;}
+/* 걸린 값 강조 (incident/highlight.tsx): 기존 강조색(--hl) 그대로. 줄이 바뀌어도 칸마다 모서리 유지 */
+.inc mark.hit {background: var(--hl); color: var(--hl-ink); border-radius: 3px; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone;}
 
 /* 1·2. 요약 + 대응 상태 */
 .inc .cols {display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr);}
