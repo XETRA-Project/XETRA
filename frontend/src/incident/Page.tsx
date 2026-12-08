@@ -1,4 +1,4 @@
-// 사건 페이지 (docs/DASHBOARD.md 5절): 요약 · 대응 상태 · 판정 단계별 스토리라인 · 대상 · 근거가 가리킨 요청
+// 사건 페이지 (docs/DASHBOARD.md 5절): 요약 · 대응 상태 · 판정 단계별 스토리라인 · 대상 · 원본 요청 로그
 // 열린 사건은 5초마다 갱신. 펼친 줄과 쓰던 메모는 갱신해도 그대로. 모든 로그 값은 텍스트로만 출력
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getIncident, getPipeline, getStoryline, updateIncident } from "../api";
@@ -184,9 +184,9 @@ function Logs({ data }: { data: IncidentDetail }) {
   useTipFollow(ref);
   return (
     <section className="card" aria-labelledby="logs-title" ref={ref}>
-      <header><h2 id="logs-title">근거가 가리킨 요청</h2>
-        <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 최근 ${ko(logs.length)}줄` : ""} · 최근 순 · <mark className="hit">강조</mark>는 룰에 걸린 칸</span>
-        <span className="muted logs-note">상관 룰은 기준을 넘긴 마지막 요청 하나만 가리킵니다.</span></header>
+      <header><h2 id="logs-title">원본 요청 로그</h2>
+        <span className="muted">룰에 걸린 요청만 · 원본 {ko(total)}줄{total > logs.length ? ` 중 최근 ${ko(logs.length)}줄` : ""} · 최근 순 · <mark className="hit">강조</mark>는 룰에 걸린 칸</span>
+        <span className="muted logs-note">여러 요청을 모아 판단하는 룰은 기준을 넘긴 마지막 요청만 보여 줍니다.</span></header>
       {logs.length === 0 ? <p className="empty">근거가 가리키는 로그 줄이 없습니다.</p> : (
         <div className="logs table-wrap">
           <table>

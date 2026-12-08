@@ -110,7 +110,7 @@
 .inc .hits th {text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 2px 12px 4px 0;}
 .inc .hits td {padding: 5px 12px 5px 0; border-top: 1px solid var(--line); vertical-align: top; font-family: var(--font-mono); white-space: nowrap;}
 .inc .hits td.req {white-space: normal; overflow-wrap: anywhere; min-width: 160px;}
-/* 긴 쿼리는 두 줄까지만 (전체 값은 위의 "걸린 값"과 "근거가 가리킨 요청"의 원본에 있음) */
+/* 긴 쿼리는 두 줄까지만 (전체 값은 위의 "걸린 값"과 "원본 요청 로그"의 원본에 있음) */
 .inc .hits td.req span {display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;}
 .inc .hits th:last-child, .inc .hits td:last-child {text-align: right; padding-right: 0;}
 .inc .hits .err {color: var(--crit); font-size: 13px;}
@@ -154,7 +154,7 @@
 .inc .refs-list a {color: var(--accent); text-underline-offset: 3px;}
 .inc .refs-list a code {color: inherit;}
 
-/* 5. 근거가 가리킨 요청 (예전 이름 "근거 로그") */
+/* 5. 원본 요청 로그 (예전 이름 "근거 로그", "근거가 가리킨 요청") */
 .inc .logs-note {flex-basis: 100%;}   /* 제목 줄 아래 한 줄 안내 */
 .inc .logs {padding: 0 24px 20px;}
 .inc .logs table {width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px;}

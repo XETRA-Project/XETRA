@@ -1,4 +1,4 @@
-// 룰 정보(GET /api/rules)와 룰 이름 툴팁 (docs/DASHBOARD.md 5절 "근거가 가리킨 요청")
+// 룰 정보(GET /api/rules)와 룰 이름 툴팁 (docs/DASHBOARD.md 5절 "원본 요청 로그")
 // 툴팁 모양·동작은 상황판 스토리라인 툴팁(.tip)과 같음: 마우스·Tab·터치로 열고, 카드 밖으로 나가지 않음
 // 룰 설명은 저장소 룰 파일에서 온 글이지만, 로그 값처럼 JSX 텍스트로만 출력
 import { useEffect, useState } from "react";
@@ -11,7 +11,7 @@ export function isBaitRule(d: Detection, rules: Map<string, RuleInfo>): boolean 
   return d.detector === "decoy" || /^R-09\d$/.test(rules.get(d.rule_id)?.sheet_id ?? "");
 }
 
-// 요청 한 줄의 미끼 표시 (docs/DASHBOARD.md 5절 "근거가 가리킨 요청"). 그 줄에 걸린 근거(evs)의 룰로 정함
+// 요청 한 줄의 미끼 표시 (docs/DASHBOARD.md 5절 "원본 요청 로그"). 그 줄에 걸린 근거(evs)의 룰로 정함
 // - token: 가짜 열쇠를 넣어 보낸 요청 → "미끼 토큰 사용"
 // - decoy: 미끼 주소로 온 요청 → "디코이 접근". logs.decoy(뼈대 디코이 R-093)가 참이면 근거가 없어도 표시
 //   가짜 열쇠를 쓴 요청은 주소가 진짜 API일 수 있어서, 주소로 걸린 미끼 근거(matched.field가 path·decoy)가 있을 때만 함께 표시
