@@ -65,6 +65,8 @@ def apply_schema(retries: int = 30) -> bool:
     print(f"[db] 스키마 적용: {path} ({len(stmts)}문 중 {len(failed)}문 실패)")
     for head, err in failed:
         print(f"[db]   실패: {head} → {err}")
-    print("[db]   지금 DB의 표 구조가 db/schema.sql과 다릅니다 (예: 예전 칸 이름 c_ip, cs_uri_stem). "
-          "이대로는 수집·탐지가 실패할 수 있으니 시험 DB면 docker compose down -v 후 다시 띄우세요 (DB 내용이 지워짐)")
+    print("[db]   이 DB는 예전 db/schema.sql로 만들어져 표 구조(칸 이름 등, 예: c_ip, cs_uri_stem)가 지금과 다릅니다. "
+          "이대로는 수집·탐지가 실패할 수 있습니다")
+    print("[db]   지워도 되는 로컬 DB면 docker compose down -v 후 다시 띄우세요 (DB 내용이 지워짐). "
+          "서버 DB면 지우지 말고 담당자와 확인하세요")
     return False

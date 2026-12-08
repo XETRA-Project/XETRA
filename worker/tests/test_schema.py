@@ -76,3 +76,4 @@ def test_old_db_does_not_stop_worker(monkeypatch, capsys):
     assert any(s.startswith("CREATE TABLE IF NOT EXISTS decoy_hits") for s in ran)
     out = capsys.readouterr().out
     assert "1문 실패" in out and 'column "ip" does not exist' in out and "docker compose down -v" in out
+    assert "예전 db/schema.sql로 만들어져" in out and "서버 DB면 지우지 말고" in out   # 서버 DB를 무심코 지우지 않게
