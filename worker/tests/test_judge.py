@@ -95,6 +95,25 @@ def test_decoy_contact_is_ai_suspect():
     assert verdict(DECOY, SQLI) == ("ai_suspect", "attempt", "high")
 
 
+FINGERPRINT = ev("tool_fingerprint", "strong", title="ARTEX 도구 UA", rule="web_artex_core_user_agent")
+
+
+def test_tool_fingerprint_alone_is_automation():
+    # 공개 도구 지문(UA)은 위조·공유가 쉬워 혼자서는 자동화 도구까지 (2026-12-08)
+    assert verdict(FINGERPRINT) == ("automation", "recon", "low")
+    assert verdict(FINGERPRINT, SQLI) == ("automation", "attempt", "medium")
+    evs = [FINGERPRINT]
+    assert "공개 도구 지문 일치" in reason_of(evs, evaluate(evs))
+
+
+def test_tool_fingerprint_corroborates_ai_evidence():
+    # 지문 + AI 증거 룰 1개 → AI 의심, 지문 + 디코이 접촉 → AI 의심, 지문 + 디코이 검증 → AI 에이전트
+    assert verdict(FINGERPRINT, AI_2FA) == ("ai_suspect", "recon", "medium")
+    assert verdict(FINGERPRINT, DECOY)[0] == "ai_suspect"
+    assert verdict(FINGERPRINT, VERIFIED)[0] == "ai_agent"
+    assert verdict(AI_2FA) == ("observe", "recon", "info")   # AI 증거 1개만은 그대로 관찰
+
+
 def test_decoy_verified_is_ai_agent():
     # 디코이 검증(R-094): 발급 기록과 일치하는 미끼 토큰 재사용 → AI 에이전트
     assert verdict(VERIFIED) == ("ai_agent", "recon", "high")
@@ -129,7 +148,7 @@ def test_flow_and_other_engine_kinds():
     assert verdict(ev("think_act", rule="flow_think"), ev("404_burst"))[0] == "ai_suspect"
     assert verdict(ev("think_act", rule="flow_think"), ev("retry", rule="flow_retry"))[0] == "ai_suspect"
     assert verdict(ev("think_act", rule="flow_think")) == ("observe", "recon", "info")
-    assert verdict(ev("tool_fingerprint", "strong"))[0] == "ai_suspect"
+    assert verdict(ev("tool_fingerprint", "strong"))[0] == "automation"
     assert verdict(ev("success_suspected")) == ("automation", "success_suspected", "high")
     assert verdict(ev("same_tls_fp", "weak"))[0] == "observe"
 
