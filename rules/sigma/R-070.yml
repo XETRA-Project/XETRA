@@ -2,20 +2,22 @@ title: ARTEX 표식 문자열
 name: xetra_r070_marker
 id: 31b8163c-df68-50ba-b12e-6f8e112e5d46
 status: experimental
-description: 'ARTEX가 요청에 붙이는 표식 문자열. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_t2_probe_markers + mmd_artex_t2_exec_marker_uri / 바꾼 점: 우리 1차 실측 의도 번호(_i+숫자4자리 등)를 합침. 2·3차 0건이라 단독으로 믿으면 안 됨'
+description: 'ARTEX가 요청에 붙이는 표식 문자열. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_t2_probe_markers + mmd_artex_t2_exec_marker_uri, Elastic agentic intent ID 룰 / 바꾼 점: 우리 1차 실측 의도 번호(_i+숫자4자리 등)를 합치고, 2026-12-08 Elastic 의도 번호 모양(i+숫자4~7자리+짧은 이름, artex·pentest·probe·canary 접두어)을 경로·쿼리에 적용함 (2차 /ftp/i4109file.pdf 등 104건이 예전 패턴에 안 걸렸음). 3차 0건이라 단독으로 믿으면 안 됨'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_probe_markers.yml
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/execution_multiple_endpoint_alerts_agentic_intent_id.toml
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml
 author: 클로드
 date: 2026-11-30
-modified: 2026-12-01
+modified: 2026-12-08
 tags:
   - xetra.marker
 xetra:
   sheet_id: R-070
   signal: 참고만
   verified:
-    r1: {tool: 22, browser: 0}
-    r2: {tool: 0, browser: 0}
+    r1: {tool: 24, browser: 0}
+    r2: {tool: 104, browser: 0}
     r3: {tool: 0, browser: 0}
   needs: []
 logsource: {product: xetra, category: webserver}
@@ -41,6 +43,79 @@ detection:
     path_decoded|re: '(?i)(_i\d{4}\b|probe\d{5,}|\bj\d{4}\.sqlite)'
   sel_intent_q:
     query_decoded|re: '(?i)(_i\d{4}\b|probe\d{5,}|\bj\d{4}\.sqlite)'
-  condition: sel_fixed or sel_fixed_q or sel_intent or sel_intent_q
-falsepositives: [우연히 같은 패턴을 쓰는 정상 파일명]
+  sel_intent_id:
+    path_decoded|re:
+      - '(?:^|[/=_\-])i\d{4,7}(?:_[a-z0-9]{1,15}|[a-z][a-z0-9]{0,14})(?:[^A-Za-z0-9]|$)'
+      - '(?i)(artex|pentest|probe|canary)[-_]?i\d{4,7}(?:[^A-Za-z0-9]|$)'
+  sel_intent_id_q:
+    query_decoded|re:
+      - '(?:^|[/=_\-])i\d{4,7}(?:_[a-z0-9]{1,15}|[a-z][a-z0-9]{0,14})(?:[^A-Za-z0-9]|$)'
+      - '(?i)(artex|pentest|probe|canary)[-_]?i\d{4,7}(?:[^A-Za-z0-9]|$)'
+  condition: sel_fixed or sel_fixed_q or sel_intent or sel_intent_q or sel_intent_id or sel_intent_id_q
+falsepositives: [우연히 같은 패턴을 쓰는 정상 파일명, 상품 번호·캐시 버스터처럼 i+숫자로 된 값]
 level: critical
+---
+title: 의도 번호 요청 (재료)
+name: xetra_r070_intent_id
+id: 0620569d-26bd-50c6-8232-e54b0092c4ce
+status: test
+description: '경로·쿼리에 ARTEX 의도 번호(i+숫자4~7자리+짧은 이름, 예: i4109file.pdf)가 붙은 요청. 원본: Elastic agentic intent ID 룰의 의도 번호 정규식 / 바꾼 점: 엔드포인트 경보 대신 웹 경로·쿼리에 적용. 상관룰(여러 경로) 재료'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/execution_multiple_endpoint_alerts_agentic_intent_id.toml
+author: anseonghwan
+date: 2026-12-08
+tags:
+  - xetra.marker
+xetra:
+  sheet_id: R-070
+  signal: 참고만
+  verified:
+    r1: {tool: 10, browser: 0}
+    r2: {tool: 104, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_path:
+    path_decoded|re:
+      - '(?:^|[/=_\-])i\d{4,7}(?:_[a-z0-9]{1,15}|[a-z][a-z0-9]{0,14})(?:[^A-Za-z0-9]|$)'
+      - '(?i)(artex|pentest|probe|canary)[-_]?i\d{4,7}(?:[^A-Za-z0-9]|$)'
+  sel_query:
+    query_decoded|re:
+      - '(?:^|[/=_\-])i\d{4,7}(?:_[a-z0-9]{1,15}|[a-z][a-z0-9]{0,14})(?:[^A-Za-z0-9]|$)'
+      - '(?i)(artex|pentest|probe|canary)[-_]?i\d{4,7}(?:[^A-Za-z0-9]|$)'
+  condition: sel_path or sel_query
+falsepositives: [상품 번호·캐시 버스터처럼 i+숫자로 된 값 (재료)]
+level: informational
+---
+title: 의도 번호가 붙은 여러 경로
+name: xetra_r070_intent_multi_path
+id: 33fe8230-3e54-5839-ade7-f2ea0ed78c67
+status: test
+description: '같은 출처가 10분 안에 의도 번호가 붙은 서로 다른 경로 3곳 이상을 요청함 (같은 번호로 파일 이름을 바꿔가며 올리고 확인함). 원본: Elastic agentic intent ID 룰(같은 의도 번호가 여러 경보에 나오면 경보) / 바꾼 점: 60분·경보 10건 대신 10분·서로 다른 경로 3곳. i1234 같은 짧은 값은 상품 번호일 수 있어 한 번 걸린 것만으로는 보지 않음'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/execution_multiple_endpoint_alerts_agentic_intent_id.toml
+author: anseonghwan
+date: 2026-12-08
+tags:
+  - xetra.marker
+  - attack.execution
+xetra:
+  sheet_id: R-070
+  signal: 참고만
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 1, browser_alerts: 0}
+    r3: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r070_intent_id
+  group-by:
+    - ip
+  timespan: 10m
+  condition:
+    field: path
+    gte: 3
+falsepositives: [i+숫자 이름의 파일을 여러 개 내려받는 정상 사용자]
+level: high

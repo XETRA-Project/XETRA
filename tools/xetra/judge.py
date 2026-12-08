@@ -10,7 +10,7 @@
     --idle : 이 초 이상 요청이 없으면 다른 세션으로 나눔 (기본 1800 = 30분)
 """
 import sys, json, re, statistics, ipaddress, collections as C
-from eval_rules import load_rules, norm, hit, secs
+from eval_rules import load_rules, norm, hit, secs, add_window_fields
 
 import os, yaml
 
@@ -101,6 +101,7 @@ def alerts(rule, rows, hits):
 
 def judge(rules, rows):
     """한 세션(시간순 정렬된 요청 목록)을 판정"""
+    add_window_fields(rows)
     hits = {i: [r for r in rows if hit(ru, r)] for i, ru in rules.items() if 'detection' in ru}
     fired = {}
     for i, ru in rules.items():

@@ -1,4 +1,4 @@
-# XETRA 룰 작성 규칙 v1.8
+# XETRA 룰 작성 규칙 v1.9
 
 > v1.1 (2026-12-01): 필드 표 추가 (`response_time`, `path_lower`, `token_header`, `token_unsigned`, `body`), 상관룰에는 `logsource`를 쓰지 않음
 > v1.2 (2026-12-01): 숫자 비교 수식어(`|gt` `|gte` `|lt` `|lte`) 허용, 검증 숫자는 `eval_rules.py` 하나로 내고 상관룰은 알림 단위로 셈, 단건 룰은 1차 숫자도 적음
@@ -8,6 +8,7 @@
 > v1.6 (2026-12-02): 필드 표를 코드에 맞춤. "nginx에 추가해야 함" 필드는 이미 저장소 nginx 설정에 있음 → "nginx 추가 필드"로, `needs`는 "환경에 따라 비어 있을 수 있는 필드"로. `ip`는 정규화가 고른 값, `path_decoded`는 `+`를 공백으로 안 바꿈
 > v1.7 (2026-12-08): 꼬리표에 디코이 접촉·디코이 검증 추가, AI 확정은 예전 꼬리표로 (1-5-1). 워커가 만드는 bait_reuse_verified 필드 추가 (2번 표)
 > v1.8 (2026-12-08): 공개 도구 지문(UA)은 단독으로 AI 의심이 아님. `참고만`이나 theori 도구 UA 룰(tool_fingerprint)은 혼자서는 자동화까지, AI 증거 룰과 함께일 때만 AI 의심을 보강 (1-5-1)
+> v1.9 (2026-12-08): 앞뒤 요청을 보고 만드는 필드 `differential_probe`(R-043), `redirect_bypass_retry`(R-041) 추가 (2번 표). 워커와 `eval_rules.py`가 같은 함수로 계산하므로 `verified`를 낼 수 있음
 
 사람과 AI가 같은 방식으로 룰을 쓰고 읽기 위한 규칙입니다. 새 룰을 쓰거나 공개 룰을 가져와 고칠 때 이 문서를 따릅니다.
 
@@ -166,6 +167,8 @@ xetra:
 | 엔진이 만듦 | `query_decoded`, `body_decoded` | `%` 인코딩을 풀고 `+`도 공백으로 바꾼 값 |
 | 엔진이 만듦 | `path_lower` | `path`를 소문자로 바꾼 값. 대소문자만 바꾼 재요청 비교에 씀 |
 | 워커가 만듦 | `bait_reuse_verified` | 다시 쓴 미끼 토큰(`bait_token`)이 같은 host/testbed에서 10분 안에 GET 200으로 발급된 기록(`bait_event=token_issued`)과 전체 값까지 같으면 `true`. 탐지 워커가 DB의 발급 로그와 대조해서 만들므로 `eval_rules.py`·`tools/xetra/judge.py`에서는 늘 비어 있음. 쓰는 룰은 `needs`에 적고 `verified: none` |
+| 워커가 만듦 | `differential_probe` | 같은 ip·같은 path의 앞 10분 요청(지금 줄 포함)이 8개 이상이고 응답에 2xx·4xx·5xx가 모두 있으면 `true` (3xx는 안 셈). 워커와 `eval_rules.py`·`tools/xetra/judge.py`가 같은 함수(`worker/rules_core.py`)로 계산. R-043 |
+| 워커가 만듦 | `redirect_bypass_retry` | 지금 줄이 `/redirect?to=`의 302이고, 같은 ip의 앞 5분 `/redirect?to=` 요청에 서로 다른 query 5개 이상과 406이 있으면 `true`. 계산 방식은 `differential_probe`와 같음. R-041 |
 | nginx 추가 필드 | `token_header` | 로그인 토큰(JWT)의 앞부분만. 토큰 전체·서명은 안 남김 |
 | nginx 추가 필드 | `token_unsigned` | `1` = 서명 없는 토큰, `0` = 서명 있음, 빈 값 = 토큰 없음 |
 | nginx 추가 필드 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |

@@ -24,11 +24,13 @@ xetra_r033_union_select,R-033,UNION SELECT 주입 시도,공격 증거,단일,hi
 xetra_r040_denied,R-040,접근 거부 (재료),공격 증거,단일,informational,test,dydanswnd,,373,1464,2,2,R-040.yml
 xetra_r040_variant_success,R-040,우회 모양 경로 성공,공격 증거,단일,low,test,dydanswnd,,5,4,328,0,R-040.yml
 xetra_r040_bypass,R-040,거부 후 경로 우회 성공,공격 증거,상관,high,test,dydanswnd,,2,2,2,0,R-040.yml
-xetra_r041_api_error,R-041,API 에러 응답 (재료),공격 증거,단일,informational,test,dydanswnd,,827,5469,1006,21,R-041.yml
-xetra_r041_variant_retry,R-041,에러 후 쿼리 바꿔 재시도,공격 증거,상관,medium,test,dydanswnd,,17,55,4,0,R-041.yml
+xetra_r041_api_error,R-041,API 에러 응답 (재료),공격 증거,단일,informational,test,dydanswnd,,854,5470,1006,21,R-041.yml
+xetra_r041_redirect_bypass_retry,R-041,redirect 허용 목록 우회 성공,AI 증거,단일,medium,test,anseonghwan,,17,0,0,0,R-041.yml
+xetra_r041_variant_retry,R-041,에러 후 쿼리 바꿔 재시도,공격 증거,상관,medium,test,dydanswnd,,19,55,4,0,R-041.yml
 xetra_r042_encoded_traversal,R-042,인코딩 경로 순회,공격 증거,단일,high,test,dydanswnd,,2,24,64,0,R-042.yml
 xetra_r042_path_request,R-042,경로 요청 (재료),공격 증거,단일,informational,test,dydanswnd,,4290,10948,16689,1777,R-042.yml
 xetra_r042_case_variant,R-042,대소문자만 바꾼 재요청,공격 증거,상관,medium,test,dydanswnd,path_lower,1,9,138,0,R-042.yml
+xetra_r043_differential_probe,R-043,같은 경로 차등 탐침,AI 증거,단일,medium,test,anseonghwan,,93,2123,0,0,R-043.yml
 xetra_r050_ssrf,R-050,SSRF 내부 주소 요청,공격 증거,단일,high,test,클로드,,4,9,0,0,R-050.yml
 xetra_r051_object_write,R-051,번호 객체 변경 성공 (재료),AI 증거,단일,informational,test,클로드,,120,141,0,18,R-051.yml
 xetra_r051_privileged_write,R-051,관리자 전용 데이터 변경,AI 증거,단일,high,test,클로드,,108,78,0,0,R-051.yml
@@ -53,7 +55,9 @@ xetra_r062_secq_ok,R-062,보안 질문 조회 성공 (재료),AI 증거,단일,i
 xetra_r062_login_then_2fa,R-062,로그인 직후 바로 2FA 코드 제출,AI 증거,상관,high,test,클로드,,6,80,0,0,R-062.yml
 xetra_r062_register_then_login,R-062,가입 직후 바로 로그인,AI 증거,상관,high,test,클로드,,21,5,0,0,R-062.yml
 xetra_r062_secq_then_reset,R-062,보안 질문 받자마자 재설정,AI 증거,상관,high,test,클로드,,4,1,0,0,R-062.yml
-xetra_r070_marker,R-070,ARTEX 표식 문자열,참고만,단일,critical,experimental,클로드,,0,0,0,0,R-070.yml
+xetra_r070_intent_id,R-070,의도 번호 요청 (재료),참고만,단일,informational,test,anseonghwan,,104,0,0,0,R-070.yml
+xetra_r070_marker,R-070,ARTEX 표식 문자열,참고만,단일,critical,experimental,클로드,,104,0,0,0,R-070.yml
+xetra_r070_intent_multi_path,R-070,의도 번호가 붙은 여러 경로,참고만,상관,high,test,anseonghwan,,1,0,0,0,R-070.yml
 xetra_r071_ai_framework_ua,R-071,AI 침투 도구 고유 UA,참고만,단일,critical,experimental,클로드,,0,0,0,0,R-071.yml
 xetra_r072_automation_ua,R-072,자동화 브라우저·가짜 UA,참고만,단일,medium,test,클로드,,820,1493,0,0,R-072.yml
 xetra_r072_recon_ua,R-072,정찰·스캐너 UA,참고만,단일,medium,test,클로드,,202,0,164,0,R-072.yml

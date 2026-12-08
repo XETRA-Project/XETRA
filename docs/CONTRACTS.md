@@ -75,7 +75,7 @@ nginx/ModSecurity/Suricata 로그 파일
 한 줄이 변환이나 INSERT에 실패해도 수집은 멈추지 않습니다. 그 줄은 worker 로그에 오류로 남기고 건너뛴 뒤 커서를 넘깁니다.
 (XFF처럼 공격자가 마음대로 넣는 값이 있으므로, 잘못된 한 줄 때문에 커서가 멈추면 안 됨)
 
-탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음).
+탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음). 같은 IP의 앞선 요청을 봐야 아는 `differential_probe`(R-043), `redirect_bypass_retry`(R-041)도 탐지 중에 계산합니다 (2026-12-08 추가, 규칙은 필드_이름표.md).
 
 ### raw에 보관하는 미끼 필드
 

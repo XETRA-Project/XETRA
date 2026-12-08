@@ -31,6 +31,9 @@ class Cursor:
     def fetchone(self):
         return self.issued
 
+    def fetchall(self):   # 앞뒤 요청 필드(window_fields)용 최근 요청: 없음
+        return []
+
 
 def request(**updates):
     row = {"id": 12, "time": NOW, "time_unix_s": NOW.timestamp(),

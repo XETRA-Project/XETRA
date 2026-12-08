@@ -6,6 +6,7 @@
 - kind/grade/detector: 꼬리표(xetra.signal) → docs/CONTRACTS.md 4절 대응표
 - level이 informational인 룰(재료)은 detections에 쓰지 않음
 - 뼈대 디코이 토큰으로 원래 IP(linked_ip) 찾기
+- 앞뒤 요청을 봐야 아는 필드(differential_probe, redirect_bypass_retry)는 같은 IP의 최근 logs를 읽어 계산
 - detections INSERT와 커서 갱신은 한 트랜잭션
 """
 import os
@@ -128,6 +129,25 @@ def verify_bait(cur, row: dict):
             "elapsed_seconds": (row["time"] - issued_at).total_seconds()}
 
 
+def window_fields(cur, row: dict) -> None:
+    """differential_probe·redirect_bypass_retry 채우기 (판정 함수는 rules_core, 로그 파일 도구와 같음).
+    지금 줄과 같은 IP의 앞선 요청만 봄 (id <= 지금 줄)"""
+    cur.execute("SELECT status FROM logs WHERE source = 'web' AND ip = %s AND path = %s "
+                "AND time >= %s AND time <= %s AND id <= %s",
+                (row["ip_obj"], row.get("path") or "", row["time"] - timedelta(seconds=rc.DIFF_PROBE_SPAN),
+                 row["time"], row["id"]))
+    row["differential_probe"] = rc.differential_probe([{"status": s} for (s,) in cur.fetchall()])
+    row["redirect_bypass_retry"] = False
+    if not (rc.is_redirect_to(row) and row.get("status") == 302):
+        return
+    cur.execute("SELECT path, query, status FROM logs WHERE source = 'web' AND ip = %s AND path = ANY(%s) "
+                "AND time >= %s AND time <= %s AND id <= %s",
+                (row["ip_obj"], list(rc.REDIRECT_PATHS), row["time"] - timedelta(seconds=rc.REDIRECT_SPAN),
+                 row["time"], row["id"]))
+    recent = [{"path": p, "query": q, "status": s} for p, q, s in cur.fetchall()]
+    row["redirect_bypass_retry"] = rc.redirect_bypass_retry(row, recent)
+
+
 def _window(cur, rules: Rules, row: dict) -> list:
     """같은 IP의 [t - 가장 긴 timespan, t] 요청들 (row 포함) → [(t, row, 맞은 룰 이름 set)]"""
     start = row["time"] - timedelta(seconds=rules.max_span)
@@ -195,6 +215,7 @@ def _detect_row(cur, rules: Rules, row: dict) -> int:
     inserted = 0
     hits = {}
     bait_evidence = verify_bait(cur, row)
+    window_fields(cur, row)
     for rule in rules.singles:
         m = rule.match(row)
         if m is not None:

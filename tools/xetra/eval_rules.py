@@ -3,8 +3,12 @@
 룰 폴더의 *.yml을 모두 읽어 로그마다 도구/정상 브라우저 건수를 출력한다.
 단건 룰: tool, browser 건수 / 상관룰: 걸린 출처 수와 알림 수 (알림 단위)
 """
-import sys, json, re, glob, yaml, collections as C
+import sys, os, json, re, glob, yaml, collections as C
 from urllib.parse import unquote_plus, unquote
+
+# 앞뒤 요청을 보고 만드는 필드(differential_probe 등)는 워커와 같은 함수로 계산 (worker/rules_core.py)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'worker'))
+from rules_core import add_window_fields  # noqa: E402
 
 
 def load_rules(folder):
@@ -91,6 +95,7 @@ def secs(s):
 
 def run(rules, path):
     rows = sorted((norm(json.loads(l)) for l in open(path, encoding='utf-8')), key=lambda r: r['time_unix_s'])
+    add_window_fields(rows)
     hits = {i: [r for r in rows if hit(ru, r)] for i, ru in rules.items() if 'detection' in ru}
     res = {}
     for i, ru in rules.items():
