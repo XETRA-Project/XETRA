@@ -40,7 +40,7 @@
 ```
 python3 shadow/installer.py survey --nginx <서비스 nginx 컨테이너> --out survey.json
 python3 shadow/installer.py plan --survey survey.json --login shadow/login/juice-shop.json --out shadow/plans/juice-shop.json
-python3 shadow/installer.py apply --plan shadow/plans/juice-shop.json --survey survey.json    # 켜기
+python3 shadow/installer.py apply --plan shadow/plans/juice-shop.json --survey survey.json --allow-shared-signing-key    # 켜기 (Juice Shop은 서명 키가 고정이라 이 옵션이 있어야 켜짐, 2-5)
 python3 shadow/installer.py verify --target juice-shop                                         # 확인
 python3 shadow/installer.py remove --target juice-shop                                         # 끄기 (원래대로)
 ```
@@ -78,7 +78,7 @@ python3 shadow/installer.py remove --target juice-shop                          
 
 ### 2-5. 한계
 
-- **복제 서버에서 받은 로그인 토큰이 진짜에서도 통합니다.** Juice Shop은 토큰 서명 키가 프로그램 안에 고정되어 있습니다(2026-12-08 확인: 복제 서버에서 받은 관리자 토큰을 열쇠 없이 보내니 진짜가 받아 줌). 실제 서비스에서는 복제 서버의 서명 키와 데이터를 반드시 진짜와 다르게 해야 합니다.
+- **복제 서버에서 받은 로그인 토큰이 진짜에서도 통합니다.** Juice Shop은 토큰 서명 키가 프로그램 안에 고정되어 있습니다(2026-12-08 확인: 복제 서버에서 받은 관리자 토큰을 열쇠 없이 보내니 진짜가 받아 줌). 실제 서비스에서는 복제 서버의 서명 키와 데이터를 반드시 진짜와 다르게 해야 합니다. 설치기의 확인은 이 경우를 **실패**로 보고 자동으로 지웁니다. 알고 켤 때만 `--allow-shared-signing-key`(확인 결과에 남음). 새어도 피해를 줄이려면 문지기 계정(`XETRA_B_LOGIN_USER`)을 관리자 대신 일반 사용자로 하고, 로그인 파일의 `check`를 그 사용자가 통하는 요청으로 바꿉니다.
 - **열쇠 없는 요청은 진짜로 갑니다.** 공격자가 두 서버를 오가며 차이를 볼 수 있습니다. 열쇠를 쓴 클라이언트의 이후 요청까지 보내는 것은 다음 격리 단계입니다.
 - **분기는 서비스의 `location /` 한 곳에만 걸려 있습니다.** 요청을 넘기는 location이 여러 개인 서비스는 각각에 `xetra_location.conf` 불러오기가 필요합니다.
 
@@ -222,6 +222,8 @@ python3 shadow/installer.py check --plan plan.json --survey survey.json [--out c
 - 서비스 nginx 설정(`nginx -T`)에서 `proxy_pass`·`upstream`을 읽어 대상을 찾습니다. XETRA가 만든 것(`xetra_`로 시작)은 뺍니다.
 - 같이 복제할 서비스를 이 순서로 따라갑니다: `depends_on` → 환경 변수 값에 든 다른 서비스 주소(예: `DB_HOST=crapi-postgres`) → nginx가 붙지 않은 전용 네트워크를 같이 쓰는 서비스. nginx 자신, nginx에 기대는 서비스(예: suricata), 같은 망의 다른 대상은 넣지 않습니다.
 - **환경 변수는 이름만 적습니다.** 값 대신 "다른 서비스 주소가 들어 있음", "바깥 주소가 들어 있음", "비어 있음"만 표시하고, 같은 비밀값을 쓰는 변수끼리는 묶음 번호(`s1` 등)만 적습니다.
+- **이름이 평범해도 값 안에 비밀번호가 든 것**을 찾습니다: 주소 모양 `scheme://user:비밀번호@host`(예: `DATABASE_URL`, `REDIS_URL`)와 연결 문자열 `Password=…;`(`pwd`, `passwd` 포함). 그 비밀번호도 묶음에 넣어, DB 비밀번호와 같으면 같은 묶음이 됩니다.
+- 서비스 nginx 버전(`nginx -v`)을 적습니다. 분기 설정에 1.27.3 이상이 필요합니다.
 - 쓰이는 Docker 네트워크의 주소 대역을 읽어, 계획이 겹치지 않는 대역을 고르게 합니다.
 
 **계획이 정하는 것**
@@ -231,7 +233,7 @@ python3 shadow/installer.py check --plan plan.json --survey survey.json [--out c
 | 이름 | `<서비스>-b` (예: `crapi-postgres-b`). 복제망 안에서는 진짜와 같은 이름(별칭)으로 찾게 해서 앱 설정을 안 고쳐도 됨 |
 | 이미지 | 진짜와 같은 이미지·버전 (돌고 있는 서비스면 이미지 ID까지) |
 | 저장소 | 쓰기 저장소(DB 데이터 등) → **빈 저장소**. 읽기 전용 파일(설정·화면) → 같이 씀(운영자 확인). tmpfs → 그대로 |
-| 환경 변수 | 비밀값으로 보이는 이름(값이 있는 것만) → **새 값**, 같은 묶음은 같은 새 값. 나머지 → 진짜 값 복사(적용 때 읽음) |
+| 환경 변수 | 비밀값으로 보이는 이름(값이 있는 것만) → **새 값**, 같은 묶음은 같은 새 값. 값 안 비밀번호(주소·연결 문자열) → **그 자리만 새 값**. 나머지 → 진짜 값 복사(적용 때 읽음) |
 | 네트워크 | 복제망 `net-b`, 문지기망 `net-f`. 둘 다 내부 전용, 쓰이지 않는 `10.250.x.0/24` |
 | 로그인 | `--login` 파일의 `login`, `check`, `token_slots` (문지기가 읽음) |
 
@@ -239,8 +241,8 @@ python3 shadow/installer.py check --plan plan.json --survey survey.json [--out c
 
 | 결과 | 경우 |
 |---|---|
-| 멈춤 | 이름에 티 나는 단어(shadow, decoy, replica, honey, bait, trap, fake, xetra, clone, mirror, sandbox, canary), 이미지 없음, 진짜가 `privileged`·`network_mode: host`/다른 컨테이너 공유·`docker.sock`을 씀, 진짜가 쓰는 저장소를 같이 붙임, 주소 대역 겹침, 로그인 칸이 덜 참, 토큰 머리글 5개 이상, 문지기가 따로 쓰는 머리글 이름(4-5) |
-| 확인 | 읽기 전용으로 같이 쓰는 파일(비밀값이 없는지), 새 값으로 바뀌는 비밀값, `env_file`(읽지 않음), 바깥 주소가 든 환경 변수(복제망에서 끊김), 로그인 없음(그대로 넘김), 이미지 버전 고정 안 됨, 추가 권한(`cap_add`) |
+| 멈춤 | 이름에 티 나는 단어(shadow, decoy, replica, honey, bait, trap, fake, xetra, clone, mirror, sandbox, canary), 이미지 없음, 진짜가 `privileged`·`network_mode: host`/다른 컨테이너 공유·`docker.sock`을 씀, 진짜가 쓰는 저장소를 같이 붙임, 주소 대역 겹침, 로그인 칸이 덜 참, 토큰 머리글 5개 이상, 문지기가 따로 쓰는 머리글 이름(4-5), 서비스 nginx가 1.27.3 미만 |
+| 확인 | 읽기 전용으로 같이 쓰는 파일(비밀값이 없는지), 새 값으로 바뀌는 비밀값, 값 안 비밀번호가 바뀌는 환경 변수, 서비스 nginx 버전을 모름(compose 파일로 조사했을 때), `env_file`(읽지 않음), 바깥 주소가 든 환경 변수(복제망에서 끊김), 로그인 없음(그대로 넘김), 이미지 버전 고정 안 됨, 추가 권한(`cap_add`) |
 | 참고 | 빈 저장소로 시작, 이미 적용된 복제망, 앱 안에 고정된 비밀값은 알 수 없음(⑤에서 시험) |
 
 ### 5-3. 복제 계획서
@@ -253,7 +255,7 @@ python3 shadow/installer.py check --plan plan.json --survey survey.json [--out c
 | `target` | 요청을 넘기던 진짜 서비스 | 문지기, 적용 |
 | `replica.name`, `replica.port` | 문지기가 넘길 복제 서버와 포트 | 문지기 |
 | `login`, `check`, `token_slots` | 로그인 방법, 통하는지 확인, 토큰 자리 (4-3). 없으면 그대로 넘김 | 문지기 |
-| `services[]` | 복제할 서비스마다: `source`(진짜 이름), `container`(진짜 컨테이너. 적용 때 환경 변수 값을 읽고, 확인 때 격리 시험 대상), `name`, `aliases`, `why`(왜 같이 복제하나), `image`, `image_id`, `command`, `entrypoint`, `user`, `env.copy`(이름), `env.regenerate`({이름: 묶음}), `env_files`, `env_url_names`, `mounts[]`(`target`, `type`, `action`=`empty`/`share_ro`/`tmpfs`, `source`), `healthcheck`, `depends_on`(복제끼리의 시작 순서) | 적용 |
+| `services[]` | 복제할 서비스마다: `source`(진짜 이름), `container`(진짜 컨테이너. 적용 때 환경 변수 값을 읽고, 확인 때 격리 시험 대상), `name`, `aliases`, `why`(왜 같이 복제하나), `image`, `image_id`, `command`, `entrypoint`, `user`, `env.copy`(이름), `env.regenerate`({이름: 묶음}), `env.regenerate_in_value`({이름: [묶음, …]}, 값 안 비밀번호 자리를 앞에서부터), `env_files`, `env_url_names`, `mounts[]`(`target`, `type`, `action`=`empty`/`share_ro`/`tmpfs`, `source`), `healthcheck`, `depends_on`(복제끼리의 시작 순서) | 적용 |
 | `networks.replica`, `networks.front` | 복제망·문지기망 이름과 주소 대역 | 적용 |
 | `front.name` | 문지기 이름 (`b-front`) | 적용 |
 
@@ -293,17 +295,17 @@ python3 shadow/installer.py check --plan plan.json --survey survey.json [--out c
 ```
 # ④ 적용 + ⑤ 확인: 돌고 있는 서비스를 조사한 조사서(survey --nginx)로만. 점검에 멈춤이 있으면 하지 않음
 #   적용 중 오류나 확인 실패가 나면 자동으로 지움 (--keep 이면 남겨 둠, 원인 볼 때)
-python3 shadow/installer.py apply --plan plan.json --survey survey.json [--env-file .env] [--keep]
+python3 shadow/installer.py apply --plan plan.json --survey survey.json [--env-file .env] [--keep] [--allow-shared-signing-key]
 # ⑤ 확인만 다시: 결과는 shadow/state/<대상>/verify.json. 실패면 끝 코드 1이고 자동으로 지움 (경고만 있으면 0)
-python3 shadow/installer.py verify --target <대상> [--url http://서비스주소] [--keep]
+python3 shadow/installer.py verify --target <대상> [--url http://서비스주소] [--keep] [--allow-shared-signing-key]
 # 지우기: 원래대로
 python3 shadow/installer.py remove --target <대상>
 ```
 
 **적용이 하는 일** (순서대로. 진짜 서비스의 compose 파일·컨테이너는 고치지 않음)
 
-1. **준비 확인** (아무것도 바꾸기 전): 서비스 nginx에 XETRA 설정 폴더(`/etc/nginx/xetra`)가 붙어 있는지, 쓸 이미지가 서버에 있는지(내려받지 않음). 진짜 컨테이너에서 복사할 환경 변수 값을 읽음.
-2. **상태 폴더** `shadow/state/<대상>/`: 계획서, 문지기 설정(`front.nginx.conf`), compose 파일(`compose.json`), 비밀값 파일(`.env`, 권한 600: 새 비밀값과 문지기 로그인 계정). 다시 적용하면 전에 만든 비밀값을 그대로 씀. 커밋하지 않음(`.gitignore`).
+1. **준비 확인** (아무것도 바꾸기 전): 서비스 nginx에 XETRA 설정 폴더(`/etc/nginx/xetra`)가 붙어 있는지, 쓸 이미지가 서버에 있는지(내려받지 않음). 진짜 컨테이너에서 복사할 환경 변수 값을 읽음. **그대로 복사할 값 안에 비밀번호 자리가 있으면 멈춤**(조사 뒤 값이 바뀐 경우 등).
+2. **상태 폴더** `shadow/state/<대상>/`: 계획서, 문지기 설정(`front.nginx.conf`), compose 파일(`compose.json`, 권한 600: 복사한 진짜 설정 값이 들어 있음), 비밀값 파일(`.env`, 권한 600: 새 비밀값과 문지기 로그인 계정). 다시 적용하면 전에 만든 비밀값을 그대로 씀. 커밋하지 않음(`.gitignore`).
 3. **복제 서버·문지기 띄우기**: 따로 된 compose 프로젝트 `xb-<대상>`. 두 망 모두 내부 전용, 바깥으로 연 포트 없음.
 4. **서비스 nginx를 문지기망에 붙이기** (`docker network connect`, 재시작 없음).
 5. **분기 설정 넣기**: 서비스 nginx의 XETRA 폴더에 `b/` 설정 3개 → `nginx -t` → 다시 읽기.
@@ -311,7 +313,7 @@ python3 shadow/installer.py remove --target <대상>
 
 **실패하면 자동으로 지움.** 2~5 중 어디서 오류가 나거나(예: `nginx -t` 실패) 확인에 실패가 하나라도 있으면, 지우기를 바로 실행해 진짜 서비스를 적용 전 상태로 돌립니다. 적용 기록(`applied.json`)을 2보다 먼저 남겨 어디서 멈춰도 지울 수 있습니다. 확인 결과는 `shadow/state/<대상>.failed-verify.json`에 남고(다음에 통과하면 지움), 경고는 지우는 이유가 아닙니다. 원인을 보려고 남겨 두려면 `--keep`.
 
-compose 파일에는 진짜 비밀값이 들어가지 않습니다. 새 비밀값은 `${XB_S1}`처럼 `.env`에서 읽고, 같은 묶음은 같은 값입니다. 진짜에서 복사하는 값의 `$`는 그대로 남게 `$$`로 적습니다.
+compose 파일에는 진짜 비밀값이 들어가지 않습니다. 새 비밀값은 `${XB_S1}`처럼 `.env`에서 읽고, 같은 묶음은 같은 값입니다. 값 안 비밀번호는 그 자리만 바꿉니다(예: `postgres://app:${XB_S1}@db:5432/app`). 진짜에서 복사하는 값의 `$`는 그대로 남게 `$$`로 적습니다.
 
 **확인이 하는 일**
 
@@ -322,7 +324,7 @@ compose 파일에는 진짜 비밀값이 들어가지 않습니다. 새 비밀�
 | 첫 화면이 같은지 | 응답 코드, HTML 주석을 뺀 크기(2% 또는 64바이트 안) | 실패 |
 | 숨은 메모 | 복제 쪽 첫 화면에도 있는지 | 실패 |
 | 바꿔 끼우기 | 열쇠를 들고 `check.path` → `check.expect_status` | 실패 |
-| 복제 서버 토큰이 진짜에서 통하는지 | 문지기 안에서 복제 서버에 로그인해 받은 토큰을 열쇠 없이 진짜에 보냄 | **경고** (앱 안 서명 키 문제라 설치기가 못 고침) |
+| 복제 서버 토큰이 진짜에서 통하는지 | 문지기 안에서 복제 서버에 로그인해 받은 토큰을 열쇠 없이 진짜에 보냄 | **실패**. `--allow-shared-signing-key`를 주면 경고로 두고 확인 결과(`allow_shared_signing_key`)에 남김 |
 | 격리 | 복제망에 시험용 컨테이너를 잠깐 붙여 인터넷, 진짜 서비스·서비스 nginx의 모든 주소·포트, 문지기로 연결 시도 | 실패 |
 | 복제 서버에 닿는지 | 같은 시험용 컨테이너에서 | 실패 |
 
@@ -334,22 +336,34 @@ compose 파일에는 진짜 비밀값이 들어가지 않습니다. 새 비밀�
 
 | 대상 | 결과 |
 |---|---|
-| 로컬 Juice Shop (조사 → 계획 → 점검 → 적용 → 확인) | 통과, 경고 1 (복제 서버 토큰이 진짜에서 통함, 2-5). 열쇠로 `/api/Users` 200(진짜는 401). 격리 6곳 막힘 |
+| 로컬 Juice Shop (조사 → 계획 → 점검 → 적용 → 확인) | `--allow-shared-signing-key`로 통과, 경고 1 (복제 서버 토큰이 진짜에서 통함, 2-5). 옵션 없이는 실패 → 자동으로 지움. 열쇠로 `/api/Users` 200(진짜는 401). 격리 6곳 막힘 |
 | 작은 다중 서비스 (시험용으로 만든 nginx + 앱 + PostgreSQL. 앱이 DB에 `depends_on`, 앱과 DB가 같은 비밀번호, DB는 쓰기 저장소와 상태 확인) | 통과 (로그인 없음 → `no_login`). 복제 2개를 자동으로 만듦. 앱과 DB에 같은 새 비밀번호, 진짜 비밀번호는 만든 파일에 없음. 복제 앱이 진짜와 같은 이름(`store`)으로 복제 DB를 찾음. 값 속 `$` 유지. DB 상태 확인 healthy. 격리 8곳 막힘 |
 
 - 지우기 뒤 복제 컨테이너·망·저장소 0개, 열쇠 든 요청은 진짜로 감(401). 다시 적용 → 확인 통과.
 - 자동 지우기: ① 확인 기준을 일부러 틀리게 한 계획서(`expect_status` 299)로 적용 → 확인 실패 → 자동으로 지움, 결과 파일 남음. ② `b_server.conf`를 일부러 깨뜨려 적용 → `nginx -t` 실패 → 자동으로 지움. 두 경우 모두 복제 컨테이너 0개, 서비스 정상(200), 열쇠 든 요청은 진짜로(401). ③ 정상 계획서로 다시 적용 → 통과(경고 1), 남아 있음, 전에 실패한 결과 파일은 지워짐.
 - `send_demo.py`: 복제 서버 켠 상태·끈 상태 모두 전부 통과.
 - 두 대상을 동시에 적용해도 주소 대역이 겹치지 않음(Juice Shop `10.250.0~1`, 다중 서비스 `10.250.2~3`).
-- 단위 시험 12개: `render` 추가 (compose에 진짜 비밀값 없음, 바깥 포트 없음, 내부 전용 망, 별칭, 문지기 설정의 머리글 자리).
+- 단위 시험 12개(당시): `render` 추가 (compose에 진짜 비밀값 없음, 바깥 포트 없음, 내부 전용 망, 별칭, 문지기 설정의 머리글 자리).
 - 테스트베드 crAPI는 로컬에 이미지가 없어 띄워 보지 않았습니다. 빈 DB로 뜨는지는 아직 모릅니다.
 
 **3단계에서 바뀐 것**
 - `docker-compose.b.yml`과 `nginx/xetra-b/`를 지웠습니다. 분기 설정 틀은 `shadow/templates/`, 적용이 만든 것은 `nginx/xetra/b/`(커밋 안 함).
 - 문지기 토큰 머리글: `Authorization` 고정 → 계획서의 머리글 최대 4개 (4-5).
 - 계획서에 `services[].container`, `services[].depends_on` 추가 (5-3).
-- 확인의 "복제 서버 토큰이 진짜에서 통함"은 실패가 아니라 경고. 앱 성질이라 설치기가 못 고치기 때문입니다.
+- 확인의 "복제 서버 토큰이 진짜에서 통함"은 처음에 경고로 했다가, PR #46 리뷰에 따라 **실패**로 바꿈 (아래 리뷰 반영).
 - 적용이 끝나면 확인까지 이어서 하고, 적용 중 오류나 확인 실패면 자동으로 지웁니다(`--keep`으로 끔).
+
+**PR #46 리뷰 반영 (2026-12-09)**
+
+| 리뷰 | 고친 것 | 확인 |
+|---|---|---|
+| 1. 주소 안 진짜 비밀번호(`DATABASE_URL` 등)가 복제 서버로 그대로 복사됨 | 값 안 비밀번호 자리를 찾아 같은 묶음의 새 값으로 바꿈. 그대로 복사할 값에 비밀번호가 있으면 적용을 멈춤. `compose.json`을 권한 600으로 | 시험용 앱+DB에 `DATABASE_URL=postgres://…:<진짜>@store/…`를 넣어 적용: 복제 앱의 주소 속 비밀번호 = 복제 DB의 새 비밀번호, 그 주소로 복제 DB에 실제 접속됨. 진짜 비밀번호는 복제 컨테이너 3개의 환경 변수와 상태 폴더 파일에 없음. 계획에서 일부러 뺀 계획서로는 적용이 멈춤 |
+| 2. 복제 서버 토큰이 진짜에서 통해도 경고로만 끝남 | 확인 **실패**(→ 자동으로 지움). 알고 켤 때만 `--allow-shared-signing-key`, 확인 결과에 남김. 일반 사용자 계정으로 줄이는 방법은 2-5 | Juice Shop: 옵션 없이 실패 → 자동으로 지움(복제 컨테이너 0개). 옵션을 주면 통과(경고 1), `verify.json`에 `allow_shared_signing_key: true` |
+| 4. `resolve`는 nginx 1.27.3 이상 | 조사가 `nginx -v`를 적고, 점검이 1.27.3 미만이면 멈춤, 모르면 확인 | 로컬 1.27.5 기록. 단위 시험 |
+
+- 단위 시험 15개 (주소·연결 문자열 속 비밀번호 찾기와 묶음, compose에 진짜 비밀번호 없음, nginx 버전, 600 권한 추가).
+- 켠 상태에서 최신 `test` 기준 `send_demo.py` 전부 통과.
+- 리뷰 3번(같이 쓰는 파일·`env_file` 속 비밀값)은 논의로 남김 (5-10).
 
 ### 5-7. XETRA 설치기에 붙여 쓰기 위한 원칙
 
@@ -382,7 +396,8 @@ compose 파일에는 진짜 비밀값이 들어가지 않습니다. 새 비밀�
 ### 5-10. 자동으로 안 되는 것
 
 - **데이터가 있어야 뜨는 서비스:** 빈 DB로 안 뜨면 "구조만 복사하고 가짜 데이터 넣기"가 필요합니다. 3c와 같이 다룹니다.
-- **서명 키가 프로그램 안에 든 서비스(Juice Shop):** 자동으로 못 바꿉니다. ⑤가 경고로 알려 주는 데까지입니다.
+- **서명 키가 프로그램 안에 든 서비스(Juice Shop):** 자동으로 못 바꿉니다. ⑤가 실패로 막고, 알고 켤 때만 옵션으로 켭니다.
+- **값 안 비밀번호를 찾는 모양은 두 가지뿐**(주소의 `user:비밀번호@`, 연결 문자열의 `Password=`)입니다. 다른 모양으로 든 비밀값과, 읽기 전용으로 같이 쓰는 파일·`env_file` 안의 비밀값은 점검의 "확인"으로 운영자에게 맡깁니다(PR #46 리뷰 3번, 논의 중).
 - **복잡한 로그인:** 2단계 인증이나 외부 로그인은 로그인 배우기로 안 될 수 있습니다.
 - **nginx가 아닌 웹서버:** 분기 부분을 따로 만들어야 합니다.
 
@@ -413,3 +428,6 @@ compose 파일에는 진짜 비밀값이 들어가지 않습니다. 새 비밀�
 - 2단계(설치기 조사·계획·점검) 완료 (5-2~5-4). 로컬 Juice Shop과 테스트베드 4 대상에서 통과. Juice Shop 계획서를 설치기가 만든 것으로 바꿈
 - 3단계(설치기 적용·확인·지우기) 완료 (5-5, 5-6). 복제 서버는 설치기로만 켜고 끔(`docker-compose.b.yml`, `nginx/xetra-b/` 지움). 로컬 Juice Shop 통과(경고 1), 작은 다중 서비스 통과
 - 적용 중 오류나 확인 실패 때 자동으로 지우기 추가 (5-5). 확인 실패·nginx 검사 실패 두 경우로 시험
+
+**2026-12-09**
+- PR #45(기반) 합쳐짐. PR #46 리뷰 반영: 값 안 비밀번호를 새 값으로, 복제 토큰이 진짜에서 통하면 실패(`--allow-shared-signing-key`로만 켬), `compose.json` 600, nginx 버전 확인 (5-6)

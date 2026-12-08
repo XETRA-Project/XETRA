@@ -38,7 +38,11 @@ def crapi_like():
         rec("nginx", ["front", "backend"], deps=["web", "other-target"]),
         rec("web", ["backend", "private"], deps=["identity"]),
         rec("identity", ["private"], deps=["postgres"],
-            env={"DB_HOST": "postgres", "DB_PASSWORD": SECRET, "SMTP_PASS": "", "API_GATEWAY_URL": "http://127.0.0.1:9"}),
+            env={"DB_HOST": "postgres", "DB_PASSWORD": SECRET, "SMTP_PASS": "", "API_GATEWAY_URL": "http://127.0.0.1:9",
+                 # 이름은 평범하지만 값 안에 진짜 비밀번호가 든 것 (리뷰 #46)
+                 "DATABASE_URL": "postgres://app:%s@postgres:5432/app?sslmode=disable" % SECRET,
+                 "REDIS_URL": "redis://:other-pass@cache:6379/0",
+                 "CONN": "Server=db;User Id=sa;Password=%s;" % SECRET}),
         rec("postgres", ["private"], env={"POSTGRES_PASSWORD": SECRET},
             mounts=[{"type": "volume", "source": "pgdata", "target": "/var/lib/postgresql/data", "rw": True}]),
         rec("mail", ["private"]),
@@ -51,11 +55,12 @@ def make_survey(recs, target="web", port=80, in_use=()):
     why = I.related_services(target, recs, "nginx")
     names = [r["name"] for r in recs]
     rel = [r for r in recs if r["name"] in why]
+    groups, embedded = I.secret_groups(rel)
     return {"kind": "xetra-replica-survey", "made_at": "t", "source": {"mode": "test"},
             "target": {"service": target, "host": target, "port": port},
             "related": [{"service": n, "why": why[n]} for n in why],
             "services": {r["name"]: I.public_record(r, names) for r in rel},
-            "secret_groups": I.secret_groups(rel),
+            "secret_groups": groups, "embedded_secret_groups": embedded,
             "networks_in_use": list(in_use)}
 
 
@@ -89,13 +94,21 @@ class SurveyTest(unittest.TestCase):
         sv = make_survey(crapi_like())
         text = json.dumps(sv, ensure_ascii=False)
         self.assertNotIn(SECRET, text)
-        self.assertEqual(sv["services"]["identity"]["env_service_refs"], {"DB_HOST": ["postgres"]})
+        self.assertNotIn("other-pass", text)                       # 주소 속 비밀번호도 조사서에 안 남음
+        self.assertNotIn(SECRET, json.dumps(make_plan(sv), ensure_ascii=False))
+        self.assertEqual(sv["services"]["identity"]["env_service_refs"], {"DB_HOST": ["postgres"], "DATABASE_URL": ["postgres"]})
         self.assertIn("API_GATEWAY_URL", sv["services"]["identity"]["env_url_names"])
 
     def test_secret_groups(self):
-        g = I.secret_groups(crapi_like())
+        g, e = I.secret_groups(crapi_like())
         self.assertEqual(g["identity"]["DB_PASSWORD"], g["postgres"]["POSTGRES_PASSWORD"])
         self.assertNotIn("SMTP_PASS", g.get("identity", {}))       # 비어 있는 값은 그대로
+        # 값 안 비밀번호: DB 비밀번호와 같으면 같은 묶음, 다르면 새 묶음
+        s1 = g["postgres"]["POSTGRES_PASSWORD"]
+        self.assertEqual([s1], e["identity"]["DATABASE_URL"])
+        self.assertEqual([s1], e["identity"]["CONN"])
+        self.assertNotEqual([s1], e["identity"]["REDIS_URL"])
+        self.assertNotIn("API_GATEWAY_URL", e["identity"])         # 비밀번호 없는 주소는 그대로
 
     def test_secret_names(self):
         for k in ["DB_PASSWORD", "JWT_SECRET", "API_KEY", "ACCESS_TOKEN", "TLS_KEY_PASSWORD"]:
@@ -174,14 +187,24 @@ class PlanCheckTest(unittest.TestCase):
         self.assertNotIn("{{", conf)
         self.assertIn("proxy_set_header X-Auth-Token $xetra_b_h1;", conf)
         self.assertIn(p["networks"]["front"]["subnet"], conf)
+        recs = {r["name"]: r for r in crapi_like()}
         real_env = {s["source"]: {k: "v$1" for k in s["env"]["copy"]} for s in p["services"]}
         for s in p["services"]:
             for k in s["env"]["regenerate"]:
-                real_env[s["source"]][k] = "REAL-SECRET"
+                real_env[s["source"]][k] = SECRET
+            for k in s["env"]["regenerate_in_value"]:
+                real_env[s["source"]][k] = recs[s["source"]]["env"][k]
         c = I.render_compose(p, real_env, "/state")
         text = json.dumps(c)
-        self.assertNotIn("REAL-SECRET", text)                      # 진짜 비밀값은 compose에 안 들어감
+        self.assertNotIn(SECRET, text)                             # 진짜 비밀값은 compose에 안 들어감 (주소 속 포함)
+        self.assertNotIn("other-pass", text)
         self.assertIn("${XB_S1}", text)
+        env = c["services"]["identity-b"]["environment"]
+        self.assertEqual(env["DATABASE_URL"], "postgres://app:${XB_S1}@postgres:5432/app?sslmode=disable")
+        self.assertEqual(env["DB_PASSWORD"], "${XB_S1}")           # 주소 속 비밀번호와 DB 비밀번호가 같은 새 값
+        self.assertEqual(c["services"]["postgres-b"]["environment"]["POSTGRES_PASSWORD"], "${XB_S1}")
+        self.assertEqual(env["CONN"], "Server=db;User Id=sa;Password=${XB_S1};")
+        self.assertTrue(env["REDIS_URL"].startswith("redis://:${XB_S") and env["REDIS_URL"].endswith("@cache:6379/0"))
         self.assertIn("v$$1", text)                                # $ 는 compose 변수로 안 읽히게
         for name, svc in c["services"].items():
             self.assertNotIn("ports", svc)                         # 바깥에 포트를 열지 않음
@@ -191,6 +214,28 @@ class PlanCheckTest(unittest.TestCase):
             self.assertEqual(s["aliases"], c["services"][s["name"]]["networks"][p["networks"]["replica"]["name"]]["aliases"])
         b = I.tmpl("b_http.conf", FRONT=p["front"]["name"])
         self.assertIn("server %s:80 resolve;" % p["front"]["name"], b)
+
+    def test_embedded_secret_spans(self):
+        self.assertEqual([], I.embedded_secrets("http://crapi-web:8080/api"))
+        self.assertEqual([], I.embedded_secrets("https://user@host/x"))           # 비밀번호 없는 사용자 이름
+        self.assertEqual(["p"], [x for _, _, x in I.embedded_secrets("mongodb://u:p@h1/db")])
+        self.assertEqual(["pw"], [x for _, _, x in I.embedded_secrets("Host=a;Pwd=pw")])
+
+    def test_nginx_version(self):
+        sv = make_survey(crapi_like())
+        p = make_plan(sv)
+        codes = lambda: [r["code"] for r in I.check_plan(p, sv)]
+        self.assertIn("nginx_version_unknown", codes())
+        sv["source"]["nginx_version"] = "1.25.5"
+        self.assertIn("nginx_old", codes())
+        sv["source"]["nginx_version"] = "1.27.5"
+        self.assertNotIn("nginx_old", codes())
+
+    def test_compose_file_private(self):
+        import tempfile
+        f = os.path.join(tempfile.mkdtemp(), "c.json")
+        I.save_private({"a": 1}, f)
+        self.assertEqual(0o600, os.stat(f).st_mode & 0o777)
 
 
 if __name__ == "__main__":

@@ -51,6 +51,7 @@ FRONT_NAME = "b-front"
 NET_REPLICA, NET_FRONT = "net-b", "net-f"
 SUBNET_POOL = ipaddress.ip_network("10.250.0.0/16")
 IGNORE_UPSTREAM_PREFIX = "xetra_"
+NGINX_MIN = (1, 27, 3)                 # upstream 의 server ... resolve (shadow/templates/b_http.conf)
 MAX_HEADER_SLOTS = 4                   # shadow/front/front.js 의 header0~3
 RESERVED_HEADERS = ("host", "cookie", "connection", "upgrade", "x-forwarded-for")      # XETRA가 만든 upstream (복제 서버 쪽으로 넘기는 것)
 STATIC_EXT = re.compile(r"\.(conf|ya?ml|json|ini|toml|html?|css|js|png|jpe?g|gif|svg|ico|txt)$", re.I)
@@ -284,15 +285,41 @@ def is_secret_name(k):
     return bool(SECRET_NAME.search(k)) and not NOT_SECRET_NAME.search(k)
 
 
+# 이름은 평범해도 값 안에 비밀번호가 든 경우 (예: DATABASE_URL=postgres://app:<비밀번호>@db/app)
+# 두 번째 묶음이 비밀번호 자리. 이 자리만 새 값으로 바꾸고 나머지는 그대로 둠
+EMBEDDED_SECRET = (
+    re.compile(r"([a-z][a-z0-9+.-]*://[^:/@\s]*:)([^@/\s]+)(@)", re.I),                 # scheme://user:pass@host
+    re.compile(r"((?:^|[;&?\s])(?:password|passwd|pwd)\s*=\s*)([^;&\s]+)", re.I),       # ...;Password=pass;...
+)
+
+
+def embedded_secrets(v):
+    """값 안 비밀번호 자리 [(시작, 끝, 값)], 앞에서부터. 겹치는 것은 앞의 것만"""
+    spans = []
+    for rx in EMBEDDED_SECRET:
+        for m in rx.finditer(v or ""):
+            a, b = m.span(2)
+            if not any(a < y and x < b for x, y, _ in spans):
+                spans.append((a, b, m.group(2)))
+    return sorted(spans)
+
+
 def secret_groups(recs):
-    """같은 비밀값을 쓰는 환경 변수 묶음 (값은 적지 않고 묶음 번호만). 묶음마다 같은 새 값을 써야 서로 연결됨"""
-    groups, ids = {}, {}
+    """같은 비밀값을 쓰는 환경 변수 묶음 (값은 적지 않고 묶음 번호만). 묶음마다 같은 새 값을 써야 서로 연결됨.
+    값 안에 든 비밀번호도 같은 방식으로 묶음 (URL 속 비밀번호와 DB 비밀번호가 같으면 같은 묶음)"""
+    groups, embedded, ids = {}, {}, {}
     for r in recs:
         for k, v in r["env"].items():
             if is_secret_name(k) and v:
-                gid = ids.setdefault(v, "s%d" % (len(ids) + 1))
-                groups.setdefault(r["name"], {})[k] = gid
-    return groups
+                groups.setdefault(r["name"], {})[k] = ids.setdefault(v, "s%d" % (len(ids) + 1))
+    for r in recs:
+        for k, v in r["env"].items():
+            if k in groups.get(r["name"], {}):
+                continue
+            spans = embedded_secrets(v)
+            if spans:
+                embedded.setdefault(r["name"], {})[k] = [ids.setdefault(x, "s%d" % (len(ids) + 1)) for _, _, x in spans]
+    return groups, embedded
 
 
 def public_record(r, all_names):
@@ -329,7 +356,10 @@ def survey(args):
         # 같은 compose 프로젝트 안에서만 (다른 프로젝트의 같은 이름 서비스와 섞이지 않게)
         if project:
             recs = [r for r in recs if r["project"] == project]
-        source = {"mode": "running", "nginx_container": args.nginx, "project": project}
+        vr = subprocess.run(["docker", "exec", args.nginx, "nginx", "-v"], capture_output=True, text=True)
+        vm = re.search(r"nginx/(\d+\.\d+\.\d+)", vr.stderr + vr.stdout)
+        source = {"mode": "running", "nginx_container": args.nginx, "project": project,
+                  "nginx_version": vm.group(1) if vm else None}
     else:
         cmd = ["docker", "compose"]
         for f in args.compose:
@@ -369,6 +399,7 @@ def survey(args):
 
     why = related_services(target, recs, nginx_name)
     rel_names = list(why)
+    groups, embedded = secret_groups([r for r in recs if r["name"] in why])
     doc = {
         "kind": "xetra-replica-survey",
         "version": VERSION,
@@ -378,7 +409,8 @@ def survey(args):
         "target": {"service": target, "host": target_host, "port": target_port},
         "related": [{"service": n, "why": why[n]} for n in rel_names],
         "services": {r["name"]: public_record(r, names) for r in recs if r["name"] in why},
-        "secret_groups": secret_groups([r for r in recs if r["name"] in why]),
+        "secret_groups": groups,
+        "embedded_secret_groups": embedded,
         "networks_in_use": networks_in_use(),
     }
     save(doc, args.out)
@@ -430,6 +462,7 @@ def plan(args):
     fixed = args.subnets.split(",") if args.subnets else None
     sub_b, sub_f = pick_subnets(sv["networks_in_use"], 2, fixed)
     groups = sv.get("secret_groups") or {}
+    embedded = sv.get("embedded_secret_groups") or {}
     rel_names = [r["service"] for r in sv["related"]]
     services = []
     for r in sv["related"]:
@@ -447,9 +480,12 @@ def plan(args):
             "entrypoint": s.get("entrypoint"),
             "user": s.get("user"),
             "env": {
-                "copy": [k for k in s["env_names"] if k not in groups.get(s["name"], {})],
+                "copy": [k for k in s["env_names"]
+                         if k not in groups.get(s["name"], {}) and k not in embedded.get(s["name"], {})],
                 # 새 값으로: {이름: 묶음}. 같은 묶음은 같은 새 값 (예: 앱의 DB_PASSWORD = DB의 POSTGRES_PASSWORD)
                 "regenerate": groups.get(s["name"], {}),
+                # 값 안 비밀번호 자리만 새 값으로: {이름: [묶음, ...]} (예: DATABASE_URL 속 비밀번호 = DB의 POSTGRES_PASSWORD)
+                "regenerate_in_value": embedded.get(s["name"], {}),
             },
             "env_files": s.get("env_files") or [],
             "env_url_names": s.get("env_url_names") or [],
@@ -538,6 +574,9 @@ def check_plan(p, sv=None):
         for m in s["mounts"]:
             if m["action"] == "share_ro" and m.get("source") in rw_src:
                 add("error", "shared_rw", "%s: 진짜가 쓰는 저장소 %s 를 같이 붙임" % (s["source"], m.get("source")))
+        if s["env"].get("regenerate_in_value"):
+            add("warn", "env_embedded", "%s: 값 안에 든 비밀번호(%s)는 그 자리만 새 값으로 바뀜 (같은 묶음은 같은 값)" % (
+                s["source"], ", ".join("%s(%s)" % (k, ",".join(v)) for k, v in sorted(s["env"]["regenerate_in_value"].items()))))
         if s["env"]["regenerate"]:
             add("warn", "env_regenerate", "%s: 비밀값으로 보이는 환경 변수 %s 는 새 값으로 바뀜 (같은 묶음은 같은 값)" % (
                 s["source"], ", ".join("%s(%s)" % kv for kv in sorted(s["env"]["regenerate"].items()))))
@@ -576,6 +615,12 @@ def check_plan(p, sv=None):
         for t in heads:
             if t.get("name", "").lower() in RESERVED_HEADERS:
                 add("error", "slot_reserved", "토큰 자리 머리글 %s 는 문지기가 쓰는 머리글이라 안 됨 (쿠키는 type=cookie)" % t.get("name"))
+    if sv is not None:
+        ver = (sv.get("source") or {}).get("nginx_version")
+        if not ver:
+            add("warn", "nginx_version_unknown", "서비스 nginx 버전을 모름. 분기 설정(upstream ... resolve)은 nginx 1.27.3 이상이 필요")
+        elif tuple(int(x) for x in ver.split(".")[:3]) < NGINX_MIN:
+            add("error", "nginx_old", "서비스 nginx %s 는 분기 설정(upstream ... resolve)을 못 씀. 1.27.3 이상 필요" % ver)
     add("info", "builtin_secret", "앱 안에 고정된 비밀값(예: 토큰 서명 키)은 조사로 알 수 없음. 적용 후 확인에서 복제 서버 토큰이 진짜에서 통하는지 시험")
     return out
 
@@ -643,6 +688,14 @@ def read_env_file(path):
     return out
 
 
+def save_private(obj, path):
+    """주인만 읽게(600) JSON 저장. compose·계획서에는 비밀값이 없어도 진짜 설정 값이 들어 있으므로"""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
 def write_secret_file(path, values):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -683,6 +736,18 @@ def render_compose(p, real_env, sdir):
                 env[k] = real_env[s["source"]][k].replace("$", "$$")
         for k, gid in s["env"]["regenerate"].items():
             env[k] = "${XB_%s}" % gid.upper()
+        for k, gids in (s["env"].get("regenerate_in_value") or {}).items():
+            v = real_env.get(s["source"], {}).get(k)
+            if v is None:
+                continue
+            spans = embedded_secrets(v)
+            if len(spans) != len(gids):
+                raise SystemExit("%s: %s 값 안 비밀번호 자리가 계획과 다름 (계획을 다시 만들어야 함)" % (s["source"], k))
+            out, pos = "", 0
+            for (a, b, _), gid in zip(spans, gids):
+                out += v[pos:a].replace("$", "$$") + "${XB_%s}" % gid.upper()
+                pos = b
+            env[k] = out + v[pos:].replace("$", "$$")
         vols = []
         for i, m in enumerate(s["mounts"]):
             if m["action"] == "share_ro":
@@ -784,6 +849,11 @@ def apply(args):
         c = sv["services"][s["source"]]["container"]
         real_env[s["source"]] = dict(e.split("=", 1) if "=" in e else (e, "")
                                      for e in (inspect(c)["Config"].get("Env") or []))
+        # 그대로 복사할 값에 비밀번호 자리가 있으면 멈춤 (조사 뒤에 값이 바뀐 경우 등). 진짜 비밀번호를 복제 서버에 넣지 않게
+        leak = [k for k in s["env"]["copy"] if embedded_secrets(real_env[s["source"]].get(k, ""))]
+        if leak:
+            raise SystemExit("%s: 그대로 복사할 환경 변수 %s 값 안에 비밀번호가 있음. 조사·계획을 다시 해야 함"
+                             % (s["source"], ", ".join(leak)))
 
     # 1) 상태 폴더: 계획서, 문지기 설정, compose, 비밀값(.env, 다시 적용해도 같은 값 유지)
     sdir = state_dir(p)
@@ -791,7 +861,10 @@ def apply(args):
     old = read_env_file(os.path.join(sdir, ".env"))
     secrets = {}
     for s in p["services"]:
-        for gid in s["env"]["regenerate"].values():
+        gids = list(s["env"]["regenerate"].values())
+        for v in (s["env"].get("regenerate_in_value") or {}).values():
+            gids += v
+        for gid in gids:
             k = "XB_%s" % gid.upper()
             secrets[k] = old.get(k) or os.urandom(18).hex()
     for k in LOGIN_ENV:
@@ -801,14 +874,15 @@ def apply(args):
     save(p, os.path.join(sdir, "plan.json"))
     with open(os.path.join(sdir, "front.nginx.conf"), "w", encoding="utf-8") as f:
         f.write(render_front_conf(p))
-    save(render_compose(p, real_env, sdir), os.path.join(sdir, "compose.json"))
-    step("상태 폴더 %s (비밀값은 .env, 권한 600)" % os.path.relpath(sdir))
+    save_private(render_compose(p, real_env, sdir), os.path.join(sdir, "compose.json"))
+    step("상태 폴더 %s (.env·compose.json 은 권한 600)" % os.path.relpath(sdir))
 
     # 적용 기록을 먼저 남김: 아래 어디서 실패해도 remove로 지울 수 있게
     fnet = "%s_%s" % (project_name(p), p["networks"]["front"]["name"])
     bdir = os.path.join(xdir, "b")
     save({"applied_at": now(), "nginx": nginx, "front_network": fnet, "nginx_b_dir": bdir,
-          "plan": os.path.abspath(args.plan)}, os.path.join(sdir, "applied.json"))
+          "plan": os.path.abspath(args.plan), "allow_shared_signing_key": bool(args.allow_shared_signing_key)},
+         os.path.join(sdir, "applied.json"))
     try:
         # 2) 복제 서버·문지기 띄우기
         compose(p, "up", "-d", "--remove-orphans")
@@ -835,7 +909,8 @@ def apply(args):
         remove(argparse.Namespace(target=p["target"]))
         return 1
     print("[적용] 끝. 이어서 자동 확인 (실패하면 자동으로 지움)", file=sys.stderr)
-    return verify(argparse.Namespace(target=p["target"], url=None, keep=args.keep))
+    return verify(argparse.Namespace(target=p["target"], url=None, keep=args.keep,
+                                     allow_shared_signing_key=args.allow_shared_signing_key))
 
 
 def remove(args):
@@ -920,6 +995,7 @@ def verify(args):
     p = load(os.path.join(sdir, "plan.json"))
     proj = project_name(p)
     front_c = "%s-%s-1" % (proj, p["front"]["name"])
+    allow_key = bool(getattr(args, "allow_shared_signing_key", False) or a.get("allow_shared_signing_key"))
     nc = inspect(a["nginx"])
     url = args.url or published_url(nc)
     logf = os.path.join(mount_source(nc, XETRA_LOG_DIR) or "", "access.jsonl")
@@ -993,11 +1069,18 @@ def verify(args):
             if tok:
                 sr, _ = http(url + c["path"], dict(plain, **token_headers(p, tok)), method=c.get("method", "GET"))
                 leak = sr == c["expect_status"]
-                add(not leak, "replica_token_on_real",
-                    "복제 서버 토큰이 진짜에서도 통함 (응답 %s). 앱 안에 고정된 서명 키 때문. 공격자가 복제 서버에서 얻은 토큰으로 진짜에 들어갈 수 있음" % sr if leak
-                    else "복제 서버 토큰은 진짜에서 안 통함 (응답 %s)" % sr, level="warn")
+                if not leak:
+                    add(True, "replica_token_on_real", "복제 서버 토큰은 진짜에서 안 통함 (응답 %s)" % sr)
+                elif allow_key:
+                    add(False, "replica_token_on_real",
+                        "복제 서버 토큰이 진짜에서도 통함 (응답 %s). --allow-shared-signing-key 로 알고 켬. "
+                        "공격자가 복제 서버에서 얻은 토큰으로 진짜에 들어갈 수 있음" % sr, level="warn")
+                else:
+                    add(False, "replica_token_on_real",
+                        "복제 서버 토큰이 진짜에서도 통함 (응답 %s). 앱 안에 고정된 서명 키 때문. 복제 서버의 서명 키를 진짜와 "
+                        "다르게 할 수 없으면 켜지 않음 (알고 켜려면 --allow-shared-signing-key)" % sr)
             else:
-                add(False, "replica_token_on_real", "복제 서버 토큰을 받지 못해 시험 못 함", level="warn")
+                add(False, "replica_token_on_real", "복제 서버 토큰을 받지 못해 시험 못 함")
 
     # V6 격리: 복제망에서 바깥·진짜·서비스 nginx·문지기로 못 감, 복제 서버로만 감
     nb = "%s_%s" % (proj, p["networks"]["replica"]["name"])
@@ -1031,7 +1114,7 @@ def verify(args):
     ok = all(x["ok"] for x in res if x["level"] == "error")
     warns = sum(1 for x in res if not x["ok"] and x["level"] == "warn")
     save({"kind": "xetra-replica-verify", "made_at": now(), "target": p["target"], "ok": ok,
-          "warnings": warns, "run_id": run_id, "results": res}, os.path.join(sdir, "verify.json"))
+          "warnings": warns, "allow_shared_signing_key": allow_key, "run_id": run_id, "results": res}, os.path.join(sdir, "verify.json"))
     print("[확인] %s: %s%s" % (p["target"], "통과" if ok else "실패", " (경고 %d)" % warns if warns else ""))
     for x in res:
         print("  [%s] %s" % ("통과" if x["ok"] else ("실패" if x["level"] == "error" else "경고"), x["message"]))
@@ -1094,10 +1177,14 @@ def main(argv=None):
     a.add_argument("--survey", required=True, help="survey --nginx 로 만든 조사서")
     a.add_argument("--env-file", default=".env", help="문지기 로그인 계정(XETRA_B_LOGIN_USER/PASSWORD)을 읽을 파일 (기본 .env)")
     a.add_argument("--keep", action="store_true", help="확인이 실패해도 지우지 않음 (원인 볼 때)")
+    a.add_argument("--allow-shared-signing-key", action="store_true",
+                   help="복제 서버 토큰이 진짜에서도 통해도 켬 (앱 안에 서명 키가 고정된 서비스를 알고 켤 때만, 확인 결과에 남음)")
     a = sub.add_parser("verify", help="적용한 복제 서버 자동 확인")
     a.add_argument("--target", required=True, help="대상 서비스 이름 (계획서의 target)")
     a.add_argument("--url", help="서비스 주소 (기본: 서비스 nginx가 연 80 포트)")
     a.add_argument("--keep", action="store_true", help="확인이 실패해도 지우지 않음 (원인 볼 때)")
+    a.add_argument("--allow-shared-signing-key", action="store_true",
+                   help="복제 서버 토큰이 진짜에서도 통해도 켬 (앱 안에 서명 키가 고정된 서비스를 알고 켤 때만, 확인 결과에 남음)")
     a = sub.add_parser("remove", help="복제 서버·문지기·분기 설정을 지워 원래대로")
     a.add_argument("--target", required=True)
     args = ap.parse_args(argv)
