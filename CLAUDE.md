@@ -9,6 +9,7 @@
 3. `db/schema.sql` — DB 구조 (logs, detections, incidents, incident_history, cursors, decoy_hits)
 4. `docs/DASHBOARD.md` — 대시보드(상황판) 화면 구성과 API 응답 형식. 화면 작업은 이 문서를 따름
 5. `docs/DEPLOY.md` — 웹서버에 붙이는 방법과 환경마다 바뀌는 설정 항목. 배포·설치 작업은 이 문서를 따름
+6. `docs/SHADOW.md` — 복제 서버(선택 기능, 가짜 열쇠 든 요청 격리)와 복제 서버 설치기(`shadow/installer.py`). 복제 서버 작업은 이 문서를 따름
 
 ## 구조
 nginx 로그 파일 → worker(① 수집 → ② 정규화 → ③ 탐지 → ④ 판정, 1초마다) → PostgreSQL → api(FastAPI) → frontend(React)
@@ -45,5 +46,6 @@ docker compose up -d --build
 docker compose logs -f worker
 docker compose exec db psql -U xetra -d xetra
 python tools/send_demo.py
+python3 shadow/installer.py -h   # 복제 서버 설치기 (선택 기능, docs/SHADOW.md 5절)
 docker compose down -v          # DB까지 초기화
 ```
