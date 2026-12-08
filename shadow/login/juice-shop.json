@@ -1,0 +1,30 @@
+{
+  "_설명": "로그인 방법 (사람이 씀. 4단계 '로그인 배우기' 전까지). 계정 값은 .env(XETRA_B_LOGIN_*). docs/SHADOW.md 4-3",
+  "login": {
+    "method": "POST",
+    "path": "/rest/user/login",
+    "content_type": "application/json",
+    "body": {
+      "email": "{user}",
+      "password": "{password}"
+    },
+    "token_path": "authentication.token"
+  },
+  "check": {
+    "method": "GET",
+    "path": "/api/Users",
+    "expect_status": 200,
+    "interval_s": 60
+  },
+  "token_slots": [
+    {
+      "type": "header",
+      "name": "Authorization",
+      "format": "Bearer {token}"
+    },
+    {
+      "type": "cookie",
+      "name": "token"
+    }
+  ]
+}

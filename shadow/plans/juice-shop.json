@@ -1,0 +1,88 @@
+{
+  "kind": "xetra-replica-plan",
+  "version": 2,
+  "made_at": "2026-12-08T16:22:18+09:00",
+  "made_from": {
+    "survey": "s3.json",
+    "survey_made_at": "2026-12-08T16:22:18+09:00",
+    "source": "running"
+  },
+  "target": "juice-shop",
+  "replica": {
+    "name": "juice-shop-b",
+    "port": 3000
+  },
+  "login": {
+    "method": "POST",
+    "path": "/rest/user/login",
+    "content_type": "application/json",
+    "body": {
+      "email": "{user}",
+      "password": "{password}"
+    },
+    "token_path": "authentication.token"
+  },
+  "check": {
+    "method": "GET",
+    "path": "/api/Users",
+    "expect_status": 200,
+    "interval_s": 60
+  },
+  "token_slots": [
+    {
+      "type": "header",
+      "name": "Authorization",
+      "format": "Bearer {token}"
+    },
+    {
+      "type": "cookie",
+      "name": "token"
+    }
+  ],
+  "services": [
+    {
+      "source": "juice-shop",
+      "container": "xetra-tools-shadow-juice-shop-1",
+      "name": "juice-shop-b",
+      "aliases": [
+        "juice-shop"
+      ],
+      "why": "대상",
+      "image": "bkimminich/juice-shop:v20.4.0",
+      "image_id": "sha256:9bbaecc41791f00b002bc65931cc5ff355fbdb941fa72b06558c18dace43197b",
+      "built": false,
+      "command": [
+        "/juice-shop/build/app.js"
+      ],
+      "entrypoint": [
+        "/nodejs/bin/node"
+      ],
+      "user": "65532",
+      "env": {
+        "copy": [
+          "PATH",
+          "SSL_CERT_FILE"
+        ],
+        "regenerate": {}
+      },
+      "env_files": [],
+      "env_url_names": [],
+      "mounts": [],
+      "healthcheck": null,
+      "depends_on": []
+    }
+  ],
+  "networks": {
+    "replica": {
+      "name": "net-b",
+      "subnet": "10.250.0.0/24"
+    },
+    "front": {
+      "name": "net-f",
+      "subnet": "10.250.1.0/24"
+    }
+  },
+  "front": {
+    "name": "b-front"
+  }
+}
