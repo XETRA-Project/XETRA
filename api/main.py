@@ -58,12 +58,23 @@ TOP_EVIDENCE = """ARRAY(
 # 그 사건의 근거 수 (목록용)
 HITS = "(SELECT count(*) FROM detections d WHERE d.incident_id = i.id) AS hits"
 
+# 미끼 주소: 그 사건의 근거 중 미끼 룰이 "주소로" 잡은 요청의 path (중복 없이). 화면이 targets를
+# 공격받은 지점과 미끼 경로로 나눌 때 씀 (docs/DASHBOARD.md 3절 "기존 API에 더하는 것")
+# - 미끼 룰: 탐지기가 decoy이거나 시트 번호가 R-090~099 (rules.BAIT_RULE_IDS). 인자 %(bait_rules)s
+# - 주소로 잡은 것만: matched.field가 path·decoy. 가짜 열쇠를 진짜 API에 넣어 보낸 요청은 주소가 진짜라 빠짐
+DECOY_PATHS = """ARRAY(
+    SELECT DISTINCT l.path FROM detections d JOIN logs l ON l.id = d.log_id
+    WHERE d.incident_id = i.id
+      AND (d.detector = 'decoy' OR d.rule_id = ANY(%(bait_rules)s::text[]))
+      AND d.matched->>'field' IN ('path', 'decoy')
+    ORDER BY l.path) AS decoy_paths"""
+
 SEVERITY_ORDER = """CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
                     WHEN 'low' THEN 3 ELSE 4 END"""
 
 
 from dashboard import router as dashboard_router  # noqa: E402  (get_conn 을 먼저 정의한 뒤 불러옴)
-from rules import router as rules_router  # noqa: E402
+from rules import BAIT_RULE_IDS, router as rules_router  # noqa: E402
 
 app.include_router(dashboard_router)
 app.include_router(rules_router)
@@ -106,10 +117,10 @@ def list_incidents(
     cur.execute(f"SELECT count(*) AS n FROM incidents i {w}", args)
     total = cur.fetchone()["n"]
     cur.execute(
-        f"""SELECT {INC_COLS}, {TOP_EVIDENCE}, {HITS} FROM incidents i {w}
+        f"""SELECT {INC_COLS}, {TOP_EVIDENCE}, {HITS}, {DECOY_PATHS} FROM incidents i {w}
             ORDER BY i.closed ASC, {SEVERITY_ORDER}, i.score DESC, i.last_seen DESC, i.id DESC
             LIMIT %(limit)s OFFSET %(offset)s""",
-        {**args, "limit": limit, "offset": offset},
+        {**args, "limit": limit, "offset": offset, "bait_rules": BAIT_RULE_IDS},
     )
     items = cur.fetchall()
     for it in items:  # 목록에는 긴 글을 뺌
@@ -121,7 +132,8 @@ def list_incidents(
 @app.get("/api/incidents/{incident_id}")
 def get_incident(incident_id: int, conn=Depends(get_conn)):
     cur = conn.cursor()
-    cur.execute(f"SELECT {INC_COLS}, {TOP_EVIDENCE} FROM incidents i WHERE i.id = %s", (incident_id,))
+    cur.execute(f"SELECT {INC_COLS}, {TOP_EVIDENCE}, {DECOY_PATHS} FROM incidents i WHERE i.id = %(id)s",
+                {"id": incident_id, "bait_rules": BAIT_RULE_IDS})
     inc = cur.fetchone()
     if not inc:
         raise HTTPException(404, "사건을 찾을 수 없습니다")

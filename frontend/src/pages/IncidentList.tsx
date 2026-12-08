@@ -58,7 +58,7 @@ export default function IncidentList({ onOpen }: { onOpen: (id: number) => void 
 
 // 한 줄: [심각도] 행위자 · 진행 단계 | 대상 | 핵심 근거 1~2개 | IP · 상대 시간
 function Row({ inc, now, onOpen }: { inc: Incident; now: number; onOpen: (id: number) => void }) {
-  const { attacked, decoy } = splitTargets(inc.targets);
+  const { attacked, decoy } = splitTargets(inc.targets, inc.decoy_paths);
   const shown = attacked.slice(0, 2).join(", ");
   return (
     <button className={`row${inc.closed ? " closed" : ""}`} onClick={() => onOpen(inc.id)}>

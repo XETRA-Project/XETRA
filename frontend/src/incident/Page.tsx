@@ -8,7 +8,7 @@ import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
 import type { Detection, IncidentDetail, Status } from "../types";
 import { Mark, partsOf, Req } from "./highlight";
-import { RuleName, useRules, useTipFollow } from "./rules";
+import { baitMarks, RuleName, useRules, useTipFollow } from "./rules";
 import { dur, IncidentStory } from "./Story";
 import "./incident.css";
 
@@ -125,15 +125,15 @@ export default function IncidentPage({ id }: { id: number }) {
       </div>
 
       <IncidentStory id={id} story={story} closed={inc.closed} lastSeen={inc.last_seen} />
-      <Targets targets={inc.targets} />
+      <Targets targets={inc.targets} decoyPaths={inc.decoy_paths} />
       <Logs data={data} />
     </div>
   );
 }
 
-function Targets({ targets }: { targets: IncidentDetail["incident"]["targets"] }) {
+function Targets({ targets, decoyPaths }: { targets: IncidentDetail["incident"]["targets"]; decoyPaths?: string[] }) {
   const [all, setAll] = useState(false);
-  const { attacked, decoy } = splitTargets(targets);
+  const { attacked, decoy } = splitTargets(targets, decoyPaths);
   const shown = all ? attacked : attacked.slice(0, TARGETS_SHOWN);
   const capped = targets.length >= 50;   // 판정은 대상을 50곳까지만 기록 (worker/judge.py MAX_TARGETS)
   return (
@@ -155,7 +155,7 @@ function Targets({ targets }: { targets: IncidentDetail["incident"]["targets"] }
         </div>
         {decoy.length > 0 && (
           <div>
-            <h3>미끼 경로 <span>(페이지를 읽어야만 알 수 있는 경로. 공격받은 지점이 아님)</span></h3>
+            <h3>미끼 경로 <span>(일부러 놓아 둔 가짜 주소. 공격받은 지점이 아님)</span></h3>
             <ul className="chips">{decoy.map((p) => <li key={p}><code>{p}</code></li>)}</ul>
           </div>
         )}
@@ -193,14 +193,15 @@ function Logs({ data }: { data: IncidentDetail }) {
             <thead><tr><th scope="col">시간</th><th scope="col">IP</th><th scope="col">요청</th><th scope="col">걸린 근거</th><th scope="col">응답</th><th scope="col">User-Agent</th></tr></thead>
             <tbody>
               {logs.map((l) => {
-                const evs = byLog.get(l.id) ?? [], parts = partsOf(evs.map((d) => d.matched));
+                const evs = byLog.get(l.id) ?? [], parts = partsOf(evs.map((d) => d.matched)), bait = baitMarks(l, evs, rules);
                 return (
                 <tr key={l.id}>
                   <td className="mono">{fmtTime(l.time, false)}</td>
                   <td className="mono">{l.ip ?? "-"}</td>
                   <td>
                     <code><Req method={l.method} path={l.path} query={l.query} parts={parts} /></code>
-                    {l.decoy && <span className="decoy-chip">디코이 접근</span>}
+                    {bait.decoy && <span className="decoy-chip">디코이 접근</span>}
+                    {bait.token && <span className="decoy-chip">미끼 토큰 사용</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
                   </td>
                   <td className="rules">

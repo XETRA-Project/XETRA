@@ -21,15 +21,18 @@ export const DETECTOR_NAME: Record<string, string> = {
 export const STATUSES: Status[] = ["new", "investigating", "resolved", "false_positive"];
 export const SEV_RANK: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
 
-// 디코이 경로는 공격받은 지점이 아니므로 targets에서 따로 표시 (.env의 DECOY_PATH와 같은 값)
+// 미끼 경로는 공격받은 지점이 아니므로 targets에서 따로 표시 (docs/DASHBOARD.md 3절 decoy_paths)
+// - decoyPaths: API가 준 그 사건의 미끼 주소. 미끼 룰(시트 R-090~099)이 주소로 잡은 요청의 경로
+// - DECOY_PATH: 뼈대 디코이 주소의 앞부분 (.env의 DECOY_PATH와 같은 값). API가 목록을 안 줘도 이것은 알아봄
 export const DECOY_PATH = import.meta.env.VITE_DECOY_PATH || "/api/internal/v3-k9x2/";
 
-export function splitTargets(targets: Target[]): { attacked: string[]; decoy: string[] } {
+export function splitTargets(targets: Target[], decoyPaths: string[] = []): { attacked: string[]; decoy: string[] } {
+  const bait = new Set(decoyPaths);
   const attacked: string[] = [];
   const decoy: string[] = [];
   for (const t of targets ?? []) {
     if (typeof t?.path !== "string") continue;
-    (t.path.startsWith(DECOY_PATH) ? decoy : attacked).push(t.path);
+    (bait.has(t.path) || t.path.startsWith(DECOY_PATH) ? decoy : attacked).push(t.path);
   }
   return { attacked, decoy };
 }
