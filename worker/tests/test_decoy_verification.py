@@ -1,5 +1,6 @@
 """실제 탐지 진입점에서 발급 검증과 과대 판정 회귀를 검사한다."""
 import ipaddress
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,7 +13,10 @@ from judge import Evidence, evaluate
 
 NOW = datetime(2026, 12, 7, tzinfo=timezone.utc)
 TOKEN = "xtr_hny_" + "a" * 32
-RULE_DIR = Path(__file__).resolve().parents[2] / "rules" / "sigma"
+# 컨테이너(/app/rules/sigma)와 저장소(worker/../rules/sigma) 둘 다에서 돌게 (test_sigma.py와 같은 방식)
+HERE = os.path.dirname(os.path.abspath(__file__))
+RULE_DIR = next(p for p in [os.path.join(HERE, "..", "rules", "sigma"),
+                            os.path.join(HERE, "..", "..", "rules", "sigma")] if os.path.isdir(p))
 
 
 class Cursor:
