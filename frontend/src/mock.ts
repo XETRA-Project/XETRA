@@ -210,7 +210,7 @@ export function mockIncidentDetail(id: number): IncidentDetail {
   const last = r.verdicts[r.verdicts.length - 1];
   const rows = r.groups.flatMap((g) => g.hits.slice(0, 3).map(([m, method, path, query, status], k) => ({ g, m, method, path, query, status, k })))
     .sort((a, b) => a.m - b.m);   // API와 같이 최근 것부터 (m = 몇 분 전)
-  // 근거 로그의 "걸린 근거" 칸용: 로그 줄마다 그 묶음의 근거 한 줄
+  // "근거가 가리킨 요청"의 "걸린 근거" 칸용: 로그 줄마다 그 묶음의 근거 한 줄
   const detections: Detection[] = rows.map(({ g, m }, k) => ({
     id: id * 1000 + k, log_id: id * 1000 + k, ip: s.ip, time: iso(m * MIN), detector: g.detector, rule_id: g.rule_ids?.[0] ?? "",
     title: g.title, grade: g.grade, kind: g.kind, matched: g.matched ?? null, linked_ip: g.linked_ip,

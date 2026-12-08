@@ -1,4 +1,4 @@
-// 룰 정보(GET /api/rules)와 룰 이름 툴팁 (docs/DASHBOARD.md 5절 "근거 로그")
+// 룰 정보(GET /api/rules)와 룰 이름 툴팁 (docs/DASHBOARD.md 5절 "근거가 가리킨 요청")
 // 툴팁 모양·동작은 상황판 스토리라인 툴팁(.tip)과 같음: 마우스·Tab·터치로 열고, 카드 밖으로 나가지 않음
 // 룰 설명은 저장소 룰 파일에서 온 글이지만, 로그 값처럼 JSX 텍스트로만 출력
 import { useEffect, useState } from "react";
