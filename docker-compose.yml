@@ -22,7 +22,7 @@ services:
       retries: 20
 
   juice-shop:
-    image: bkimminich/juice-shop
+    image: bkimminich/juice-shop:v20.4.0    # 테스트베드와 같은 버전 (복제 서버는 설치기가 같은 이미지로 만듦, docs/SHADOW.md)
     expose:
       - "3000"
 
