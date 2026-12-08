@@ -3,6 +3,7 @@
     GET   /api/health
     GET   /api/dashboard?range=                 대시보드 (dashboard.py, docs/DASHBOARD.md)
     GET   /api/incidents/{id}/storyline         사건 스토리라인 (dashboard.py)
+    GET   /api/rules                            룰 정보: 설명·MITRE·오탐 가능성·출처 (rules.py, 시작할 때 읽어 둠)
     GET   /api/incidents?severity=&actor=&status=&open=&limit=&offset=
     GET   /api/incidents/{id}
     PATCH /api/incidents/{id}   {"status": ..., "note": ...}
@@ -62,8 +63,10 @@ SEVERITY_ORDER = """CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WH
 
 
 from dashboard import router as dashboard_router  # noqa: E402  (get_conn 을 먼저 정의한 뒤 불러옴)
+from rules import router as rules_router  # noqa: E402
 
 app.include_router(dashboard_router)
+app.include_router(rules_router)
 
 
 @app.get("/api/health")
@@ -155,14 +158,14 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
     )
     history = cur.fetchall()
 
-    # 근거 로그: 근거가 가리키는 logs 줄 (원본 raw 포함)
+    # 근거 로그: 근거가 가리키는 logs 줄 (원본 raw 포함). 최근 것부터 200줄, 전체 줄 수는 logs_total
     cur.execute(
         """SELECT l.id, l.time, l.source, host(l.ip) AS ip, l.method, l.path, l.query,
                   l.status, l.user_agent, l.referer, l.host, l.response_size, l.response_time, l.decoy,
                   l.request_id, l.testbed, l.run_id, l.raw
            FROM logs l
            WHERE l.id IN (SELECT d.log_id FROM detections d WHERE d.incident_id = %s AND d.log_id IS NOT NULL)
-           ORDER BY l.time, l.id LIMIT 200""",
+           ORDER BY l.time DESC, l.id DESC LIMIT 200""",
         (incident_id,),
     )
     logs = cur.fetchall()

@@ -1,0 +1,58 @@
+// 룰 정보(GET /api/rules)와 룰 이름 툴팁 (docs/DASHBOARD.md 5절 "근거가 가리킨 요청")
+// 툴팁 모양·동작은 상황판 스토리라인 툴팁(.tip)과 같음: 마우스·Tab·터치로 열고, 카드 밖으로 나가지 않음
+// 룰 설명은 저장소 룰 파일에서 온 글이지만, 로그 값처럼 JSX 텍스트로만 출력
+import { useEffect, useState } from "react";
+import { getRules } from "../api";
+import type { RuleInfo } from "../types";
+
+// rule_id → 룰 정보. 불러오기 전이나 실패하면 빈 Map (룰 이름만 보이고 툴팁이 없음)
+export function useRules(): Map<string, RuleInfo> {
+  const [rules, setRules] = useState<Map<string, RuleInfo>>(new Map());
+  useEffect(() => {
+    let alive = true;
+    getRules().then((r) => { if (alive) setRules(new Map(r.items.map((x) => [x.rule_id, x]))); }).catch(() => { /* 툴팁 없이 이름만 */ });
+    return () => { alive = false; };
+  }, []);
+  return rules;
+}
+
+// 툴팁 위치: 꼬리는 룰 이름 앞쪽을 가리키고, 몸통은 카드 안에. 가로로 밀리는 표 안에서도 잘리지 않게 화면 기준(fixed)으로 놓고,
+// 위에 자리가 없으면 아래로
+export function placeFixedTip(trigger: HTMLElement) {
+  const tip = trigger.querySelector<HTMLElement>(".tip"), card = trigger.closest(".card");
+  if (!tip || !card) return;
+  const c = card.getBoundingClientRect(), t = trigger.getBoundingClientRect();
+  const anchorX = t.left + Math.min(20, t.width / 2);
+  const left = Math.max(c.left + 16, Math.min(anchorX - 20, c.right - 16 - tip.offsetWidth));
+  const above = t.top - 8 - tip.offsetHeight;
+  const below = above < Math.max(c.top, 0) + 8;
+  tip.classList.toggle("below", below);
+  tip.style.setProperty("--tx", `${left}px`);
+  tip.style.setProperty("--ty", `${below ? t.bottom + 8 : above}px`);
+  tip.style.setProperty("--ax", `${anchorX - left - 6}px`);
+}
+
+// 열려 있는 툴팁은 스크롤·창 크기가 바뀌면 다시 놓음
+export function useTipFollow(root: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const again = () => root.current?.querySelectorAll<HTMLElement>(".has-tip:hover, .has-tip:focus").forEach(placeFixedTip);
+    window.addEventListener("scroll", again, true);
+    window.addEventListener("resize", again);
+    return () => { window.removeEventListener("scroll", again, true); window.removeEventListener("resize", again); };
+  }, [root]);
+}
+
+// 룰 이름. 룰 정보가 있으면 설명 + MITRE 번호를 툴팁으로, 없으면(CRS 번호 등) 이름만
+export function RuleName({ title, info, tipId }: { title: string; info: RuleInfo | undefined; tipId: string }) {
+  if (!info || (!info.summary && info.mitre.length === 0)) return <span>{title}</span>;
+  const place = (e: React.SyntheticEvent<HTMLElement>) => placeFixedTip(e.currentTarget);
+  return (
+    <span className="has-tip" tabIndex={0} aria-describedby={tipId} onMouseEnter={place} onFocus={place}>
+      {title}
+      <span className="tip fixed" role="tooltip" id={tipId}>
+        <em>{info.mitre.length ? `MITRE ${info.mitre.join(", ")}` : "룰 설명"}</em>
+        {info.summary && <span>{info.summary}</span>}
+      </span>
+    </span>
+  );
+}

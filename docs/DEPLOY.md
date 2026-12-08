@@ -43,7 +43,8 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | `LOG_FILE` | 그 폴더 안의 접근 로그 파일 이름 | `access.jsonl` | 그대로 | `.env` |
 | `CLIENT_IP_FIELD` | 접속자 IP로 쓸 로그 칸 (`ip`, `peer_ip`, `forwarded_ip`, `cf_connecting_ip` 등). 값이 IP가 아니면 `peer_ip` | `forwarded_ip` | `ip` (4-1 참고) | `.env` |
 | `DECOY_PATH` | 토큰 디코이 경로 (IP를 바꾼 AI를 이어 붙이는 데 씀). 화면은 **빌드할 때** 이 값을 넣음 | `/api/internal/v3-k9x2/` | 없음 (4-5 참고) | `.env`, nginx 설정 |
-| `drop_paths`, `drop_ips` | 수집 단계에서 버릴 노이즈 (헬스체크, 모니터링 서버 등) | `/health`, `/ping` | `drop_ips`에 `127.0.0.1` (헬스체크) | `CONFIG_DIR`의 `collect_rules.yml` |
+| `drop_paths`, `drop_ips` | 수집 단계에서 버릴 노이즈 (모니터링 서버 등). 헬스체크는 여기 넣지 않아도 노이즈 규칙이 버림 (CONTRACTS.md 2절) | `/health`, `/ping` | 그대로 | `CONFIG_DIR`의 `collect_rules.yml` |
+| `internal_ips` | 서버 내부로 믿는 접속 주소(`peer_ip`) 대역. 헬스체크 판별에 씀 | `127.0.0.0/8`, `172.16.0.0/12` | 그대로 | `CONFIG_DIR`의 `collect_rules.yml` |
 | `CONFIG_DIR` | 수집 룰 파일이 있는 폴더 (`docker-compose.attach.yml`) | `./config` | `/opt/xetra/server-config` | `.env` |
 | `INCIDENT_CLOSE_MINUTES` | 근거가 없으면 사건을 닫는 시간(분) | `10` | 그대로 | `.env` |
 | `DB_PASSWORD` | DB 비밀번호 (`docker-compose.attach.yml`은 이 값이 없으면 시작하지 않음) | 로컬 시연은 `xetra` 고정 | 설치할 때 무작위 생성 | `.env` |
@@ -53,7 +54,7 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | `STATIC_DIR` | API가 내보낼 빌드한 화면 폴더. 비우면 화면을 내보내지 않음 | 비움 | `/app/web` (이미지에 들어 있음) | `api/Dockerfile.web` |
 | `DB_MEM`, `WORKER_MEM`, `WEB_MEM` | 컨테이너 메모리 상한. 작은 서버에서 웹서버 몫을 뺏지 않게 | `256m`, `192m`, `192m` | 그대로 | `.env` |
 | `DISCORD_WEBHOOK_URL` | 알림을 보낼 디스코드 주소 (비우면 콘솔 출력) | 비움 | 비움 | `.env` |
-| `RULES_DIR` | 탐지 룰 폴더 | `/app/rules/sigma` | 그대로 | worker 환경 변수 |
+| `RULES_DIR` | 탐지 룰 폴더. worker는 탐지에, API(`web`)는 룰 정보(`/api/rules`)에 씀. 둘 다 저장소 `./rules`를 `/app/rules`에 붙임 | `/app/rules/sigma` | 그대로 | worker·API 환경 변수 |
 | 시간대 | DB 시간대. 지금은 `db/schema.sql`과 compose에 `Asia/Seoul`로 고정 | `Asia/Seoul` | 그대로 | 아직 설정 아님 |
 
 ## 3. 상황판 화면 띄우기

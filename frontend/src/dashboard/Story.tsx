@@ -67,9 +67,11 @@ export function StoryCard({ inc, story, now }: { inc: Incident | null; story: St
             onFocus={(e) => { const st = (e.target as HTMLElement).closest<HTMLElement>(".step"); if (st) placeTip(st); }}>
           {steps.map((s, k) => {
             const t = tip(s);
+            // 앞 단계와 시각이 초까지 같으면 글자를 한 번만 보이게 (자리와 화면 읽기 프로그램용 글자는 남김)
+            const same = k > 0 && clock(steps[k - 1].time, true) === clock(s.time, true);
             return (
               <li key={k} className={`step ${kindOf(s)}`} tabIndex={0} aria-describedby={`tip-${k}`}>
-                <time dateTime={s.time}>{clock(s.time, true)}</time>
+                <time dateTime={s.time} className={same ? "same" : undefined}>{clock(s.time, true)}</time>
                 <i aria-hidden="true" />
                 <b>{s.type === "verdict" ? `${ACTOR_NAME[s.actor]} · ${euro(STAGE_NAME[s.stage])} 판정` : s.title}</b>
                 <p className="tip" role="tooltip" id={`tip-${k}`}>
@@ -109,9 +111,9 @@ export function OpenList({ items, selected, onSelect, now }: { items: Incident[]
   };
 
   return (
-    <section className="card s5 next" aria-labelledby="next-title">
-      <header><h2 id="next-title">열린 사건</h2><span className="muted">우선순위 순 · {items.length}건</span></header>
-      <div className="next__box">
+    <section className="s5 next" aria-labelledby="next-title">
+      <div className="card next__card">
+        <header><h2 id="next-title">열린 사건</h2><span className="muted">우선순위 순 · {items.length}건</span></header>
         <div className="next__scroll">
           {items.length === 0 ? <p className="empty">열린 사건이 없습니다.</p> : (
             <ol ref={listRef} aria-label="열린 사건, 우선순위 순. 위아래 화살표로 고르기" onKeyDown={onKey}>
@@ -129,8 +131,8 @@ export function OpenList({ items, selected, onSelect, now }: { items: Incident[]
             </ol>
           )}
         </div>
+        <footer><a href="#/incidents">사건 모두 보기<Icon name="arrowRight" size={14} /></a></footer>
       </div>
-      <footer><a href="#/incidents">사건 모두 보기<Icon name="arrowRight" size={14} /></a></footer>
     </section>
   );
 }

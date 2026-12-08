@@ -1,4 +1,4 @@
-// 사건 페이지 (docs/DASHBOARD.md 5절): 요약 · 대응 상태 · 판정 단계별 스토리라인 · 대상 · 근거 로그
+// 사건 페이지 (docs/DASHBOARD.md 5절): 요약 · 대응 상태 · 판정 단계별 스토리라인 · 대상 · 근거가 가리킨 요청
 // 열린 사건은 5초마다 갱신. 펼친 줄과 쓰던 메모는 갱신해도 그대로. 모든 로그 값은 텍스트로만 출력
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getIncident, getPipeline, getStoryline, updateIncident } from "../api";
@@ -6,7 +6,9 @@ import { Icon } from "../icons";
 import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } from "../labels";
 import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
-import type { IncidentDetail, Status } from "../types";
+import type { Detection, IncidentDetail, Status } from "../types";
+import { Mark, partsOf, Req } from "./highlight";
+import { RuleName, useRules, useTipFollow } from "./rules";
 import { dur, IncidentStory } from "./Story";
 import "./incident.css";
 
@@ -162,30 +164,55 @@ function Targets({ targets }: { targets: IncidentDetail["incident"]["targets"] }
   );
 }
 
+// 로그 줄 id → 그 줄에 걸린 근거들 (이미 받은 detections에서 찾음. 못 찾으면 빈칸). 같은 제목은 한 번만
+function evidenceByLog(data: IncidentDetail): Map<number, Detection[]> {
+  const m = new Map<number, Detection[]>();
+  for (const d of data.detections) {
+    if (d.log_id == null) continue;
+    const list = m.get(d.log_id) ?? [];
+    if (!list.some((x) => x.title === d.title)) list.push(d);
+    m.set(d.log_id, list);
+  }
+  return m;
+}
+
 function Logs({ data }: { data: IncidentDetail }) {
   const { logs } = data, total = data.logs_total ?? logs.length;
+  const byLog = evidenceByLog(data);
+  const rules = useRules();
+  const ref = useRef<HTMLElement>(null);
+  useTipFollow(ref);
   return (
-    <section className="card" aria-labelledby="logs-title">
-      <header><h2 id="logs-title">근거 로그</h2>
-        <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 처음 ${ko(logs.length)}줄` : ""}</span></header>
+    <section className="card" aria-labelledby="logs-title" ref={ref}>
+      <header><h2 id="logs-title">근거가 가리킨 요청</h2>
+        <span className="muted">원본 {ko(total)}줄{total > logs.length ? ` 중 최근 ${ko(logs.length)}줄` : ""} · 최근 순 · <mark className="hit">강조</mark>는 룰에 걸린 칸</span>
+        <span className="muted logs-note">상관 룰은 기준을 넘긴 마지막 요청 하나만 가리킵니다.</span></header>
       {logs.length === 0 ? <p className="empty">근거가 가리키는 로그 줄이 없습니다.</p> : (
         <div className="logs table-wrap">
           <table>
-            <thead><tr><th scope="col">시간</th><th scope="col">IP</th><th scope="col">요청</th><th scope="col">응답</th><th scope="col">User-Agent</th></tr></thead>
+            <thead><tr><th scope="col">시간</th><th scope="col">IP</th><th scope="col">요청</th><th scope="col">걸린 근거</th><th scope="col">응답</th><th scope="col">User-Agent</th></tr></thead>
             <tbody>
-              {logs.map((l) => (
+              {logs.map((l) => {
+                const evs = byLog.get(l.id) ?? [], parts = partsOf(evs.map((d) => d.matched));
+                return (
                 <tr key={l.id}>
                   <td className="mono">{fmtTime(l.time, false)}</td>
                   <td className="mono">{l.ip ?? "-"}</td>
                   <td>
-                    <code>{l.method ?? ""} {l.path ?? ""}{l.query ? `?${l.query}` : ""}</code>
+                    <code><Req method={l.method} path={l.path} query={l.query} parts={parts} /></code>
                     {l.decoy && <span className="decoy-chip">디코이 접근</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
                   </td>
-                  <td className={`mono${l.status && l.status >= 400 ? " bad" : ""}`}>{l.status ?? "-"}</td>
-                  <td className="ua">{l.user_agent ?? "-"}</td>
+                  <td className="rules">
+                    {evs.map((d, k) => (
+                      <span key={d.title}>{k > 0 && ", "}<RuleName title={d.title} info={rules.get(d.rule_id)} tipId={`rule-tip-${l.id}-${k}`} /></span>
+                    ))}
+                  </td>
+                  <td className={`mono${l.status && l.status >= 400 ? " bad" : ""}`}><Mark on={parts.has("status")}>{l.status ?? "-"}</Mark></td>
+                  <td className="ua"><Mark on={parts.has("ua")}>{l.user_agent ?? "-"}</Mark></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

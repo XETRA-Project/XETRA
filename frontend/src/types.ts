@@ -109,6 +109,22 @@ export interface IncidentDetail {
   logs_total?: number;   // 근거가 가리키는 로그 줄 수 (logs 는 200줄까지만)
 }
 
+// GET /api/rules (docs/DASHBOARD.md 3절): 룰 파일에서 읽은 정보. rule_id = detections.rule_id
+export interface RuleInfo {
+  rule_id: string;
+  title: string;
+  summary: string;            // description에서 출처(원본·직접 작성) 앞 부분
+  mitre: string[];            // "T1190" 등
+  falsepositives: string[];
+  references: string[];
+  level: string | null;
+  signal: string | null;
+  status: string | null;
+  sheet_id: string | null;
+  correlation: boolean;
+}
+export interface RuleList { items: RuleInfo[]; total: number }
+
 // GET /api/pipeline (docs/DASHBOARD.md 3절)
 export interface Pipeline {
   now: string;

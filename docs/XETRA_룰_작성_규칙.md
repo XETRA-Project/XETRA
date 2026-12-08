@@ -111,7 +111,7 @@ xetra:
 
 ### 1-5-1. signal (꼬리표)
 
-판정기(`judge.py`)는 같은 IP의 요청을 시간순으로 놓고, 걸린 룰의 꼬리표와 흐름 지표로 AI·스캐너·사람을 가른다. 모든 룰에 아래 5개 중 하나를 적는다.
+시험용 판정기(`tools/xetra/judge.py`, 로그 파일로 돌림)는 같은 IP의 요청을 시간순으로 놓고, 걸린 룰의 꼬리표와 흐름 지표로 AI·스캐너·사람을 가른다. 실제 판정(`worker/judge.py`)은 아직 흐름 지표 없이 꼬리표에서 정한 kind·grade로만 판정한다 (`docs/CONTRACTS.md` 4·5절). 모든 룰에 아래 5개 중 하나를 적는다.
 
 | 꼬리표 | 뜻 | 판정에서 | 넣는 기준 |
 |---|---|---|---|
@@ -122,8 +122,10 @@ xetra:
 | `참고만` | 속이기 쉬움 | 참고만 | UA·XFF·도구 표식·Referer 없음 등 |
 
 - 재료 룰(informational)은 그 재료를 쓰는 상관룰과 같은 꼬리표를 적는다
-- `AI 증거` 룰이 나중에 스캐너나 정상 사용자에게 걸리면 `공격 증거`나 `약한 신호`로 내리고, `description`과 `judge_config.yaml`의 changelog에 이유를 남긴다
-- 판정 기준 숫자(쉼 5%, 분당 200건, API 50%, 변경 20%)는 `judge_config.yaml`에 있다. 코드를 고치지 않고 거기서 바꾼다
+- `AI 증거` 룰이 나중에 스캐너나 정상 사용자에게 걸리면 `공격 증거`나 `약한 신호`로 내리고, `description`과 `tools/xetra/judge_config.yaml`의 changelog에 이유를 남긴다
+- 판정 설정 파일은 두 개다. 코드를 고치지 않고 거기서 바꾼다
+  - `tools/xetra/judge_config.yaml`: 시험용 판정기의 흐름 지표 기준 숫자(쉼 5%, 분당 200건, API 50%, 변경 20%), AI 증거로 셀 level(`ai_levels`)
+  - `config/judge.yml`: 실제 판정(worker)의 사건 닫는 시간, AI 의심 룰 개수, 성공 의심 룰, 스캐너 UA 룰 (`docs/CONTRACTS.md` 5절 "판정 설정")
 
 ### 1-6. level
 
