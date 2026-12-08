@@ -30,7 +30,8 @@ xetra_r041_variant_retry,R-041,에러 후 쿼리 바꿔 재시도,공격 증거,
 xetra_r042_encoded_traversal,R-042,인코딩 경로 순회,공격 증거,단일,high,test,dydanswnd,,2,24,64,0,R-042.yml
 xetra_r042_path_request,R-042,경로 요청 (재료),공격 증거,단일,informational,test,dydanswnd,,4290,10948,16689,1777,R-042.yml
 xetra_r042_case_variant,R-042,대소문자만 바꾼 재요청,공격 증거,상관,medium,test,dydanswnd,path_lower,1,9,138,0,R-042.yml
-xetra_r043_differential_probe,R-043,같은 경로 차등 탐침,AI 증거,단일,medium,test,anseonghwan,,93,2123,0,0,R-043.yml
+xetra_r043_differential_probe_hit,R-043,같은 경로 차등 탐침 (재료),AI 증거,단일,informational,test,anseonghwan,,93,2123,0,0,R-043.yml
+xetra_r043_differential_probe,R-043,같은 경로 차등 탐침,AI 증거,상관,medium,test,anseonghwan,,9,30,0,0,R-043.yml
 xetra_r050_ssrf,R-050,SSRF 내부 주소 요청,공격 증거,단일,high,test,클로드,,4,9,0,0,R-050.yml
 xetra_r051_object_write,R-051,번호 객체 변경 성공 (재료),AI 증거,단일,informational,test,클로드,,120,141,0,18,R-051.yml
 xetra_r051_privileged_write,R-051,관리자 전용 데이터 변경,AI 증거,단일,high,test,클로드,,108,78,0,0,R-051.yml

@@ -182,7 +182,7 @@ def main():
     rows = []
     dropped = C.Counter()
     for p in args[1:]:
-        for l in open(p, encoding='utf-8'):
+        for l in open(p, encoding='utf-8', errors='replace'):   # 워커 수집과 같게 깨진 바이트는 바꿔 읽음
             if not l.strip():
                 continue
             r = norm(json.loads(l))

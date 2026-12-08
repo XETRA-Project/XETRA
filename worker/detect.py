@@ -229,6 +229,8 @@ def _detect_row(cur, rules: Rules, row: dict) -> int:
     if not todo:
         return inserted
     window = _window(cur, rules, row)
+    # DB에서 다시 읽은 지금 줄에는 앞뒤 요청 필드(differential_probe 등)가 없어 재료 룰이 안 맞으므로 지금 계산한 것으로 바꿈
+    window = [(t, row, set(hits)) if r.get("id") == row["id"] else (t, r, h) for t, r, h in window]
     for c in todo:
         win = rc.check_correlation(c, row, set(hits), window)
         if not win:

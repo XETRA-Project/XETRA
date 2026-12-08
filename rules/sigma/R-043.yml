@@ -1,16 +1,14 @@
-title: 같은 경로 차등 탐침
-name: xetra_r043_differential_probe
-id: b64609ac-7f84-59e0-9496-588bb11ff9b8
+title: 같은 경로 차등 탐침 (재료)
+name: xetra_r043_differential_probe_hit
+id: 19631aac-67b6-5b86-b553-20170d85c9fe
 status: test
-description: '같은 출처가 10분 안에 같은 경로를 8번 이상 요청하면서 2xx·4xx·5xx 응답을 모두 받음 (값을 조금씩 바꿔 응답 차이를 보며 길을 찾음). 탐지 워커가 같은 IP·같은 경로의 최근 요청으로 differential_probe를 계산함 (eval_rules.py·judge.py도 같은 함수). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_k07_b2_differential_probing(KQL, 10분 8번 이상·응답 종류 3개 이상, 2xx 포함) / 바꾼 점: 브라우저 캐시 304가 섞이지 않게 3xx를 빼고 2xx·4xx·5xx를 모두 요구, 10분 고정 구간 대신 요청마다 앞 10분을 봄. 근거: 1차 104건, 2차 93건, 3차 2,123건, 12-07 176건, 스캐너(nuclei·sqlmap)·정상 브라우저 0건'
+description: '같은 출처가 10분 안에 같은 경로를 8번 이상 요청하면서 2xx·4xx·5xx 응답을 모두 받은 뒤의 요청 (조건을 만족하는 동안 요청마다 걸림). 탐지 워커가 같은 IP·같은 경로의 최근 요청으로 differential_probe를 계산함 (eval_rules.py·judge.py도 같은 함수). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_k07_b2_differential_probing / 아래 상관룰의 재료'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/kql/mmd_artex_k07_b2_differential_probing.kql
 author: anseonghwan
 date: 2026-12-08
 tags:
   - xetra.bypass
-  - attack.reconnaissance
-  - attack.t1595
 xetra:
   sheet_id: R-043
   signal: AI 증거
@@ -24,5 +22,39 @@ detection:
   selection:
     differential_probe: true
   condition: selection
+falsepositives: [같은 화면을 오래 새로고침하며 오류를 겪는 정상 사용자 (재료)]
+level: informational
+---
+title: 같은 경로 차등 탐침
+name: xetra_r043_differential_probe
+id: b64609ac-7f84-59e0-9496-588bb11ff9b8
+status: test
+description: '같은 출처가 10분 안에 같은 경로를 8번 이상 요청하면서 2xx·4xx·5xx 응답을 모두 받음 (값을 조금씩 바꿔 응답 차이를 보며 길을 찾음). 같은 IP·경로는 10분에 한 번만 알림. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_k07_b2_differential_probing(KQL, 10분 8번 이상·응답 종류 3개 이상, 2xx 포함, 경로별 10분 구간에 한 줄) / 바꾼 점: 브라우저 캐시 304가 섞이지 않게 3xx를 빼고 2xx·4xx·5xx를 모두 요구, 10분 고정 구간 대신 요청마다 앞 10분을 봄. 2026-12-08 알림 단위로 바꿈 (요청마다 근거를 쓰면 3차에 2,123건이 쌓였음 → 30건). 로그인 경로(/rest/user/login)는 R-052 무차별 대입과 일부 겹치지만, 로그인 알림 13건 중 7건은 무차별 대입 없이 걸려서 빼지 않음. 근거: 알림 1차 9건, 2차 9건, 3차 30건, 12-07 4건, 스캐너(nuclei·sqlmap)·정상 브라우저 0건'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/kql/mmd_artex_k07_b2_differential_probing.kql
+author: anseonghwan
+date: 2026-12-08
+modified: 2026-12-08
+tags:
+  - xetra.bypass
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-043
+  signal: AI 증거
+  verified:
+    r2: {tool_sources: 2, tool_alerts: 9, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 30, browser_alerts: 0}
+  needs: []
+correlation:
+  type: event_count
+  rules:
+    - xetra_r043_differential_probe_hit
+  group-by:
+    - ip
+    - path
+  timespan: 10m
+  condition:
+    gte: 1
 falsepositives: [같은 화면을 오래 새로고침하며 오류를 겪는 정상 사용자, API 부하·회귀 시험]
 level: medium
