@@ -143,6 +143,7 @@ nginx/ModSecurity/Suricata 로그 파일
 XETRA 룰은 `xetra.signal` 꼬리표 하나만 적고, 엔진이 아래 표로 정합니다 (`worker/rules_core.py`의 SIGNAL_MAP).
 `level: informational` 룰은 재료 룰이라 detections에 쓰지 않고 상관 룰 입력으로만 씁니다.
 상관 룰(event_count, value_count, temporal, temporal_ordered)은 같은 묶음(group-by 값)마다 timespan 안에 한 번만 근거를 씁니다.
+단건 룰에 `xetra.dedupe`(예: `10m`)가 있으면 같은 룰·같은 IP로 그 시간 안에 이미 쓴 근거가 있을 때 다시 쓰지 않습니다. `matched`는 단건 룰 그대로(`{"field": "path", ...}`)라 사건 화면의 미끼 표시는 바뀌지 않습니다. 지금은 미끼 경로·토큰 룰(R-090, R-091 bait_path, R-092 honeytoken_reuse)에 씁니다 (2026-12-08 추가: 12-07에 미끼 경로 밑을 수천 번 두드린 IP 하나로 근거가 4,790건 쌓였음).
 
 | 꼬리표 | detector / kind / grade | 뜻 |
 |---|---|---|
