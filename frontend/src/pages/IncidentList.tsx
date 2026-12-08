@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listIncidents } from "../api";
-import { ACTOR_NAME, SEV_RANK, STAGE_NAME, relTime, splitTargets } from "../labels";
+import { ACTOR_NAME, SEV_RANK, STAGE_NAME, idColumnWidth, relTime, splitTargets } from "../labels";
 import type { Incident } from "../types";
 import { DecoyChip, SeverityBadge, StatusBadge } from "../ui";
 
@@ -32,6 +32,7 @@ export default function IncidentList({ onOpen }: { onOpen: (id: number) => void 
 
   const priority = items.filter(isPriority);
   const rest = items.filter((i) => !isPriority(i));
+  const numW = idColumnWidth(items.map((i) => i.id));   // 두 묶음이 같은 너비를 쓰게
 
   return (
     <>
@@ -40,13 +41,13 @@ export default function IncidentList({ onOpen }: { onOpen: (id: number) => void 
         <span className="muted">총 {items.length}건 · 5초마다 새로고침{error ? ` · 마지막 새로고침 실패: ${error}` : ""}</span>
       </div>
 
-      <section className="card list">
+      <section className="card list" style={numW}>
         <h2>우선 대응 <span className="muted">AI 에이전트 · AI 의심 · 높음 이상</span></h2>
         {priority.length === 0 && <p className="muted empty">우선 대응할 사건이 없습니다.</p>}
         {priority.map((i) => <Row key={i.id} inc={i} now={now} onOpen={onOpen} />)}
       </section>
 
-      <section className="card list">
+      <section className="card list" style={numW}>
         <button className="fold" onClick={() => setShowAuto(!showAuto)} aria-expanded={showAuto}>
           {showAuto ? "▾" : "▸"} 자동화 도구 {rest.length}건
         </button>

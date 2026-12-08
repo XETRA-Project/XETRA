@@ -1,4 +1,5 @@
 // 화면 표시 이름 (docs/CONTRACTS.md 6절)과 표시용 도우미
+import type { CSSProperties } from "react";
 import type { Actor, Grade, Severity, Stage, Status, Target } from "./types";
 
 export const ACTOR_NAME: Record<Actor, string> = {
@@ -45,6 +46,11 @@ export function fmtTime(iso: string | null | undefined, withDate = true): string
   const d = new Date(iso);
   const t = `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
   return withDate ? `${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${t}` : t;
+}
+
+// 목록의 사건 번호 칸 너비: 가장 긴 번호("#" 포함) 글자 수. 고정폭 글꼴이라 ch로 맞추면 #7과 #11 뒤 글자가 같은 자리에서 시작함
+export function idColumnWidth(ids: number[]): CSSProperties {
+  return { ["--num-w" as string]: `${String(Math.max(1, ...ids)).length + 1}ch` };
 }
 
 export function relTime(iso: string, now: number): string {
