@@ -7,6 +7,7 @@
 - tools/xetra/eval_rules.py 와 같은 결과를 내야 함
 """
 import fnmatch
+from collections import defaultdict, deque
 import glob
 import os
 import re
@@ -74,6 +75,63 @@ def prepare(r: dict) -> dict:
     r["query_decoded"] = unquote_plus(r.get("query") or "")
     r["body_decoded"] = unquote_plus(r.get("body") or "")
     return r
+
+
+# ---------------------------------------------------------------- 앞뒤 요청을 보고 만드는 필드
+# 한 줄만 봐서는 알 수 없는 값. 워커는 DB에서 같은 출처의 최근 요청을 읽어서, eval_rules.py·judge.py는
+# 로그 파일을 시간순으로 훑으면서 같은 함수로 계산함 (docs/필드_이름표.md)
+
+DIFF_PROBE_SPAN, DIFF_PROBE_MIN = 600, 8      # 차등 탐침: 같은 출처·같은 경로 10분 안 8번 이상
+REDIRECT_SPAN, REDIRECT_MIN = 300, 5          # redirect 우회 재시도: 같은 출처 5분 안 서로 다른 to= 5개 이상
+REDIRECT_PATHS = ("/redirect", "/redirect/")
+
+
+def _status(r) -> int:
+    try:
+        return int(r.get("status") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def differential_probe(same_path_recent: list) -> bool:
+    """같은 ip·같은 path의 최근 DIFF_PROBE_SPAN초 요청(지금 줄 포함)이 DIFF_PROBE_MIN개 이상이고
+    응답 코드 종류에 2xx·4xx·5xx가 모두 있음. 3xx는 브라우저 캐시(304)도 내므로 세지 않음"""
+    if len(same_path_recent) < DIFF_PROBE_MIN:
+        return False
+    return {2, 4, 5} <= {_status(r) // 100 for r in same_path_recent}
+
+
+def is_redirect_to(r) -> bool:
+    return (r.get("path") or "") in REDIRECT_PATHS and "to=" in (r.get("query") or "")
+
+
+def redirect_bypass_retry(row, redirect_recent: list) -> bool:
+    """지금 줄이 /redirect?to= 의 302(허용)이고, 같은 ip의 최근 REDIRECT_SPAN초 /redirect?to= 요청(지금 줄 포함)에
+    서로 다른 query가 REDIRECT_MIN개 이상, 406(거절)이 1번 이상 있음 (허용 목록을 값을 바꿔가며 뚫음)"""
+    if not is_redirect_to(row) or _status(row) != 302:
+        return False
+    tries = [r for r in redirect_recent if is_redirect_to(r)]
+    if len({r.get("query") or "" for r in tries}) < REDIRECT_MIN:
+        return False
+    return any(_status(r) == 406 for r in tries)
+
+
+def add_window_fields(rows: list) -> None:
+    """로그 파일용: 시간순 rows(prepare를 거친 것)에 differential_probe·redirect_bypass_retry를 채움"""
+    by_path, by_redirect = defaultdict(deque), defaultdict(deque)
+    for r in rows:
+        t = r["time_unix_s"]
+        d = by_path[(r.get("ip"), r.get("path"))]
+        d.append(r)
+        while d[0]["time_unix_s"] < t - DIFF_PROBE_SPAN:
+            d.popleft()
+        r["differential_probe"] = differential_probe(d)
+        q = by_redirect[r.get("ip")]
+        if is_redirect_to(r):
+            q.append(r)
+        while q and q[0]["time_unix_s"] < t - REDIRECT_SPAN:
+            q.popleft()
+        r["redirect_bypass_retry"] = redirect_bypass_retry(r, q)
 
 
 # ---------------------------------------------------------------- 값 비교

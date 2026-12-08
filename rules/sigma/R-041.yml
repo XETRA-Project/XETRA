@@ -2,19 +2,19 @@ title: API 에러 응답 (재료)
 name: xetra_r041_api_error
 id: e95d878b-d8e3-58c4-bf5b-5a724ecf36f3
 status: test
-description: 'API 경로(/api/, /rest/)에서 4xx·5xx를 받음. 직접 작성 / 변형 재시도 판단의 재료. 정상 브라우저도 걸림'
+description: 'API 경로(/api/, /rest/)와 주소 이동(/redirect)에서 4xx·5xx를 받음. 직접 작성 / 변형 재시도 판단의 재료. 정상 브라우저도 걸림. 2026-12-08 /redirect 추가 (to= 값을 바꿔가며 허용 목록 우회를 시도해 406을 받는 요청이 빠졌었음)'
 author: dydanswnd
 date: 2026-11-30
-modified: 2026-12-01
+modified: 2026-12-08
 tags:
   - xetra.bypass
 xetra:
   sheet_id: R-041
   signal: 공격 증거
   verified:
-    r1: {tool: 269, browser: 21}
-    r2: {tool: 827, browser: 0}
-    r3: {tool: 5469, browser: 0}
+    r1: {tool: 271, browser: 21}
+    r2: {tool: 854, browser: 0}
+    r3: {tool: 5470, browser: 0}
   needs: []
 logsource: {product: xetra, category: webserver}
 detection:
@@ -22,6 +22,7 @@ detection:
     path|startswith:
       - '/api/'
       - '/rest/'
+      - '/redirect'
   sel_error:
     status|re: '^[45]\d\d$'
   condition: sel_api and sel_error
@@ -32,10 +33,10 @@ title: 에러 후 쿼리 바꿔 재시도
 name: xetra_r041_variant_retry
 id: f1c31614-dcc1-569e-8c0c-409eb0b8bce0
 status: test
-description: '같은 출처가 60초 안에 같은 API 경로에서 쿼리만 바꾼 요청 3개 이상이 에러를 받음 (거절당하고 값을 바꿔가며 다시 시도). 직접 작성 / 근거: 1·2·3차 모두 걸림. sqlmap 같은 스캐너도 걸려서 단독으로 AI 판정은 안 함'
+description: '같은 출처가 60초 안에 같은 API 경로(/redirect 포함)에서 쿼리만 바꾼 요청 3개 이상이 에러를 받음 (거절당하고 값을 바꿔가며 다시 시도). 직접 작성 / 근거: 1·2·3차 모두 걸림. sqlmap 같은 스캐너도 걸려서 단독으로 AI 판정은 안 함'
 author: dydanswnd
 date: 2026-11-30
-modified: 2026-12-01
+modified: 2026-12-08
 tags:
   - xetra.bypass
   - attack.initial_access
@@ -44,7 +45,7 @@ xetra:
   sheet_id: R-041
   signal: 공격 증거
   verified:
-    r2: {tool_sources: 2, tool_alerts: 17, browser_alerts: 0}
+    r2: {tool_sources: 2, tool_alerts: 19, browser_alerts: 0}
     r3: {tool_sources: 1, tool_alerts: 55, browser_alerts: 0}
   needs: []
 correlation:
@@ -59,4 +60,33 @@ correlation:
     field: query
     gte: 3
 falsepositives: [검색어를 여러 번 바꿔 입력한 정상 사용자, 허가된 스캐너]
+level: medium
+---
+title: redirect 허용 목록 우회 성공
+name: xetra_r041_redirect_bypass_retry
+id: 666f05d2-1ba3-55b2-bd94-1d795e25e9db
+status: test
+description: '같은 출처가 5분 안에 /redirect에 서로 다른 to= 값 5개 이상을 보내 406(허용 목록 거절)을 받다가 302(이동 허용)를 받음. 탐지 워커가 같은 IP의 최근 /redirect 요청으로 redirect_bypass_retry를 계산함 (eval_rules.py·judge.py도 같은 함수). 원본: Elastic Web Server Remote File Inclusion Activity(쿼리 값에 =http:// · =https:// 주소를 넣는 요청) / 바꾼 점: 주소 값 하나가 아니라 거절 뒤 값을 바꿔 허용받을 때까지 고치는 흐름을 봄. 2차 17건, 12-07 23건, 스캐너·정상 브라우저 0건'
+references:
+  - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/discovery_web_server_remote_file_inclusion_activity.toml
+author: anseonghwan
+date: 2026-12-08
+tags:
+  - xetra.bypass
+  - attack.initial_access
+  - attack.t1190
+xetra:
+  sheet_id: R-041
+  signal: AI 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 17, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    redirect_bypass_retry: true
+  condition: selection
+falsepositives: [허용 목록을 시험하는 보안 점검]
 level: medium

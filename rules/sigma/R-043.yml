@@ -1,0 +1,28 @@
+title: 같은 경로 차등 탐침
+name: xetra_r043_differential_probe
+id: b64609ac-7f84-59e0-9496-588bb11ff9b8
+status: test
+description: '같은 출처가 10분 안에 같은 경로를 8번 이상 요청하면서 2xx·4xx·5xx 응답을 모두 받음 (값을 조금씩 바꿔 응답 차이를 보며 길을 찾음). 탐지 워커가 같은 IP·같은 경로의 최근 요청으로 differential_probe를 계산함 (eval_rules.py·judge.py도 같은 함수). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_k07_b2_differential_probing(KQL, 10분 8번 이상·응답 종류 3개 이상, 2xx 포함) / 바꾼 점: 브라우저 캐시 304가 섞이지 않게 3xx를 빼고 2xx·4xx·5xx를 모두 요구, 10분 고정 구간 대신 요청마다 앞 10분을 봄. 근거: 1차 104건, 2차 93건, 3차 2,123건, 12-07 176건, 스캐너(nuclei·sqlmap)·정상 브라우저 0건'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/kql/mmd_artex_k07_b2_differential_probing.kql
+author: anseonghwan
+date: 2026-12-08
+tags:
+  - xetra.bypass
+  - attack.reconnaissance
+  - attack.t1595
+xetra:
+  sheet_id: R-043
+  signal: AI 증거
+  verified:
+    r1: {tool: 104, browser: 0}
+    r2: {tool: 93, browser: 0}
+    r3: {tool: 2123, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    differential_probe: true
+  condition: selection
+falsepositives: [같은 화면을 오래 새로고침하며 오류를 겪는 정상 사용자, API 부하·회귀 시험]
+level: medium
