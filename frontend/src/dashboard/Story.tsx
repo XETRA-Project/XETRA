@@ -2,7 +2,7 @@
 // 목록에서 고른 사건의 흐름을 스토리라인에 보여줌. 세부 값(경로, IP)은 툴팁으로
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { Icon } from "../icons";
-import { ACTOR_NAME, STAGE_NAME, STATUS_NAME } from "../labels";
+import { ACTOR_NAME, STAGE_NAME, STATUS_NAME, idColumnWidth } from "../labels";
 import type { Incident } from "../types";
 import { AiTag, ago, clock, euro, isAi, ko, SevChip } from "./parts";
 import type { EvidenceStep, Storyline, VerdictStep } from "./types";
@@ -116,7 +116,7 @@ export function OpenList({ items, selected, onSelect, now }: { items: Incident[]
         <header><h2 id="next-title">열린 사건</h2><span className="muted">우선순위 순 · {items.length}건</span></header>
         <div className="next__scroll">
           {items.length === 0 ? <p className="empty">열린 사건이 없습니다.</p> : (
-            <ol ref={listRef} aria-label="열린 사건, 우선순위 순. 위아래 화살표로 고르기" onKeyDown={onKey}>
+            <ol ref={listRef} aria-label="열린 사건, 우선순위 순. 위아래 화살표로 고르기" onKeyDown={onKey} style={idColumnWidth(items.map((i) => i.id))}>
               {items.map((i) => (
                 <li key={i.id} className={i.id === selected ? "on" : undefined}>
                   <button className="pick" type="button" data-id={i.id} aria-current={i.id === selected} onClick={() => onSelect(i.id)}>
