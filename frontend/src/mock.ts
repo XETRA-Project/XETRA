@@ -196,6 +196,13 @@ export function mockHits(id: number, kind: string, title: string, limit: number)
     id: id * 1000 + k, time: iso(m * MIN), log_id: id * 1000 + k, matched: g.matched ?? null, method, path, query, status })) };
 }
 
+// nginx $request_id 처럼 보이는 32자리 16진수 (같은 입력이면 같은 값)
+function hex32(n: number): string {
+  let x = (n * 2654435761) >>> 0, out = "";
+  for (let i = 0; i < 4; i++) { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 374761393 * (i + 1)) >>> 0; out += x.toString(16).padStart(8, "0"); }
+  return out;
+}
+
 export function mockIncidentDetail(id: number): IncidentDetail {
   const s = SEEDS.find((x) => x.id === id);
   if (!s) throw new Error("사건을 찾을 수 없습니다");
@@ -210,9 +217,21 @@ export function mockIncidentDetail(id: number): IncidentDetail {
   }));
   const logs: LogRow[] = rows.map(({ g, m, method, path, query, status }, k) => {
     const ua = g.kind === "scanner_ua" && g.matched?.field === "user_agent" ? String(g.matched.value) : "python-httpx/0.27.2";
-    const raw = { time: iso(m * MIN), remote_addr: s.ip, request_method: method, uri: path + (query ? `?${query}` : ""), status, http_user_agent: ua };
-    return { id: id * 1000 + k, time: iso(m * MIN), source: "nginx", ip: s.ip, method, path, query, status, user_agent: ua, referer: null, host: null,
-             decoy: g.kind === "decoy" && path.startsWith("/internal/"), request_id: null, raw };
+    const decoy = g.kind === "decoy" && path.startsWith("/internal/");
+    const reused = g.matched?.field === "used_bait_token";
+    const requestId = hex32(id * 1000 + k);
+    // 원본(raw)은 테스트베드 nginx 로그 모양 (docs/필드_이름표.md, nginx/testbed/default.conf): ip = 접속자, peer_ip = 앞단 프록시 주소
+    // 미끼 칸은 docs/CONTRACTS.md 3절 표의 값
+    const raw = {
+      target: "juice-shop", run_id: "", method, path, query: query ?? "", status,
+      time_unix_s: Number(((Date.now() - m * MIN) / 1000).toFixed(3)), response_time: 0.012, request_id: requestId, host: "shop.example.com",
+      user_agent: ua, referer: "", peer_ip: "172.19.0.1", ip: s.ip, forwarded_ip: "", request_bytes: 412, response_size: status >= 400 ? 164 : 1835,
+      token_header: "", token_unsigned: "", body: "", used_bait_token: reused ? 1 : 0, decoy: 0,
+      bait_id: decoy ? "diag-1" : reused ? "token-1" : "", bait_event: decoy ? "path_hit" : reused ? "token_reused" : "",
+      bait_token: reused ? `xtr_hny_${hex32(id)}` : "",
+    };
+    return { id: id * 1000 + k, time: iso(m * MIN), source: "web", ip: s.ip, method, path, query, status, user_agent: ua, referer: null,
+             host: raw.host, decoy, request_id: requestId, raw };
   });
   return {
     incident: { ...inc, reason: last.reason ?? null }, evidence: [], detections,
