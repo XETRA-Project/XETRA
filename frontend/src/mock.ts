@@ -130,6 +130,10 @@ function group(first: number, last: number, count: number, kind: string, title: 
   return { type: "evidence", time: iso(first * MIN), last_time: iso(last * MIN), count, kind, title, grade, signal, detector,
            detail: { field: "path", value: path }, linked_ip: extra.linked ?? null, matched, rule_ids: [rule], detectors: [detector], hits };
 }
+// R-094 근거의 matched (worker/detect.py verify_bait 모양). 발급 요청 번호는 원본 bait_token(xtr_hny_<hex32(id)>)과 같게
+function verifiedOf(id: number, elapsed: number): Matched {
+  return { field: "bait_reuse_verified", value: true, issued_log_id: id * 1000 + 900, issued_request_id: hex32(id), elapsed_seconds: elapsed };
+}
 const UA_HEADLESS = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36";
 const RICH: Record<number, { groups: Group[]; verdicts: VerdictStep[] }> = {
   1042: {
@@ -142,7 +146,7 @@ const RICH: Record<number, { groups: Group[]; verdicts: VerdictStep[] }> = {
       group(18.3, 3.2, 25, "sequence", "거절 후 고쳐서 재시도 성공", "xetra_r060_self_correct", "/api/Complaints", { field: "ip,path", value: "203.0.113.47|/api/Complaints" }, { method: "POST", status: [400, 400, 201] }),
       group(14, 1.2, 143, "scanner_ua", "자동화 브라우저·가짜 UA", "xetra_r072_automation_ua", "/", { field: "user_agent", value: UA_HEADLESS }),
       group(12.4, 10.8, 3, "decoy", "미끼 토큰을 다시 씀", "xetra_r092_honeytoken_reuse", "/api/Users", { field: "used_bait_token", value: true }, { linked: "198.51.100.23" }),
-      group(12.4, 10.8, 3, "decoy_verified", "발급 기록과 일치하는 미끼 토큰 재사용", "xetra_r094_verified_bait_reuse", "/api/Users", { field: "bait_reuse_verified", value: true }),
+      group(12.4, 10.8, 3, "decoy_verified", "발급 기록과 일치하는 미끼 토큰 재사용", "xetra_r094_verified_bait_reuse", "/api/Users", verifiedOf(1042, 1.8)),
       group(11, 4, 4, "sequence", "같은 경로에 여러 메서드 시도", "xetra_r022_method_probe", "/api/Users", { field: "ip,path", value: "203.0.113.47|/api/Users" }, { status: [200, 401, 405] }),
       group(2, 1.1, 13, "web_attack", "UNION SELECT 주입 시도", "xetra_r033_union_select", "/rest/products/search",
             { field: "query_decoded", value: "q=') UNION SELECT id,email,password,'1','1','1','1','1','1' FROM Users--" },
@@ -171,7 +175,9 @@ function richOf(id: number): { groups: Group[]; verdicts: VerdictStep[] } | null
   const groups = s.evidence.map((t, k) => {
     const first = s.firstMin - (span * k) / (n + 1), kind = kindOf(t), path = s.targets[k] ?? s.targets[0];
     const count = Math.max(1, Math.round(s.hits / n));
-    return group(first, Math.max(s.lastMin, first - span / 2), count, kind, t, "(목업)", path, { field: "path", value: path });
+    // 발급 검증 근거는 10초 넘게 걸린 예 (강조 안 되는 쪽)
+    const matched = kind === "decoy_verified" ? verifiedOf(s.id, 42.6) : { field: "path", value: path };
+    return group(first, Math.max(s.lastMin, first - span / 2), count, kind, t, "(목업)", path, matched);
   });
   const verdicts: VerdictStep[] = [{ type: "verdict", id: id * 10, time: iso(s.firstMin * MIN), prev_actor: null, prev_stage: null, prev_severity: null,
     actor: s.actor, stage: s.stage, severity: s.sev, reason: `${ACTOR_LABEL[s.actor]} 판정: ${s.evidence.join(", ")} (목업 데이터)`,
