@@ -5,7 +5,7 @@ status: experimental
 description: '미끼 경로에서 가짜 토큰(xtr_hny_...)을 받아감. 직접 작성 / 재사용 판단의 재료. 디코이 경로·토큰 값은 nginx default.conf와 맞춰야 함 (바꾸면 둘 다 고칠 것)'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:
@@ -32,7 +32,7 @@ status: experimental
 description: '가짜 토큰을 다른 요청에 넣어 보냄 (Authorization 헤더·쿠키·쿼리·경로 어디든). nginx가 used_bait_token=1로 찍음. 접두어 일치 신호이며 실제 발급 검증은 R-094에서 수행. 직접 작성 / 근거: nginx 디코이 로컬 시험 (Bearer·쿼리·쿠키 3가지 모두 1)'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:
@@ -58,7 +58,7 @@ status: experimental
 description: '같은 출처가 가짜 토큰을 받고 10분 안에 다시 씀 (받은 값 즉시 재사용, R-062와 같은 성격). 직접 작성'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:

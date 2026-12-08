@@ -1,20 +1,22 @@
 title: 발급 기록과 일치하는 미끼 토큰 재사용
 name: xetra_r094_verified_bait_reuse
-id: 85da2090-a390-46d1-aaf5-5ae842ea467a
+id: 9e2b682c-3812-597f-9263-f617993f59f6
 status: experimental
-description: 같은 호스트와 대상에서 GET 200으로 발급된 토큰을 10분 이내 재사용. 발급 request_id와 전체 토큰을 탐지 워커가 대조한다. 사람과 일반 자동화도 재사용할 수 있다.
-author: XETRA
+description: '미끼 경로(/internal/diag-7f3a/token)에서 발급된 가짜 토큰(xtr_hny_<request_id>)을 같은 host/testbed에서 발급 후 10분 안에 다시 씀. 탐지 워커가 재사용 토큰의 request_id로 GET 200 발급 로그(bait_event=token_issued)를 찾아 전체 토큰을 대조하고 bait_reuse_verified를 계산함 (R-092 재사용은 접두어 일치만 봄). 직접 작성 / 근거: worker/tests/test_decoy_verification.py 회귀 시험. 디코이 경로·토큰 값은 nginx xetra_server.conf·testbed default.conf와 맞춰야 함 (바꾸면 둘 다 고칠 것)'
+author: anseonghwan
 date: 2026-12-07
-logsource: {product: xetra, category: webserver}
+modified: 2026-12-08
+tags:
+  - xetra.decoy
 xetra:
   sheet_id: R-094
   signal: 디코이 검증
-  verified: {}
+  verified: none   # 1·2·3차 로그에는 발급 기록(bait_event·bait_token)이 없고, bait_reuse_verified는 워커만 계산함 (eval_rules.py로 못 셈)
   needs: [bait_reuse_verified]
+logsource: {product: xetra, category: webserver}
 detection:
   selection:
     bait_reuse_verified: true
   condition: selection
-falsepositives:
-  - 정상 보안 점검 도구 또는 사람이 합성 토큰을 사용한 경우
+falsepositives: [정상 보안 점검 도구 또는 사람이 받은 미끼 토큰을 그대로 써 본 경우]
 level: medium

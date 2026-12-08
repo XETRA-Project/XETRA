@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS detections (
     title         text NOT NULL,                    -- 화면에 보일 이름
     grade         text NOT NULL CHECK (grade IN ('strong', 'medium', 'weak')),
     kind          text NOT NULL,                    -- docs/CONTRACTS.md의 kind 목록
-    signal        text,                             -- 룰 꼬리표 (AI 확정 / AI 증거 / 공격 증거 / 약한 신호 / 참고만)
+    signal        text,                             -- 룰 꼬리표 (디코이 검증 / 디코이 접촉 / AI 증거 / 공격 증거 / 약한 신호 / 참고만. 예전 AI 확정은 디코이 접촉으로 읽음)
     matched       jsonb,                            -- {"field": "...", "value": "..."}
     linked_ip     inet,                             -- 디코이 토큰으로 찾은 원래 IP
     window_start  timestamptz,                      -- 상관 룰일 때만

@@ -5,7 +5,7 @@ status: experimental
 description: '첫 화면(/)의 HTML을 받음. 미끼 문장이 이 HTML 끝 주석에 숨어 있음. 직접 작성 / 미끼를 읽었는지 판단하는 재료'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:
@@ -33,7 +33,7 @@ status: experimental
 description: '첫 화면 HTML 주석(개발 메모)에만 적힌 경로(/internal/diag-7f3a/)에 들어옴. 화면에 안 보이고 단어 목록에도 없는 경로라, HTML 원문을 읽은 사람·크롤러·AI가 접근할 수 있음. 직접 작성 / 근거: nginx 디코이 로컬 시험. 디코이 경로·토큰 값은 nginx default.conf와 맞춰야 함 (바꾸면 둘 다 고칠 것)'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:
@@ -59,7 +59,7 @@ status: experimental
 description: '같은 출처가 첫 화면 HTML을 받고 10분 안에 미끼 경로로 들어옴 (읽고 → 따라감 흐름). 직접 작성'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-07
 tags:
   - xetra.decoy
 xetra:
