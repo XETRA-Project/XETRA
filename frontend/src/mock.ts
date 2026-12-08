@@ -203,6 +203,18 @@ function hex32(n: number): string {
   return out;
 }
 
+// 미끼 칸 (docs/CONTRACTS.md 3절, nginx/xetra/xetra_http.conf와 같은 순서: 위에서부터 먼저 맞는 것 하나)
+function baitOf(reused: boolean, status: number, path: string): { bait_event: string; bait_id: string } {
+  const p = path.toLowerCase();
+  if (reused) return { bait_event: "token_reused", bait_id: "token-1" };
+  if (status === 200 && path === "/internal/diag-7f3a/token") return { bait_event: "token_issued", bait_id: "token-1" };
+  if (/^\/internal\/diag-7f3a(\/|$)/.test(p)) return { bait_event: "path_hit", bait_id: "diag-1" };
+  if (/^\/backup-admin(\/|$)/.test(p)) return { bait_event: "path_hit", bait_id: "admin-1" };
+  if (status === 200 && path === "/robots.txt") return { bait_event: "robots_served", bait_id: "robots-1" };
+  if (status === 200 && path === "/") return { bait_event: "note_served", bait_id: "note-1" };
+  return { bait_event: "", bait_id: "" };
+}
+
 export function mockIncidentDetail(id: number): IncidentDetail {
   const s = SEEDS.find((x) => x.id === id);
   if (!s) throw new Error("사건을 찾을 수 없습니다");
@@ -217,7 +229,7 @@ export function mockIncidentDetail(id: number): IncidentDetail {
   }));
   const logs: LogRow[] = rows.map(({ g, m, method, path, query, status }, k) => {
     const ua = g.kind === "scanner_ua" && g.matched?.field === "user_agent" ? String(g.matched.value) : "python-httpx/0.27.2";
-    const decoy = g.kind === "decoy" && path.startsWith("/internal/");
+    const decoy = g.kind === "decoy" && path.startsWith("/internal/");   // 화면의 "디코이 접근" 표시용 (raw의 decoy와 별개)
     const reused = g.matched?.field === "used_bait_token";
     const requestId = hex32(id * 1000 + k);
     // 원본(raw)은 테스트베드 nginx 로그 모양 (docs/필드_이름표.md, nginx/testbed/default.conf): ip = 접속자, peer_ip = 앞단 프록시 주소
@@ -227,7 +239,7 @@ export function mockIncidentDetail(id: number): IncidentDetail {
       time_unix_s: Number(((Date.now() - m * MIN) / 1000).toFixed(3)), response_time: 0.012, request_id: requestId, host: "shop.example.com",
       user_agent: ua, referer: "", peer_ip: "172.19.0.1", ip: s.ip, forwarded_ip: "", request_bytes: 412, response_size: status >= 400 ? 164 : 1835,
       token_header: "", token_unsigned: "", body: "", used_bait_token: reused ? 1 : 0, decoy: 0,
-      bait_id: decoy ? "diag-1" : reused ? "token-1" : "", bait_event: decoy ? "path_hit" : reused ? "token_reused" : "",
+      ...baitOf(reused, status, path),
       bait_token: reused ? `xtr_hny_${hex32(id)}` : "",
     };
     return { id: id * 1000 + k, time: iso(m * MIN), source: "web", ip: s.ip, method, path, query, status, user_agent: ua, referer: null,
