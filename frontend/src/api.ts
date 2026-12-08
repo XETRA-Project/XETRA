@@ -1,5 +1,5 @@
 import type { DashboardData, Hits, Range, Storyline } from "./dashboard/types";
-import type { Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
+import type { DecoyPathList, Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
 import { apiParams, type ListQuery } from "./listQuery";
 import * as mock from "./mock";
 
@@ -26,6 +26,12 @@ export function listIncidents(query: ListQuery): Promise<IncidentList> {
 export function getIncident(id: number): Promise<IncidentDetail> {
   if (mock.isMock) return fake(() => mock.mockIncidentDetail(id));
   return req(`/api/incidents/${id}`);
+}
+
+// 사건 페이지 "대상"에서 미끼 경로를 더 볼 때: 그 사건이 두드린 미끼 주소 전부를 limit개씩
+export function getDecoyPaths(id: number, limit: number, offset = 0): Promise<DecoyPathList> {
+  if (mock.isMock) return fake(() => mock.mockDecoyPaths(id, limit, offset));
+  return req(`/api/incidents/${id}/decoy-paths?limit=${limit}&offset=${offset}`);
 }
 
 export function updateIncident(id: number, status: Status, note?: string): Promise<Incident> {

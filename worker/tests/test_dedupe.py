@@ -1,4 +1,5 @@
-"""xetra.dedupe: 미끼 경로 밑을 수천 번 두드려도 같은 룰·같은 IP 근거는 10분에 1건"""
+"""xetra.dedupe: 미끼 경로 밑을 수천 번 두드려도 같은 룰·같은 IP 근거는 10분에 1건.
+미끼 주소는 그 근거 밑 decoy_hits 장부에 전부 남음 (사건 화면이 미끼 경로를 전부 보여 줄 수 있게)"""
 import ipaddress
 import os
 import sys
@@ -14,13 +15,24 @@ RULE_DIR = next(p for p in [os.path.join(HERE, "..", "rules", "sigma"),
 NOW = datetime(2026, 12, 8, tzinfo=timezone.utc)
 
 
+KEPT, NEW = 41, 77   # 10분 안에 이미 쓴 근거 id, 새로 넣은 근거 id
+
+
 class Cursor:
     def __init__(self, written=False):
         self.written, self.calls, self.rowcount, self._one = written, [], 1, None
 
     def execute(self, sql, params):
         self.calls.append((sql, params))
-        self._one = (1,) if (sql.startswith("SELECT 1 FROM detections") and self.written) else None
+        if sql.startswith("SELECT id FROM detections"):
+            self._one = (KEPT,) if self.written else None
+        elif sql == detect.INSERT_SQL:
+            self._one = (NEW,)
+        else:
+            self._one = None
+
+    def ledger(self):
+        return [p for s, p in self.calls if s == detect.DECOY_HIT_SQL]
 
     def fetchall(self):
         return []
@@ -53,13 +65,33 @@ def test_first_request_writes_evidence_then_skips_within_window():
     rules = detect.Rules([r], [])
     cur = Cursor(written=False)
     assert detect._detect_row(cur, rules, request("/backup-admin/zz1")) == 1
-    sql, params = cur.calls[-1]
-    assert sql == detect.INSERT_SQL
+    params = next(p for s, p in cur.calls if s == detect.INSERT_SQL)
     assert params["matched"].obj == {"field": "path", "value": "/backup-admin/zz1"}   # 미끼 주소 표시는 그대로
     cur = Cursor(written=True)        # 10분 안에 같은 룰·같은 IP 근거가 이미 있음
     assert detect._detect_row(cur, rules, request("/backup-admin/zz2")) == 0
-    check = next(p for s, p in cur.calls if s.startswith("SELECT 1 FROM detections"))
+    check = next(p for s, p in cur.calls if s.startswith("SELECT id FROM detections"))
     assert check[0] == "xetra_r090_decoy_path" and (NOW - check[2]).total_seconds() == 600
+
+
+def test_every_decoy_path_goes_to_ledger_of_kept_evidence():
+    rules = detect.Rules([rule("xetra_r090_decoy_path")], [])
+    cur = Cursor(written=False)       # 첫 요청: 근거를 쓰고 그 근거 밑에 주소를 남김
+    detect._detect_row(cur, rules, request("/backup-admin/zz1"))
+    assert cur.ledger() == [{"detection_id": NEW, "path": "/backup-admin/zz1", "time": NOW}]
+    cur = Cursor(written=True)        # 10분 안의 다음 요청: 근거는 안 쓰지만 주소는 이미 쓴 근거 밑에 남김
+    detect._detect_row(cur, rules, request("/backup-admin/zz2"))
+    assert not any(s == detect.INSERT_SQL for s, _ in cur.calls)
+    assert cur.ledger() == [{"detection_id": KEPT, "path": "/backup-admin/zz2", "time": NOW}]
+    assert "ON CONFLICT (detection_id, path) DO UPDATE SET hits = decoy_hits.hits + 1" in detect.DECOY_HIT_SQL
+
+
+def test_token_reuse_dedupe_keeps_no_path_ledger():
+    # R-092 재사용은 진짜 API 주소에 가짜 토큰을 넣은 것이라 주소가 미끼가 아님 (matched.field = used_bait_token)
+    rules = detect.Rules([rule("xetra_r092_honeytoken_reuse")], [])
+    for written in (False, True):
+        cur = Cursor(written=written)
+        detect._detect_row(cur, rules, request("/rest/basket/1", used_bait_token=1))
+        assert cur.ledger() == []
 
 
 def test_rules_without_dedupe_still_write_every_request():
@@ -67,4 +99,5 @@ def test_rules_without_dedupe_still_write_every_request():
     assert r.dedupe == 0
     cur = Cursor(written=True)
     detect._detect_row(cur, detect.Rules([r], []), request("/backup-admin/x"))
-    assert not any(s.startswith("SELECT 1 FROM detections") for s, _ in cur.calls)
+    assert not any(s.startswith("SELECT id FROM detections") for s, _ in cur.calls)
+    assert cur.ledger() == []

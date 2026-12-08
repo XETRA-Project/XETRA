@@ -4,7 +4,7 @@
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
 import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
 import { applyListQuery, type ListQuery } from "./listQuery";
-import type { Actor, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status } from "./types";
+import type { Actor, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
 
@@ -32,12 +32,31 @@ const SEEDS: Seed[] = [
 const OBSERVE = 9;
 const notes: Record<number, { status: Status; note: string | null }> = {};   // 목업에서 상태를 바꾸면 화면 안에서만 기억
 
+// 미끼 주소: targets에 든 것 + 근거는 10분에 1건만 남겼지만 장부(decoy_hits)에만 있는 것 (실제 API의 decoy_path_count, decoy-paths)
+const isDecoy = (path: string) => /^\/(internal\/diag-7f3a|backup-admin)(\/|$)/i.test(path);
+const DECOY_EXTRA: Record<number, string[]> = {
+  1042: Array.from({ length: 38 }, (_, k) => `/internal/diag-7f3a/${["config", "users", "keys", "backup", "env", "logs"][k % 6]}-${k + 1}`),
+};
+function decoyAll(s: Seed): { path: string; hits: number }[] {
+  const paths = [...new Set([...s.targets.filter(isDecoy), ...(DECOY_EXTRA[s.id] ?? [])])].sort();
+  return paths.map((path, k) => ({ path, hits: 1 + ((k * 7) % 5) }));
+}
+
+export function mockDecoyPaths(id: number, limit: number, offset: number): DecoyPathList {
+  const s = SEEDS.find((x) => x.id === id);
+  if (!s) throw new Error("사건을 찾을 수 없습니다");
+  const all = decoyAll(s);
+  return { total: all.length, limit, offset, items: all.slice(offset, offset + limit).map((d, k) => ({
+    ...d, first_seen: iso((s.firstMin - (k % 10) / 10) * MIN), last_seen: iso(s.lastMin * MIN) })) };
+}
+
 function incident(s: Seed): Incident {
   const st = notes[s.id] ?? { status: s.status, note: null };
   return {
     id: s.id, ip: s.ip, linked_ips: s.linked ? [s.linked] : [], first_seen: iso(s.firstMin * MIN), last_seen: iso(s.lastMin * MIN),
     actor: s.actor, stage: s.stage, severity: s.sev, score: s.score, targets: s.targets.map((path) => ({ path })),
-    decoy_paths: s.targets.filter((path) => /^\/(internal\/diag-7f3a|backup-admin)(\/|$)/i.test(path)),   // 실제 API처럼 미끼 주소만 (docs/DASHBOARD.md 3절)
+    decoy_paths: s.targets.filter(isDecoy),   // 실제 API처럼 targets 중 미끼 주소만 (docs/DASHBOARD.md 3절)
+    decoy_path_count: decoyAll(s).length,
     status: st.status, note: st.note, closed: false, closed_at: null, created_at: iso(s.firstMin * MIN), updated_at: iso(s.lastMin * MIN),
     top_evidence: s.evidence, hits: s.hits, reason: null,
   };

@@ -6,7 +6,7 @@
 ## 먼저 읽을 것
 1. `docs/CONTRACTS.md` — 필드 이름, 탐지 결과 형식, 판정 규칙. **이 문서가 기준.**
 2. `docs/SKELETON.md` — 뼈대 범위, 폴더 구조, 완료 기준
-3. `db/schema.sql` — DB 구조 (logs, detections, incidents, incident_history, cursors)
+3. `db/schema.sql` — DB 구조 (logs, detections, incidents, incident_history, cursors, decoy_hits)
 4. `docs/DASHBOARD.md` — 대시보드(상황판) 화면 구성과 API 응답 형식. 화면 작업은 이 문서를 따름
 5. `docs/DEPLOY.md` — 웹서버에 붙이는 방법과 환경마다 바뀌는 설정 항목. 배포·설치 작업은 이 문서를 따름
 

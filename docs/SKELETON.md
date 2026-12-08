@@ -68,6 +68,6 @@ tools/send_demo.py
 ## 구현하면서 확인할 것
 
 - 로그 회전은 inode가 바뀌었는지와 파일 크기가 줄었는지 **둘 다**로 판단. Windows(Docker Desktop) 바인드 마운트에서는 inode를 믿기 어려움.
-- `db/schema.sql`은 DB를 처음 만들 때만 적용됨. 고치면 `docker compose down -v` 후 다시 띄워야 함.
+- `db/schema.sql`은 DB를 처음 만들 때 적용되고, 그 뒤로는 워커가 시작할 때마다 다시 적용함(`worker/db.py` apply_schema). 그래서 **모든 문은 `IF NOT EXISTS`로** 써서 기존 표와 데이터를 건드리지 않게 함. 새 표·인덱스는 `docker compose up -d --build`만으로 기존 DB에 생김. 이미 있는 표의 칸을 바꾸거나 지우는 것은 자동으로 안 되므로 그때는 `docker compose down -v` 후 다시 띄움 (2026-12-09 변경)
 - 각 단계는 결과 쓰기와 커서 갱신을 **한 트랜잭션**으로 커밋 (재시작해도 중복·누락 없게).
 - 룰 판정(Sigma 실행)과 행위자·단계·심각도·점수 계산은 **DB 없이 도는 순수 함수**로 분리 (pytest를 DB 없이).

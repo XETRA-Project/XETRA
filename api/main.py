@@ -6,6 +6,7 @@
     GET   /api/rules                            룰 정보: 설명·MITRE·오탐 가능성·출처 (rules.py, 시작할 때 읽어 둠)
     GET   /api/incidents?actor=&severity=&stage=&status=&open=&q=&sort=&limit=&offset=   (값 여러 개는 쉼표로)
     GET   /api/incidents/{id}
+    GET   /api/incidents/{id}/decoy-paths?limit=&offset=   그 사건이 두드린 미끼 주소 전부 (경로마다 횟수)
     PATCH /api/incidents/{id}   {"status": ..., "note": ...}
     /                            STATIC_DIR 가 있으면 빌드한 상황판 화면 (docs/DEPLOY.md 3절)
 
@@ -72,6 +73,29 @@ DECOY_PATHS = """ARRAY(
       AND d.matched->>'field' IN ('path', 'decoy')
       AND l.path IN (SELECT t->>'path' FROM jsonb_array_elements(i.targets) AS t)
     ORDER BY l.path) AS decoy_paths"""
+
+
+def decoy_union(incident: str) -> str:
+    """그 사건이 두드린 미끼 주소 (path, hits, first_seen, last_seen) 줄들. 같은 경로가 여러 줄일 수 있음
+    - 근거 한 건 = 요청 한 번: 미끼 룰이 주소로 잡은 근거의 path. 단 decoy_hits 장부가 있는 근거는 장부로 셈
+    - decoy_hits: 근거를 10분에 1건만 쓰는 미끼 경로 룰(xetra.dedupe)이 그 근거 밑에 남긴 주소들 (건너뛴 요청 포함)
+    incident: 사건 id를 가리키는 SQL 식 ("i.id" 또는 "%(id)s"). 인자 %(bait_rules)s"""
+    return f"""
+    SELECT l.path, 1 AS hits, d.time AS first_seen, d.time AS last_seen
+    FROM detections d JOIN logs l ON l.id = d.log_id
+    WHERE d.incident_id = {incident}
+      AND (d.detector = 'decoy' OR d.rule_id = ANY(%(bait_rules)s::text[]))
+      AND d.matched->>'field' IN ('path', 'decoy')
+      AND NOT EXISTS (SELECT 1 FROM decoy_hits h WHERE h.detection_id = d.id)
+    UNION ALL
+    SELECT h.path, h.hits, h.first_seen, h.last_seen
+    FROM decoy_hits h JOIN detections d ON d.id = h.detection_id
+    WHERE d.incident_id = {incident}"""
+
+
+# 미끼 주소 수: decoy_paths(targets 안의 것만)와 달리 그 사건이 두드린 미끼 주소 전부를 셈 (중복 없이).
+# 목록 화면의 "미끼 N곳", 사건 화면의 "미끼 경로 N곳"에 씀. 주소 목록은 /api/incidents/{id}/decoy-paths
+DECOY_PATH_COUNT = f"(SELECT count(DISTINCT p.path) FROM ({decoy_union('i.id')}) AS p) AS decoy_path_count"
 
 SEVERITY_ORDER = """CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
                     WHEN 'low' THEN 3 ELSE 4 END"""
@@ -157,7 +181,7 @@ def list_incidents(
     cur.execute(f"SELECT count(*) AS n FROM incidents i {w}", args)
     total = cur.fetchone()["n"]
     cur.execute(
-        f"""SELECT {INC_COLS}, {TOP_EVIDENCE}, {HITS}, {DECOY_PATHS} FROM incidents i {w}
+        f"""SELECT {INC_COLS}, {TOP_EVIDENCE}, {HITS}, {DECOY_PATHS}, {DECOY_PATH_COUNT} FROM incidents i {w}
             ORDER BY {LIST_SORTS[sort]}
             LIMIT %(limit)s OFFSET %(offset)s""",
         {**args, "limit": limit, "offset": offset, "bait_rules": BAIT_RULE_IDS},
@@ -172,7 +196,8 @@ def list_incidents(
 @app.get("/api/incidents/{incident_id}")
 def get_incident(incident_id: int, conn=Depends(get_conn)):
     cur = conn.cursor()
-    cur.execute(f"SELECT {INC_COLS}, {TOP_EVIDENCE}, {DECOY_PATHS} FROM incidents i WHERE i.id = %(id)s",
+    cur.execute(f"SELECT {INC_COLS}, {TOP_EVIDENCE}, {DECOY_PATHS}, {DECOY_PATH_COUNT} FROM incidents i "
+                "WHERE i.id = %(id)s",
                 {"id": incident_id, "bait_rules": BAIT_RULE_IDS})
     inc = cur.fetchone()
     if not inc:
@@ -232,6 +257,25 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
 
     return {"incident": inc, "evidence": evidence, "detections": detections, "history": history, "logs": logs,
             "logs_total": logs_total}
+
+
+@app.get("/api/incidents/{incident_id}/decoy-paths")
+def incident_decoy_paths(incident_id: int, limit: int = Query(500, ge=1, le=5000), offset: int = Query(0, ge=0),
+                         conn=Depends(get_conn)):
+    """그 사건이 두드린 미끼 주소 전부 (경로 순). 경로마다 두드린 횟수와 처음·마지막 시각.
+    근거는 10분에 1건만 남겨도 주소는 decoy_hits 장부로 전부 셈 (docs/DASHBOARD.md 3절)"""
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM incidents WHERE id = %s", (incident_id,))
+    if not cur.fetchone():
+        raise HTTPException(404, "사건을 찾을 수 없습니다")
+    args = {"id": incident_id, "bait_rules": BAIT_RULE_IDS, "limit": limit, "offset": offset}
+    union = decoy_union("%(id)s")
+    cur.execute(f"SELECT count(DISTINCT p.path) AS n FROM ({union}) AS p", args)
+    total = cur.fetchone()["n"]
+    cur.execute(
+        f"""SELECT p.path, sum(p.hits)::int AS hits, min(p.first_seen) AS first_seen, max(p.last_seen) AS last_seen
+            FROM ({union}) AS p GROUP BY p.path ORDER BY p.path LIMIT %(limit)s OFFSET %(offset)s""", args)
+    return {"items": cur.fetchall(), "total": total, "limit": limit, "offset": offset}
 
 
 class IncidentUpdate(BaseModel):
