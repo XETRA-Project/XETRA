@@ -61,7 +61,7 @@ docker compose up -d --build
   ```
 - Windows 터미널에서 한글 JSON을 볼 때는 `python -X utf8 -m json.tool --no-ensure-ascii`를 씁니다. Git Bash에서 `curl -d`로 한글 본문을 보내면 cp949로 넘어가 API가 400을 돌려줍니다.
 - 다른 프로그램이 8000 포트를 쓰면 `.env`에 `API_PORT=8001`처럼 넣고, `python tools/send_demo.py --api http://localhost:8001`로 실행합니다. 화면(5173)은 컨테이너 안에서 API에 붙으므로 바꿀 필요 없습니다.
-- `db/schema.sql`은 DB를 처음 만들 때만 적용됩니다. 고쳤으면 `docker compose down -v` 후 다시 띄웁니다.
+- `db/schema.sql`은 워커가 시작할 때마다 적용됩니다(모두 `IF NOT EXISTS`라 기존 데이터는 그대로). 새 표는 `docker compose up -d --build`만으로 생깁니다. 이미 있는 표의 칸을 바꾼 경우에만 `docker compose down -v` 후 다시 띄웁니다.
 - 로그 파일(`logs/access.jsonl`)에 손으로 줄을 덧붙이지 않습니다. Windows 바인드 마운트에서 nginx 쓰기와 겹쳐 사라질 수 있습니다. 시험 줄은 `docker compose exec nginx sh -c '... >> /var/log/xetra/access.jsonl'`로 넣습니다.
 - 시연은 `X-Forwarded-For`로 가짜 IP를 넣어 공격자를 구분합니다 (`.env`의 `CLIENT_IP_FIELD=forwarded_ip`). 실제 환경에서는 믿을 수 있는 프록시 뒤에서만 forwarded_ip를 씁니다.
 
