@@ -216,7 +216,8 @@ export function mockIncidentDetail(id: number): IncidentDetail {
   });
   return {
     incident: { ...inc, reason: last.reason ?? null }, evidence: [], detections,
-    history: [], logs, logs_total: r.groups.reduce((a, g) => a + g.count, 0),
+    // API와 같은 규칙: 근거가 가리키는 서로 다른 로그 줄 수 (근거 수가 아님)
+    history: [], logs, logs_total: new Set(detections.map((d) => d.log_id)).size,
   };
 }
 
