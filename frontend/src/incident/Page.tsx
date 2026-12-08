@@ -8,6 +8,7 @@ import { lastListHash } from "../listQuery";
 import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
 import type { DecoyPath, Detection, IncidentDetail, Status } from "../types";
+import { IsolatedBadge } from "../ui";
 import { Mark, partsOf, Req } from "./highlight";
 import { baitMarks, RuleName, useRules, useTipFollow } from "./rules";
 import { dur, IncidentStory } from "./Story";
@@ -96,6 +97,7 @@ export default function IncidentPage({ id }: { id: number }) {
           <div className="sum__head">
             <SevChip sev={inc.severity} />
             <h2 id="sum-title">{isAi(inc.actor) && <AiTag />}{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}</h2>
+            {inc.isolated && <IsolatedBadge />}
             <span className={`status st-${inc.status}`}>{STATUS_NAME[inc.status]}</span>
             {inc.closed && <span className="status">닫힘 {fmtTime(inc.closed_at)}</span>}
           </div>
@@ -207,6 +209,12 @@ function evidenceByLog(data: IncidentDetail): Map<number, Detection[]> {
   return m;
 }
 
+// nginx 원본의 shadow 칸: 복제 서버가 처리한 요청이면 1
+const isShadow = (raw: unknown) => {
+  const v = (raw as { shadow?: unknown } | null)?.shadow;
+  return v === 1 || v === "1" || v === true;
+};
+
 function Logs({ data }: { data: IncidentDetail }) {
   const { logs } = data, total = data.logs_total ?? logs.length;
   const byLog = evidenceByLog(data);
@@ -233,6 +241,7 @@ function Logs({ data }: { data: IncidentDetail }) {
                     <code><Req method={l.method} path={l.path} query={l.query} parts={parts} /></code>
                     {bait.decoy && <span className="decoy-chip">디코이 접근</span>}
                     {bait.token && <span className="decoy-chip">미끼 토큰 사용</span>}
+                    {isShadow(l.raw) && <span className="iso" title="이 요청은 복제 서버가 처리함 (docs/CONTRACTS.md 3절 shadow)">복제 서버</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
                   </td>
                   <td className="rules">
