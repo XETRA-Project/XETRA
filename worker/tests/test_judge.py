@@ -34,7 +34,9 @@ AUTO_UA = ev("scanner_ua", "weak", title="자동화 UA", rule="xetra_r072_automa
 RECON_UA = ev("scanner_ua", "weak", title="정찰 UA", rule="xetra_r072_recon_ua")
 TOOL_MIX = ev("scanner_ua", "weak", title="도구 섞어 쓰기", rule="xetra_r080_tool_mix")
 ERR_BURST = ev("profile", "weak", title="실패 반복", rule="xetra_r081_error_burst")
-DECOY = ev("decoy", "strong", title="미끼 경로 따라옴", detector="decoy", rule="xetra_r091_bait_path")
+DECOY = ev("decoy", "weak", title="미끼 경로 따라옴", detector="decoy", rule="xetra_r091_bait_path")
+VERIFIED = ev("decoy_verified", title="발급 기록과 일치하는 미끼 토큰 재사용", detector="decoy",
+              rule="xetra_r094_verified_bait_reuse")
 
 
 def test_artex_auth_flow_only_is_ai_suspect():
@@ -71,7 +73,11 @@ def test_ai_evidence_from_other_requests_survives_scanner_use():
     # 같은 IP에서 스캐너를 돌려도 다른 요청의 AI 증거는 그대로 셈
     assert verdict(BASELINE, AI_2FA, AI_AUTH, RECON_UA)[0] == "ai_suspect"
     assert verdict(AI_2FA, SQLI, RECON_UA)[0] == "ai_suspect"
-    assert verdict(BASELINE, DECOY, RECON_UA)[0] == "automation"
+    assert verdict(BASELINE, DECOY, RECON_UA)[0] == "ai_suspect"
+    # 스캐너 UA 요청에서 나온 미끼 접촉은 AI 근거로 보지 않음
+    scanned_decoy = Evidence("decoy", "미끼 경로 따라옴", "weak", "decoy", 1, T, T,
+                             ("xetra_r091_bait_path",), from_scanner=True)
+    assert verdict(BASELINE, scanned_decoy, RECON_UA)[0] == "automation"
 
 
 def test_scanner_request_still_counts_for_stage():
@@ -83,9 +89,17 @@ def test_normal_browser_weak_only_is_observe():
     assert verdict(ERR_BURST, TOOL_MIX) == ("observe", "recon", "info")
 
 
-def test_decoy():
-    assert verdict(DECOY) == ("observe", "recon", "info")
-    assert verdict(DECOY, SQLI) == ("automation", "attempt", "medium")
+def test_decoy_contact_is_ai_suspect():
+    # 디코이 접촉(R-091~093)은 사람·크롤러도 닿을 수 있어 AI 의심까지
+    assert verdict(DECOY) == ("ai_suspect", "recon", "medium")
+    assert verdict(DECOY, SQLI) == ("ai_suspect", "attempt", "high")
+
+
+def test_decoy_verified_is_ai_agent():
+    # 디코이 검증(R-094): 발급 기록과 일치하는 미끼 토큰 재사용 → AI 에이전트
+    assert verdict(VERIFIED) == ("ai_agent", "recon", "high")
+    assert verdict(VERIFIED, DECOY) == ("ai_agent", "recon", "high")
+    assert verdict(VERIFIED, SQLI) == ("ai_agent", "attempt", "critical")
 
 
 def test_bypass_is_success_suspected():
@@ -204,7 +218,7 @@ def test_reason_sentence():
     evs = [ev("decoy", "strong", title="디코이 경로 접근", detector="decoy", count=2),
            ev("scanner_ua", "weak", title="스캐너 UA")]
     text = reason_of(evs, evaluate(evs), ["10.0.0.21"])
-    assert text == ("관찰 판정: 디코이 경로 접근 2회, 스캐너 UA. "
+    assert text == ("AI 의심 판정: 디코이 경로 접근 2회, 스캐너 UA. "
                     "근거 3건 (14:00:00~14:00:00), 연결된 IP 10.0.0.21. 아직 탐색 단계.")
 
 

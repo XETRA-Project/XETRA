@@ -53,7 +53,7 @@ def test_real_detection_entry_point_persists_verified_evidence():
     assert params["linked_ip"] is None
     assert params["matched"].obj["issued_log_id"] == 7
     assert params["matched"].obj["elapsed_seconds"] == 5
-    assert evaluate([Evidence("decoy_verified", "reuse", "medium", "decoy")]).actor == "observe"
+    assert evaluate([Evidence("decoy_verified", "reuse", "medium", "decoy")]).actor == "ai_agent"
 
 
 @pytest.mark.parametrize("raw", [{}, {"bait_event": "token_reused"},
