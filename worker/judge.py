@@ -106,6 +106,7 @@ class Evidence:
     last: object = None
     rule_ids: tuple = ()      # 이 묶음에 걸린 룰 이름들 (AI 증거 개수 세기, 성공 의심 룰 찾기)
     from_scanner: bool = False  # 스캐너 UA로 온 요청에서 나온 근거 (AI 증거 개수에서 뺌)
+    shadow: bool = False        # 복제 서버가 처리한 요청에서 나온 근거 (matched.shadow, 성공 의심에서 뺌)
 
 
 @dataclass(frozen=True)
@@ -146,11 +147,15 @@ def actor_of(evs: list, cfg: dict = None) -> str:
     return "observe"
 
 
+def _is_success(e, cfg) -> bool:
+    return e.kind == "success_suspected" or bool(set(e.rule_ids) & cfg["success_rules"])
+
+
 def stage_of(evs: list, cfg: dict = None) -> str:
+    """복제 서버가 처리한 근거의 성공은 진짜 피해가 아니라서 성공 의심으로 올리지 않음. 공격 시도는 그대로 셈"""
     cfg = cfg or CONFIG
     kinds = {e.kind for e in evs}
-    rules = {r for e in evs for r in e.rule_ids}
-    if "success_suspected" in kinds or rules & cfg["success_rules"]:
+    if any(_is_success(e, cfg) and not e.shadow for e in evs):
         return "success_suspected"
     if "web_attack" in kinds:
         return "attempt"
@@ -165,6 +170,11 @@ def score_of(evs: list) -> int:
         best[key] = max(best.get(key, 0), GRADE_POINTS[e.grade])
     score = sum(best.values()) + (10 if len({e.detector for e in evs}) >= 2 else 0)
     return min(score, 100)
+
+
+def isolated(evs: list) -> bool:
+    """격리됨: 복제 서버가 처리한 근거가 하나라도 있음 (docs/CONTRACTS.md 5절)"""
+    return any(e.shadow for e in evs)
 
 
 def evaluate(evs: list, cfg: dict = None) -> Verdict:
@@ -211,7 +221,13 @@ def reason_of(evs: list, v: Verdict, linked_ips=()) -> str:
     flow = f"근거 {total}건 ({_fmt_time(min(firsts) if firsts else None)}~{_fmt_time(max(lasts) if lasts else None)})"
     if linked_ips:
         flow += f", 연결된 IP {', '.join(str(ip) for ip in linked_ips)}"
-    return f"{ACTOR_NAME[v.actor]} 판정: {strong}. {flow}. {STAGE_TEXT[v.stage]}."
+    text = f"{ACTOR_NAME[v.actor]} 판정: {strong}. {flow}. {STAGE_TEXT[v.stage]}."
+    if isolated(evs):
+        n = sum(e.count for e in evs if e.shadow)
+        ok = sum(e.count for e in evs if e.shadow and _is_success(e, CONFIG))
+        text += f" 복제 서버로 격리됨 (복제 서버 근거 {n}건" + (
+            f", 복제 서버 안 성공 {ok}건은 진행 단계에 넣지 않음" if ok else "") + ")."
+    return text
 
 
 # ---------------------------------------------------------------- DB
@@ -242,10 +258,11 @@ def _evidence(cur, incident_id, scanner_rules=None) -> list:
     cur.execute(
         "SELECT d.kind, d.title, d.grade, d.detector, count(*) AS count, min(d.time) AS first, "
         "max(d.time) AS last, array_agg(DISTINCT d.rule_id) AS rule_ids, "
+        "COALESCE((d.matched->>'shadow')::boolean, false) AS shadow, "
         "EXISTS (SELECT 1 FROM detections s WHERE s.rule_id = ANY(%s) AND s.ip = d.ip "
         "AND COALESCE(s.log_id, 0) = d.log_id) AS from_scanner "
         "FROM detections d WHERE d.incident_id = %s "
-        "GROUP BY d.kind, d.title, d.grade, d.detector, from_scanner",
+        "GROUP BY d.kind, d.title, d.grade, d.detector, from_scanner, shadow",
         (list(scanner_rules), incident_id),
     )
     return [Evidence(**{**r, "rule_ids": tuple(r["rule_ids"] or ())}) for r in cur.fetchall()]

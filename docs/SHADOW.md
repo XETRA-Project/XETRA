@@ -58,7 +58,9 @@ python3 shadow/installer.py remove --target juice-shop                          
 
 ### 2-3. 로그
 
-`shadow` 칸: 복제 서버로 넘긴 요청이면 `1`, 아니면 `0`. 이름과 뜻은 [CONTRACTS.md](CONTRACTS.md) 3절 "raw에 보관하는 미끼 필드"와 [필드_이름표.md](필드_이름표.md)를 따릅니다. 정규화는 raw에 보관하고, DB·탐지·판정은 아직 이 칸을 쓰지 않습니다(CONTRACTS.md 4~6절은 팀 결정 전).
+`shadow` 칸: 복제 서버로 넘긴 요청이면 `1`, 아니면 `0`. 이름과 뜻은 [CONTRACTS.md](CONTRACTS.md) 3절 "raw에 보관하는 미끼 필드"와 [필드_이름표.md](필드_이름표.md)를 따릅니다. 정규화는 raw에 보관합니다. 탐지는 근거가 된 요청이 복제 서버로 간 것이면 근거의 `matched`에 `"shadow": true`를 붙이고, 판정은 그런 근거의 성공 룰(R-040·R-051·R-060)을 성공 의심으로 올리지 않으며 사건을 "격리됨"으로 봅니다(CONTRACTS.md 4·5절, 2026-12-09 초안, 팀 확정 필요).
+
+확인(2026-12-09, 로컬): 가짜 열쇠 발급 → 열쇠 없이 `/api/Users` 401 → 열쇠를 들고 `/api//Users` 200(복제 서버) → SQL 인젝션. 근거 9건 중 8건에 `shadow`, R-040 우회 성공이 걸렸지만 `ai_agent · attempt · critical`(바꾸기 전에는 성공 의심). 이유 문장 끝에 "복제 서버로 격리됨 (복제 서버 근거 8건, 복제 서버 안 성공 1건은 진행 단계에 넣지 않음)." `send_demo.py` 전부 통과.
 
 `body` 칸(POST `/profile` 본문)은 경로를 nginx가 정리한 `$uri` 대신 받은 경로(`$xetra_req_path`)로 판단합니다. 복제 서버로 넘길 때 `$uri`가 내부 주소로 바뀌기 때문입니다.
 
@@ -431,3 +433,4 @@ compose 파일에는 진짜 비밀값이 들어가지 않습니다. 새 비밀�
 
 **2026-12-09**
 - PR #45(기반) 합쳐짐. PR #46 리뷰 반영: 값 안 비밀번호를 새 값으로, 복제 토큰이 진짜에서 통하면 실패(`--allow-shared-signing-key`로만 켬), `compose.json` 600, nginx 버전 확인 (5-6)
+- 탐지·판정에 `shadow` 반영 초안: 근거 `matched.shadow`, 복제 서버 안 성공은 성공 의심에서 뺌, 격리됨 (2-3, CONTRACTS.md 4·5·6절, 팀 확정 필요)
