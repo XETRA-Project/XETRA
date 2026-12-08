@@ -69,6 +69,16 @@ INSERT INTO detections (log_id, ip, time, detector, rule_id, title, grade, kind,
 VALUES (%(log_id)s, %(ip)s, %(time)s, %(detector)s, %(rule_id)s, %(title)s, %(grade)s, %(kind)s, %(signal)s,
         %(matched)s, %(linked_ip)s, %(window_start)s, %(window_end)s, %(observed)s, %(threshold)s)
 ON CONFLICT DO NOTHING
+RETURNING id
+"""
+
+# 미끼 주소 장부: dedupe로 근거를 10분에 1건만 써도, 그동안 두드린 미끼 주소는 경로마다 한 줄씩 전부 남김
+DECOY_HIT_SQL = """
+INSERT INTO decoy_hits (detection_id, path, hits, first_seen, last_seen)
+VALUES (%(detection_id)s, %(path)s, 1, %(time)s, %(time)s)
+ON CONFLICT (detection_id, path) DO UPDATE SET hits = decoy_hits.hits + 1,
+    first_seen = LEAST(decoy_hits.first_seen, EXCLUDED.first_seen),
+    last_seen = GREATEST(decoy_hits.last_seen, EXCLUDED.last_seen)
 """
 
 
@@ -161,11 +171,22 @@ def _window(cur, rules: Rules, row: dict) -> list:
     return out
 
 
-def _recent_single(cur, rule, row: dict) -> bool:
-    """xetra.dedupe가 있는 단건 룰: 같은 룰·같은 IP로 dedupe초 안에 이미 쓴 근거가 있는가 (미끼 경로 밑을 수천 번 두드려도 근거는 10분에 1건)"""
-    cur.execute("SELECT 1 FROM detections WHERE rule_id = %s AND ip = %s AND time >= %s AND time <= %s LIMIT 1",
+def _recent_single(cur, rule, row: dict):
+    """xetra.dedupe가 있는 단건 룰: 같은 룰·같은 IP로 dedupe초 안에 이미 쓴 근거의 id (없으면 None).
+    미끼 경로 밑을 수천 번 두드려도 근거는 10분에 1건"""
+    cur.execute("SELECT id FROM detections WHERE rule_id = %s AND ip = %s AND time >= %s AND time <= %s "
+                "ORDER BY time DESC, id DESC LIMIT 1",
                 (rule.name, row["ip_obj"], row["time"] - timedelta(seconds=rule.dedupe), row["time"]))
-    return cur.fetchone() is not None
+    r = cur.fetchone()
+    return r[0] if r else None
+
+
+def _note_decoy_path(cur, rule, m: dict, row: dict, detection_id) -> None:
+    """dedupe 룰이 주소(path)로 잡은 요청이면 그 주소를 근거 한 건 밑의 decoy_hits에 남김.
+    근거를 건너뛴 요청의 주소도 남기므로 사건 화면이 미끼 주소를 전부 보여 줄 수 있음 (docs/CONTRACTS.md 4절)"""
+    if not rule.dedupe or detection_id is None or m.get("field") != "path" or not row.get("path"):
+        return
+    cur.execute(DECOY_HIT_SQL, {"detection_id": detection_id, "path": row["path"], "time": row["time"]})
 
 
 def _recent_alert(cur, c, row: dict, key: str) -> bool:
@@ -218,6 +239,14 @@ def _insert(cur, rule, row, matched, linked=None, win=None) -> int:
     return cur.rowcount
 
 
+def _insert_id(cur, rule, row, matched, linked=None):
+    """_insert 하고 새 근거 id (이미 있어 안 넣었으면 None)"""
+    if not _insert(cur, rule, row, matched, linked):
+        return None
+    r = cur.fetchone()
+    return r[0] if r else None
+
+
 def _detect_row(cur, rules: Rules, row: dict) -> int:
     inserted = 0
     hits = {}
@@ -228,7 +257,13 @@ def _detect_row(cur, rules: Rules, row: dict) -> int:
         if m is not None:
             hits[rule.name] = m
             if rule.meta is not None:
-                if rule.dedupe and _recent_single(cur, rule, row):
+                if rule.dedupe:
+                    kept = _recent_single(cur, rule, row)
+                    if kept is None:
+                        linked = _linked_ip(cur, row) if rule.kind == "decoy" else None
+                        kept = _insert_id(cur, rule, row, m, linked)
+                        inserted += kept is not None
+                    _note_decoy_path(cur, rule, m, row, kept)
                     continue
                 linked = _linked_ip(cur, row) if rule.kind == "decoy" else None
                 if rule.name == "xetra_r094_verified_bait_reuse":

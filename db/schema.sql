@@ -1,5 +1,5 @@
 -- XETRA DB 스키마
--- 테이블: logs, detections, incidents, incident_history, cursors
+-- 테이블: logs, detections, incidents, incident_history, cursors, decoy_hits
 -- 칸 이름은 docs/필드_이름표.md 와 같음 (로그·룰·DB가 같은 이름)
 -- baseline(행동 프로필 기준값)은 나중에 추가
 -- 시간은 모두 timestamptz, 화면에는 Asia/Seoul로 표시
@@ -118,3 +118,16 @@ CREATE TABLE IF NOT EXISTS cursors (
     "offset"    bigint,
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- 6. decoy_hits: 미끼 주소 장부. 근거를 10분에 1건만 쓰는 미끼 경로 룰(xetra.dedupe)이
+--    그 근거 밑에 두드린 미끼 주소를 경로마다 한 줄씩 남김 (사건 화면이 미끼 경로를 전부 보여 줄 수 있게)
+--    탐지가 씀. 판정은 읽지 않음 (판정은 detections만). 기존 DB에는 이 파일을 다시 적용하면 됨 (모두 IF NOT EXISTS)
+CREATE TABLE IF NOT EXISTS decoy_hits (
+    detection_id  bigint NOT NULL REFERENCES detections(id),  -- 10분에 1건 남긴 그 근거
+    path          text NOT NULL,                              -- 두드린 미끼 주소 (logs.path 그대로)
+    hits          integer NOT NULL DEFAULT 1,                 -- 그 근거 밑에서 이 주소를 두드린 횟수
+    first_seen    timestamptz NOT NULL,
+    last_seen     timestamptz NOT NULL,
+    PRIMARY KEY (detection_id, path)
+);
+

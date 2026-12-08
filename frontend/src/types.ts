@@ -30,6 +30,7 @@ export interface Incident {
   score: number;
   targets: Target[];
   decoy_paths?: string[]; // 목록·상세 API 가 줌: 그 사건의 미끼 주소 (targets 를 공격받은 지점 / 미끼 경로로 나눌 때 씀)
+  decoy_path_count?: number; // 목록·상세 API 가 줌: 그 사건이 두드린 미끼 주소 수 (targets 밖 것까지 전부. 목록은 getDecoyPaths)
   status: Status;
   closed: boolean;
   closed_at: string | null;
@@ -39,6 +40,20 @@ export interface Incident {
   hits?: number;          // 목록 API 만 줌: 그 사건의 근거 수
   reason?: string | null;
   note?: string | null;
+}
+
+// GET /api/incidents/{id}/decoy-paths: 그 사건이 두드린 미끼 주소 전부 (경로 순)
+export interface DecoyPath {
+  path: string;
+  hits: number;          // 두드린 횟수
+  first_seen: string;
+  last_seen: string;
+}
+export interface DecoyPathList {
+  items: DecoyPath[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface IncidentList {

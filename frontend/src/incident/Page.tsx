@@ -1,13 +1,13 @@
 // 사건 페이지 (docs/DASHBOARD.md 5절): 요약 · 대응 상태 · 판정 단계별 스토리라인 · 대상 · 원본 요청 로그
 // 열린 사건은 5초마다 갱신. 펼친 줄과 쓰던 메모는 갱신해도 그대로. 모든 로그 값은 텍스트로만 출력
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getIncident, getPipeline, getStoryline, updateIncident } from "../api";
+import { getDecoyPaths, getIncident, getPipeline, getStoryline, updateIncident } from "../api";
 import { Icon } from "../icons";
 import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } from "../labels";
 import { lastListHash } from "../listQuery";
 import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
-import type { Detection, IncidentDetail, Status } from "../types";
+import type { DecoyPath, Detection, IncidentDetail, Status } from "../types";
 import { Mark, partsOf, Req } from "./highlight";
 import { baitMarks, RuleName, useRules, useTipFollow } from "./rules";
 import { dur, IncidentStory } from "./Story";
@@ -15,6 +15,7 @@ import "./incident.css";
 
 const REFRESH_MS = 5000;
 const TARGETS_SHOWN = 16;
+const DECOY_PAGE = 500;   // 미끼 경로 "더 보기"를 한 번 누를 때 받는 수
 
 export default function IncidentPage({ id }: { id: number }) {
   const [data, setData] = useState<IncidentDetail | null>(null);
@@ -126,21 +127,38 @@ export default function IncidentPage({ id }: { id: number }) {
       </div>
 
       <IncidentStory id={id} story={story} closed={inc.closed} lastSeen={inc.last_seen} />
-      <Targets targets={inc.targets} decoyPaths={inc.decoy_paths} />
+      <Targets id={id} targets={inc.targets} decoyPaths={inc.decoy_paths} decoyCount={inc.decoy_path_count} />
       <Logs data={data} />
     </div>
   );
 }
 
-function Targets({ targets, decoyPaths }: { targets: IncidentDetail["incident"]["targets"]; decoyPaths?: string[] }) {
+// 미끼 경로: 처음에는 targets 안의 것만. 사건이 두드린 미끼 주소가 더 있으면(decoyCount) "더 보기"로 API에서 전부 받음.
+// 근거는 10분에 1건만 남겨도 미끼 주소는 탐지가 장부(decoy_hits)에 전부 남김 (docs/DASHBOARD.md 3절)
+function Targets({ id, targets, decoyPaths, decoyCount }: {
+  id: number; targets: IncidentDetail["incident"]["targets"]; decoyPaths?: string[]; decoyCount?: number;
+}) {
   const [all, setAll] = useState(false);
+  const [more, setMore] = useState<DecoyPath[] | null>(null);   // "더 보기"로 받은 미끼 주소 (경로마다 두드린 횟수)
+  const [moreTotal, setMoreTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [moreError, setMoreError] = useState("");
   const { attacked, decoy } = splitTargets(targets, decoyPaths);
   const shown = all ? attacked : attacked.slice(0, TARGETS_SHOWN);
   const capped = targets.length >= 50;   // 판정은 대상을 50곳까지만 기록 (worker/judge.py MAX_TARGETS)
+  const decoyTotal = Math.max(decoyCount ?? 0, decoy.length, moreTotal);
+  const loadMore = (offset: number) => {
+    setLoading(true);
+    getDecoyPaths(id, DECOY_PAGE, offset)
+      .then((r) => { setMore((prev) => (offset ? [...(prev ?? []), ...r.items] : r.items)); setMoreTotal(r.total); setMoreError(""); })
+      .catch((e) => setMoreError(String(e.message ?? e)))
+      .finally(() => setLoading(false));
+  };
+  const rest = more ? moreTotal - more.length : decoyTotal - decoy.length;
   return (
     <section className="card" aria-labelledby="targets-title">
       <header><h2 id="targets-title">대상</h2>
-        <span className="muted">공격받은 지점 {attacked.length}곳{capped ? " (50곳까지만 기록)" : ""}{decoy.length ? ` · 미끼 경로 ${decoy.length}곳` : ""}</span></header>
+        <span className="muted">공격받은 지점 {attacked.length}곳{capped ? " (50곳까지만 기록)" : ""}{decoyTotal ? ` · 미끼 경로 ${ko(decoyTotal)}곳` : ""}</span></header>
       <div className="targets">
         <div>
           <h3>공격받은 지점</h3>
@@ -154,10 +172,22 @@ function Targets({ targets, decoyPaths }: { targets: IncidentDetail["incident"][
             </ul>
           )}
         </div>
-        {decoy.length > 0 && (
+        {decoyTotal > 0 && (
           <div>
-            <h3>미끼 경로 <span>(일부러 놓아 둔 가짜 주소. 공격받은 지점이 아님)</span></h3>
-            <ul className="chips">{decoy.map((p) => <li key={p}><code>{p}</code></li>)}</ul>
+            <h3>미끼 경로 <span>(일부러 놓아 둔 가짜 주소. 공격받은 지점이 아님{more ? " · 숫자는 두드린 횟수" : ""})</span></h3>
+            <ul className="chips">
+              {more
+                ? more.map((d) => <li key={d.path} className="with-hits" title={`${fmtTime(d.first_seen)} ~ ${fmtTime(d.last_seen)}`}><code>{d.path}</code>{d.hits > 1 && <span className="hits">{ko(d.hits)}번</span>}</li>)
+                : decoy.map((p) => <li key={p}><code>{p}</code></li>)}
+              {rest > 0 && (
+                <li><button type="button" className="more-n" disabled={loading} onClick={() => loadMore(more?.length ?? 0)}>
+                  {loading ? "불러오는 중…" : `+${ko(rest)}곳 더 보기`}</button></li>
+              )}
+              {more && (
+                <li><button type="button" className="more-n" onClick={() => { setMore(null); setMoreTotal(0); }}>접기</button></li>
+              )}
+            </ul>
+            {moreError && <p className="muted" role="alert">미끼 경로를 불러오지 못했습니다: {moreError}</p>}
           </div>
         )}
       </div>

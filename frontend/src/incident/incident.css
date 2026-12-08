@@ -144,6 +144,8 @@
 .inc .chips code {display: inline-block; padding: 3px 9px; border-radius: 6px; background: var(--fill);}
 .inc .chips .more-n {min-height: 28px; padding: 0 10px; border-radius: 6px; border: 1px dashed var(--line-2); background: none; font-size: 12.5px; color: var(--muted);}
 .inc .chips .more-n:hover {color: var(--ink); background: var(--fill);}
+.inc .chips .with-hits {display: inline-flex; align-items: center;}
+.inc .chips .hits {margin-left: 4px; white-space: nowrap; font-size: 11.5px; color: var(--muted);}
 
 /* Rules 화면 (pages/Rules.tsx): 스토리라인 단계(.chap)·kv 표를 그대로 쓰고 간격만 맞춤 (번호 원이 없어 들여쓰기 없음) */
 .inc .rules .chap .why {margin-left: 0;}
