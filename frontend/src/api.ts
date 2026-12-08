@@ -1,5 +1,6 @@
 import type { DashboardData, Hits, Range, Storyline } from "./dashboard/types";
 import type { Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
+import { apiParams, type ListQuery } from "./listQuery";
 import * as mock from "./mock";
 
 // 목업 모드(?mock)에서는 서버 대신 mock.ts 의 데이터를 씀
@@ -14,9 +15,12 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return r.json() as Promise<T>;
 }
 
-export function listIncidents(): Promise<IncidentList> {
-  if (mock.isMock) return fake(mock.mockAllIncidents);
-  return req("/api/incidents?limit=200");
+// 사건 목록: 필터·검색·정렬은 API가 함 (docs/DASHBOARD.md 3절·5-2절). 200건까지
+export function listIncidents(query: ListQuery): Promise<IncidentList> {
+  if (mock.isMock) return fake(() => mock.mockListIncidents(query));
+  const qs = apiParams(query);
+  qs.set("limit", "200");
+  return req(`/api/incidents?${qs}`);
 }
 
 export function getIncident(id: number): Promise<IncidentDetail> {

@@ -4,7 +4,7 @@
     GET   /api/dashboard?range=                 대시보드 (dashboard.py, docs/DASHBOARD.md)
     GET   /api/incidents/{id}/storyline         사건 스토리라인 (dashboard.py)
     GET   /api/rules                            룰 정보: 설명·MITRE·오탐 가능성·출처 (rules.py, 시작할 때 읽어 둠)
-    GET   /api/incidents?severity=&actor=&status=&open=&limit=&offset=
+    GET   /api/incidents?actor=&severity=&stage=&status=&open=&q=&sort=&limit=&offset=   (값 여러 개는 쉼표로)
     GET   /api/incidents/{id}
     PATCH /api/incidents/{id}   {"status": ..., "note": ...}
     /                            STATIC_DIR 가 있으면 빌드한 상황판 화면 (docs/DEPLOY.md 3절)
@@ -13,7 +13,8 @@
 로그 값(경로, UA 등)에는 공격 문자열이 그대로 들어 있으므로 화면은 텍스트로만 출력해야 함.
 """
 import os
-from typing import Literal, Optional
+import re
+from typing import Literal, Optional, get_args
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -25,6 +26,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://xetra:xetra@localhos
 
 Actor = Literal["ai_agent", "ai_suspect", "automation", "observe"]
 Severity = Literal["critical", "high", "medium", "low", "info"]
+Stage = Literal["recon", "attempt", "success_suspected"]
 Status = Literal["new", "investigating", "resolved", "false_positive"]
 
 app = FastAPI(title="XETRA API")
@@ -74,6 +76,29 @@ DECOY_PATHS = """ARRAY(
 SEVERITY_ORDER = """CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
                     WHEN 'low' THEN 3 ELSE 4 END"""
 
+# 사건 목록 정렬 (docs/DASHBOARD.md 3절). 정해 둔 글만 SQL에 넣음. 같으면 사건 번호 큰 순
+LIST_SORTS = {
+    "priority": f"i.closed ASC, {SEVERITY_ORDER}, i.score DESC, i.last_seen DESC, i.id DESC",
+    "recent": "i.last_seen DESC, i.id DESC",
+    "oldest": "i.last_seen ASC, i.id DESC",
+    "started": "i.first_seen DESC, i.id DESC",
+    "hits": "hits DESC, i.id DESC",
+}
+
+
+def many(name: str, raw: Optional[str], allowed) -> list[str]:
+    """쉼표로 여러 값 (actor=ai_agent,ai_suspect). 정해진 값이 아니면 422"""
+    vals = [v.strip() for v in (raw or "").split(",") if v.strip()]
+    bad = [v for v in vals if v not in get_args(allowed)]
+    if bad:
+        raise HTTPException(422, f"{name}에 쓸 수 없는 값: {', '.join(bad)}")
+    return list(dict.fromkeys(vals))
+
+
+def like_escape(s: str) -> str:
+    """LIKE에서 %, _ 를 글자 그대로 찾게 (기본 escape 문자는 \\)"""
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
 
 from dashboard import router as dashboard_router  # noqa: E402  (get_conn 을 먼저 정의한 뒤 불러옴)
 from rules import BAIT_RULE_IDS, router as rules_router  # noqa: E402
@@ -90,29 +115,42 @@ def health(conn=Depends(get_conn)):
 
 @app.get("/api/incidents")
 def list_incidents(
-    severity: Optional[Severity] = None,
-    actor: Optional[Actor] = None,
-    status: Optional[Status] = None,
+    severity: Optional[str] = None,
+    actor: Optional[str] = None,
+    stage: Optional[str] = None,
+    status: Optional[str] = None,
     open: Optional[bool] = None,
+    q: Optional[str] = Query(None, max_length=200),
+    sort: Literal["priority", "recent", "oldest", "started", "hits"] = "priority",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     conn=Depends(get_conn),
 ):
+    # 필터·검색·정렬은 사건 목록 화면용 (docs/DASHBOARD.md 3절·5-2절). 같은 인자 안은 OR, 인자끼리는 AND
     where, args = [], {}
-    if severity:
-        where.append("i.severity = %(severity)s")
-        args["severity"] = severity
-    if actor:
-        where.append("i.actor = %(actor)s")
-        args["actor"] = actor
-    else:
-        where.append("i.actor <> 'observe'")  # observe는 목록에 올리지 않음 (actor=observe로 따로 조회)
-    if status:
-        where.append("i.status = %(status)s")
-        args["status"] = status
+    for col, raw, allowed in (("severity", severity, Severity), ("actor", actor, Actor),
+                              ("stage", stage, Stage), ("status", status, Status)):
+        vals = many(col, raw, allowed)
+        if vals:
+            where.append(f"i.{col} = ANY(%({col})s::text[])")   # col은 위 네 이름 중 하나 (사용자 입력 아님)
+            args[col] = vals
+        elif col == "actor":
+            where.append("i.actor <> 'observe'")  # observe는 목록에 올리지 않음 (actor=observe로 따로 조회)
     if open is not None:
         where.append("i.closed = %(closed)s")
         args["closed"] = not open
+    text = (q or "").strip()
+    if text:
+        # IP·연결된 IP는 앞부분, 경로는 들어 있으면(대소문자 무시), 사건 번호는 같으면
+        cond = ["host(i.ip) LIKE %(q_prefix)s",
+                "EXISTS (SELECT 1 FROM unnest(i.linked_ips) AS x WHERE host(x) LIKE %(q_prefix)s)",
+                "EXISTS (SELECT 1 FROM jsonb_array_elements(i.targets) AS t WHERE t->>'path' ILIKE %(q_part)s)"]
+        args["q_prefix"] = like_escape(text) + "%"
+        args["q_part"] = "%" + like_escape(text) + "%"
+        if re.fullmatch(r"#?\d{1,18}", text):
+            cond.append("i.id = %(q_id)s")
+            args["q_id"] = int(text.lstrip("#"))
+        where.append("(" + " OR ".join(cond) + ")")
     w = "WHERE " + " AND ".join(where)
 
     cur = conn.cursor()
@@ -120,7 +158,7 @@ def list_incidents(
     total = cur.fetchone()["n"]
     cur.execute(
         f"""SELECT {INC_COLS}, {TOP_EVIDENCE}, {HITS}, {DECOY_PATHS} FROM incidents i {w}
-            ORDER BY i.closed ASC, {SEVERITY_ORDER}, i.score DESC, i.last_seen DESC, i.id DESC
+            ORDER BY {LIST_SORTS[sort]}
             LIMIT %(limit)s OFFSET %(offset)s""",
         {**args, "limit": limit, "offset": offset, "bait_rules": BAIT_RULE_IDS},
     )
