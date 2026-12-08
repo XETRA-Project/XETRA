@@ -121,7 +121,7 @@ export function OpenList({ items, selected, onSelect, now }: { items: Incident[]
                 <li key={i.id} className={i.id === selected ? "on" : undefined}>
                   <button className="pick" type="button" data-id={i.id} aria-current={i.id === selected} onClick={() => onSelect(i.id)}>
                     <SevChip sev={i.severity} />
-                    <span className="who">{isAi(i.actor) && <AiTag />}{ACTOR_NAME[i.actor]} · {STAGE_NAME[i.stage]}</span>
+                    <span className="who"><span className="num mono">#{i.id}</span>{isAi(i.actor) && <AiTag />}{ACTOR_NAME[i.actor]} · {STAGE_NAME[i.stage]}</span>
                     <span className="ip mono">{i.ip}</span>
                     <span className="ev">{i.top_evidence.join(" · ") || "-"}</span>
                     <span className="ago">{i.status === "new" ? <b>{STATUS_NAME.new}</b> : STATUS_NAME[i.status]} · {ago(i.last_seen, now)}</span>
