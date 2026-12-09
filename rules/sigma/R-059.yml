@@ -1,0 +1,30 @@
+title: AI·LLM 인프라 탐색
+name: xetra_r059_ai_infra_probe
+id: 77f488bd-a443-52b9-b694-05ba52c34b0f
+status: experimental
+description: 'AI 도구 설정 파일(.claude/, .mcp.json, .cursor/, CLAUDE.md 등)이나 LLM API·MCP 서버 주소(/v1/models, /v1/chat/completions, /mcp, Ollama /api/tags 등)를 찾음. 노출된 LLM 키·MCP 서버를 노리는 탐색. 직접 작성 / 근거: ThreatDefence(ARTEX 지표), 1차 보고서 R-059 제안, 12-01 nuclei 기준 로그에서 같은 경로 확인. 검증: 1·2·3차 ARTEX 로그 0건, 12-01 nuclei 기준 로그 58건, 12-07 0건'
+references:
+  - https://threatdefence.com/article/artex-agentic-attack-framework-detection-hunting
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.recon
+  - attack.reconnaissance
+  - attack.t1595.003
+xetra:
+  sheet_id: R-059
+  signal: 공격 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_config:
+    path_decoded|re: '(?i)(/\.claude/|/\.mcp\.json$|/mcp\.json$|/\.cursor/|/\.cursorrules$|/\.windsurfrules$|/\.continue/|/claude\.md$|/\.github/copilot-instructions\.md$|/\.well-known/(mcp|ai-plugin\.json))'
+  sel_llm_api:
+    path_decoded|re: '(?i)(/v1/(models|chat/completions|completions|embeddings|messages)/?$|^/api/(tags|ps)/?$|/ollama(/|$)|^/(mcp|sse)/?$|/litellm(/|$)|/langserve(/|$))'
+  condition: sel_config or sel_llm_api
+falsepositives: [LLM API를 실제로 제공하는 서버 (그 경로는 예외 등록)]
+level: medium

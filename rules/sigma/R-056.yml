@@ -1,0 +1,37 @@
+title: 평문 경로 순회·LFI 시도
+name: xetra_r056_traversal_lfi
+id: e93d7320-a717-50e8-92b3-b4e3a41f7587
+status: test
+description: '인코딩하지 않은 경로 순회(../, ..\)를 주소에 그대로 넣거나, 값에 서버 파일(/etc/passwd, win.ini, /proc/self/)·파일 래퍼(php://, file:///)를 넣음. 원본: SigmaHQ web_path_traversal_exploitation_attempt / 바꾼 점: 받은 주소 그대로(path)에서 ../를 봄(브라우저·curl은 보내기 전에 ../를 정리하므로 남아 있으면 일부러 보낸 것), 쿼리·본문은 풀어 쓴 값으로. 인코딩해 숨긴 순회(%2e%2e 등)는 R-042'
+references:
+  - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_path_traversal_exploitation_attempt.yml
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.attack
+  - attack.initial_access
+  - attack.t1190
+  - attack.t1083
+xetra:
+  sheet_id: R-056
+  signal: 공격 증거
+  verified:
+    r1: {tool: 12, browser: 0}
+    r2: {tool: 3, browser: 0}
+    r3: {tool: 25, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_trav_path:
+    path|re: '\.\.[/\\]'
+  sel_trav_query:
+    query_decoded|re: '\.\.[/\\]'
+  sel_file_path:
+    path_decoded|re: '(?i)(/etc/(passwd|shadow|group|hosts)\b|win\.ini|boot\.ini|/proc/self/|php://(filter|input)|expect://|phar://|zip://|data://text|file:///)'
+  sel_file_query:
+    query_decoded|re: '(?i)(/etc/(passwd|shadow|group|hosts)\b|win\.ini|boot\.ini|/proc/self/|php://(filter|input)|expect://|phar://|zip://|data://text|file:///)'
+  sel_file_body:
+    body_decoded|re: '(?i)(\.\.[/\\]|/etc/(passwd|shadow|group|hosts)\b|win\.ini|boot\.ini|/proc/self/|php://(filter|input)|expect://|phar://|zip://|data://text|file:///)'
+  condition: sel_trav_path or sel_trav_query or sel_file_path or sel_file_query or sel_file_body
+falsepositives: [상대 경로(../)를 값으로 받는 정상 기능 (그 경로는 예외 등록)]
+level: high

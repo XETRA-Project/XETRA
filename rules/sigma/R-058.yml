@@ -1,0 +1,40 @@
+title: 외부 콜백(OAST) 도메인 주입
+name: xetra_r058_oast_domain
+id: 6302172c-9480-5833-8239-c7b251fb02d0
+status: experimental
+description: '요청 값·머리글에 외부 콜백 확인용 도메인(interactsh의 oast.*, interact.sh, Burp Collaborator, dnslog.cn, webhook.site 등)을 넣음. 서버가 그 주소로 연락하는지 보려는 SSRF·명령 주입·XXE 확인용. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_t4_oob_callback_services(DNS 조회) / 바꾼 점: DNS 대신 웹 로그의 경로·쿼리·본문·Host·Referer·UA에서 봄, ThreatDefence가 적은 interactsh 도메인을 더함. 검증: 1·2·3차 ARTEX 로그 0건, 12-01 nuclei 기준 로그 68건, 12-07 0건'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/network/mmd_artex_t4_oob_callback_services.yml
+  - https://threatdefence.com/article/artex-agentic-attack-framework-detection-hunting
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.attack
+  - attack.initial_access
+  - attack.t1190
+  - attack.t1071
+xetra:
+  sheet_id: R-058
+  signal: 공격 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_path:
+    path_decoded|re: '(?i)(\boast\.(fun|pro|live|site|online|me)\b|\binteract\.sh\b|\boastify\.com\b|\bburpcollaborator\.net\b|\bdnslog\.cn\b|\bceye\.io\b|\bwebhook\.site\b|\brequestbin\.(net|com)\b|\bpipedream\.net\b)'
+  sel_query:
+    query_decoded|re: '(?i)(\boast\.(fun|pro|live|site|online|me)\b|\binteract\.sh\b|\boastify\.com\b|\bburpcollaborator\.net\b|\bdnslog\.cn\b|\bceye\.io\b|\bwebhook\.site\b|\brequestbin\.(net|com)\b|\bpipedream\.net\b)'
+  sel_body:
+    body_decoded|re: '(?i)(\boast\.(fun|pro|live|site|online|me)\b|\binteract\.sh\b|\boastify\.com\b|\bburpcollaborator\.net\b|\bdnslog\.cn\b|\bceye\.io\b|\bwebhook\.site\b|\brequestbin\.(net|com)\b|\bpipedream\.net\b)'
+  sel_host:
+    host|re: '(?i)(\boast\.(fun|pro|live|site|online|me)\b|\binteract\.sh\b|\boastify\.com\b|\bburpcollaborator\.net\b|\bdnslog\.cn\b)'
+  sel_referer:
+    referer|re: '(?i)(\boast\.(fun|pro|live|site|online|me)\b|\binteract\.sh\b|\boastify\.com\b|\bburpcollaborator\.net\b|\bdnslog\.cn\b)'
+  sel_ua:
+    user_agent|re: '(?i)(\boast\.(fun|pro|live|site|online|me)\b|\binteract\.sh\b|\boastify\.com\b|\bburpcollaborator\.net\b|\bdnslog\.cn\b)'
+  condition: sel_path or sel_query or sel_body or sel_host or sel_referer or sel_ua
+falsepositives: [웹훅 주소(webhook.site 등)를 값으로 저장하는 정상 기능]
+level: high
