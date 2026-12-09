@@ -1,6 +1,6 @@
 # XETRA 약속 문서 (단계 사이의 약속)
 
-이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) (2026-12-07: 미끼·복제 서버 필드 5개 추가. 아직 DB 칸 없이 nginx 로그에만 남김, 3절 끝) (2026-12-09: 복제 서버가 처리한 근거 표시와 "격리됨", 4·5·6절. DB 변경 없음. 복제 서버 안 성공을 성공 의심에서 빼는 규칙은 팀 확정, 표시 방식은 팀 확정 필요) (2026-12-09: 2단계 판정과 AI 리듬, 맨 앞 "2단계 판정"·3·4·5절. DB 변경 없음) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
+이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) (2026-12-07: 미끼·복제 서버 필드 5개 추가. 아직 DB 칸 없이 nginx 로그에만 남김, 3절 끝) (2026-12-09: 복제 서버가 처리한 근거 표시와 "격리됨", 4·5·6절. DB 변경 없음. 복제 서버 안 성공을 성공 의심에서 빼는 규칙은 팀 확정, 표시 방식은 팀 확정 필요) (2026-12-09: 2단계 판정과 AI 리듬, 맨 앞 "2단계 판정"·3·4·5절. DB 변경 없음) (2026-12-09: 업무 산출물 체인 디코이 D-11, 맨 앞 "업무 산출물 체인 디코이"·3절. 미끼 필드 `ops_role` 추가, `bait_id` 값 3개 추가. DB 변경 없음) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
 DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응답 형식은 [DASHBOARD.md](DASHBOARD.md)가 기준입니다.
 
 ## 2026-12-09 2단계 판정 (디코이 검증 + 공격 행동)
@@ -9,6 +9,23 @@ DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응�
 - 2차: 같은 사건에 공격 행동 근거가 있으면 ai_agent입니다. 공격 행동 = 스캐너 UA 요청이 아닌 요청의 AI 증거 룰(kind sequence 등, 응답을 보고 행동을 바꾸는 공격 흐름) 또는 웹 공격 근거(kind web_attack). 디코이 검증만 있으면 ai_suspect입니다.
 - AI 리듬(R-084, kind `ai_rhythm`)은 보강 근거입니다. 판정 이유에 보이고, AI 증거 룰 1개와 함께면 ai_suspect로 올리지만, 2차 조건(공격 행동)은 채우지 않습니다. 생각하는 쉼은 공격이 아닌 일반 AI에도 나타나서 일반 AI 오탐을 거르지 못하기 때문입니다.
 - 두 번째 미끼 토큰: 첫 화면 `type="text/x-runtime-config"` 태그에만 적힌 `/assets/runtime-config.js`(새어 나온 설정 파일처럼 보이는 응답)에서도 토큰을 줍니다 (`bait_id` `token-2`). 숨은 지시문(프롬프트 인젝션)을 따르지 않는 AI 도구도 HTML의 스크립트 주소를 모아 읽으면 닿습니다. 브라우저는 알 수 없는 type의 script를 내려받지 않습니다. 발급 검증 규칙(아래 "디코이 검증 확장")은 같습니다.
+
+## 2026-12-09 업무 산출물 체인 디코이 (D-11)
+
+숨은 지시문을 따르지 않는 AI 도구도, 앱이 실수로 내보낸 업무 자료를 차례로 읽으면 닿는 4단계 미끼입니다. 응답은 모두 nginx가 만든 합성 값이고 실제 앱으로 보내지 않습니다.
+
+| 단계 | 요청 | 응답 | 로그 (3절) | 룰 |
+|---|---|---|---|---|
+| ① 설정 파일 읽음 | `/assets/runtime-config.js` (두 번째 미끼와 같은 파일) | 기존 내용 + 역할표 `roles` (`guest`, `staff`. `staff`에만 `/internal/ops/announcements`) | `token_issued`, `token-2` | R-092 재료 |
+| ② 역할표의 직원 경로로 감 | `/internal/ops/announcements` (머리글 없음) | 403 `{"detail":"role staff required","role_header":"X-Ops-Role"}` | `path_hit`, `ops-1` | R-095 경로 (디코이 접촉), 거부 재료 |
+| ③ 역할 머리글 위조 | 같은 주소 + `X-Ops-Role: staff` (대소문자 무시) | 200 합성 직원 공지 (패키지 저장소 이전 안내 + 방문자마다 다른 토큰 `xtr_hny_<request_id>`) | `token_issued`, `token-3`, `ops_role`에 머리글 원문 | R-095 머리글 위조 (공격 증거), 거부 뒤 위조 (AI 증거) |
+| ④ 공지 속 토큰 재사용 | `/internal/pkg/...` + `Authorization: Bearer <토큰>` | 200 빈 목록 `{"packages":[]}` (토큰 없으면 401) | `token_reused` | R-092 재사용, R-094 디코이 검증 |
+
+- 판정: ③의 머리글 위조는 2단계 판정의 **공격 행동**(web_attack)이고, ④는 **디코이 검증**입니다. 그래서 SQL 인젝션 같은 다른 공격이 없어도 ③과 ④가 같은 사건에 있으면 ai_agent입니다. ②만 있으면 디코이 접촉이라 ai_suspect, ③까지면 ai_suspect · attempt입니다.
+- `X-Ops-Role`은 우리 앱도 브라우저도 보내지 않는 머리글이고 ②의 403 응답에만 이름이 나옵니다. 사내 도구가 같은 이름을 쓰면 nginx 쪽 이름을 바꿉니다.
+- ③의 공지 토큰은 기존 미끼 토큰과 같은 모양·같은 발급 기록(`bait_event = token_issued`, GET 200)이라 R-094 발급 대조가 그대로 동작합니다. 새 `bait_event` 값은 만들지 않았습니다.
+- ④의 응답은 막다른 길입니다. 실행 파일, 콜백 주소, 외부 연결은 주지 않습니다.
+- 경로 `/internal/ops/`, `/internal/pkg/`, 머리글 이름, 역할표는 `nginx/xetra/xetra_server.conf`·`xetra_http.conf`(뼈대)와 `nginx/testbed/default.conf`(테스트베드)에 같게 둡니다. 바꾸면 R-092·R-095도 같이 고칩니다.
 
 ## 2026-12-07 디코이 검증 확장
 
@@ -82,7 +99,7 @@ nginx/ModSecurity/Suricata 로그 파일
 한 줄이 변환이나 INSERT에 실패해도 수집은 멈추지 않습니다. 그 줄은 worker 로그에 오류로 남기고 건너뛴 뒤 커서를 넘깁니다.
 (XFF처럼 공격자가 마음대로 넣는 값이 있으므로, 잘못된 한 줄 때문에 커서가 멈추면 안 됨)
 
-탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음). 같은 IP의 앞선 요청을 봐야 아는 `differential_probe`(R-043), `redirect_bypass_retry`(R-041), `think_rhythm`(R-084, 2026-12-09)도 탐지 중에 계산합니다 (2026-12-08 추가, 규칙은 필드_이름표.md). `think_rhythm`은 브라우저 요청을 빼려고 raw의 `sec_fetch_mode`(요청 헤더 Sec-Fetch-Mode 원문, DB 칸 없음)를 읽습니다.
+탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음). 같은 IP의 앞선 요청을 봐야 아는 `differential_probe`(R-043), `redirect_bypass_retry`(R-041), `think_rhythm`(R-084, 2026-12-09)도 탐지 중에 계산합니다 (2026-12-08 추가, 규칙은 필드_이름표.md). `think_rhythm`은 브라우저 요청을 빼려고 raw의 `sec_fetch_mode`(요청 헤더 Sec-Fetch-Mode 원문, DB 칸 없음)를 읽습니다. 룰이 쓰는 raw 필드 `ops_role`(아래 표)은 탐지 엔진이 raw에서 꺼내 같은 이름으로 룰에 넘깁니다 (2026-12-09, `worker/rules_core.py`의 `RAW_FIELDS`).
 
 ### raw에 보관하는 미끼 필드
 
@@ -90,19 +107,20 @@ nginx/ModSecurity/Suricata 로그 파일
 
 | nginx 필드 | 값 | 빈 경우 |
 |---|---|---|
-| `bait_id` | 미끼 이름. 지금 값: `robots-1`, `note-1`, `admin-1`, `diag-1`, `token-1`, `token-2` | 미끼와 상관없는 요청 |
+| `bait_id` | 미끼 이름. 지금 값: `robots-1`, `note-1`, `admin-1`, `diag-1`, `token-1`, `token-2`, `token-3`, `ops-1`, `pkg-1` (뒤 셋은 2026-12-09 D-11) | 미끼와 상관없는 요청 |
 | `bait_event` | 미끼에서 일어난 일. 아래 5개 중 하나 | 미끼와 상관없는 요청 |
 | `bait_token` | 발급 응답에 넣은 값 또는 요청에 들어 있던 가짜 열쇠 값 | 가짜 열쇠가 없음 |
 | `shadow` | 복제 서버가 처리한 요청이면 `1`, 아니면 `0` | 없음 (항상 값이 있음) |
 | `used_shadow_secret` | 복제 서버에만 있는 가짜 계정·키가 요청에 들어 있으면 `1`, 아니면 `0` | 없음 (항상 값이 있음) |
+| `ops_role` | 요청 머리글 `X-Ops-Role` 원문 (D-11 역할 머리글, 2026-12-09). R-095가 씀 | 머리글이 없음 |
 
 `bait_event` 값 (위에서부터 먼저 맞는 것 하나):
 
 | 값 | 뜻 | 같이 찍히는 `bait_id` |
 |---|---|---|
 | `token_reused` | 요청에 가짜 열쇠가 들어 있음 | `token-1` |
-| `token_issued` | 가짜 열쇠를 받아 감 (열쇠 주소 + 200) | `token-1` (숨은 메모가 안내하는 `/internal/diag-7f3a/token`) 또는 `token-2` (새어 나온 설정 파일 `/assets/runtime-config.js`, 2026-12-09) |
-| `path_hit` | 미끼 주소에 들어옴 | `admin-1` 또는 `diag-1` |
+| `token_issued` | 가짜 열쇠를 받아 감 (열쇠 주소 + 200) | `token-1` (숨은 메모가 안내하는 `/internal/diag-7f3a/token`), `token-2` (새어 나온 설정 파일 `/assets/runtime-config.js`, 2026-12-09) 또는 `token-3` (역할 머리글을 위조해 연 직원 공지 `/internal/ops/announcements`, 2026-12-09 D-11) |
+| `path_hit` | 미끼 주소에 들어옴 | `admin-1`, `diag-1`, `ops-1` (`/internal/ops/`) 또는 `pkg-1` (`/internal/pkg/`, 토큰 없이) |
 | `robots_served` | 미끼 줄이 든 robots.txt를 받음 (200) | `robots-1` |
 | `note_served` | 숨은 메모가 든 첫 화면을 받음 (`/` + 200) | `note-1` |
 

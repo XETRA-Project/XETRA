@@ -180,6 +180,7 @@ xetra:
 | nginx 추가 필드 | `token_unsigned` | `1` = 서명 없는 토큰, `0` = 서명 있음, 빈 값 = 토큰 없음 |
 | nginx 추가 필드 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |
 | nginx 추가 필드 | `used_bait_token` | 미끼 토큰(`xtr_hny_`)을 썼으면 `1` |
+| nginx 추가 필드 | `ops_role` | 요청 머리글 `X-Ops-Role` 원문 (D-11 역할 머리글, 2026-12-09). raw에만 있고 엔진이 꺼내 줌. 머리글이 없으면 빈 값. R-095 |
 
 - "nginx 추가 필드"는 저장소 nginx 설정(`nginx/xetra/xetra_http.conf`, `nginx/testbed/default.conf`)에 이미 들어 있다. 다만 실제 서버에 그 설정이 적용되기 전이거나, 앞단(CloudFront 등)이 헤더를 넘기지 않으면 비어 있다 (예: Authorization 헤더가 안 넘어오면 `token_header`가 빈 값)
 - 이렇게 환경에 따라 비어 있을 수 있는 필드를 쓰는 룰은 `xetra.needs`에 그 필드 이름을 적는다 (예: `needs: [token_header, token_unsigned]`). 적용 방법은 `nginx/testbed/nginx_적용방법.md`와 시트 "nginx 추가할 것" 칸 참고

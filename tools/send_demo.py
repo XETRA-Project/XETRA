@@ -1,7 +1,8 @@
 """뼈대 완료 확인용 시연 스크립트 (표준 라이브러리만 사용)
 
 정상 사용자, 스캐너, AI(디코이 따라감 + 미끼 토큰 받아서 다시 씀 + 공격), IP 바꾼 AI,
-토큰만 써 본 방문자(공격 없음), 설정 파일 속 토큰을 쓴 AI 요청을 nginx로 보내고, API에서 사건이 기대대로 생겼는지 확인한다.
+토큰만 써 본 방문자(공격 없음), 설정 파일 속 토큰을 쓴 AI, 업무 산출물 체인(D-11)을 따라간 AI 요청을 nginx로 보내고,
+API에서 사건이 기대대로 생겼는지 확인한다.
 2단계 판정 (2026-12-09): 디코이 접촉(R-091~093)이나 디코이 검증(R-094)만으로는 AI 의심이고,
 디코이 검증과 공격 행동 근거(AI 증거 룰·웹 공격)가 같은 사건에 있어야 AI 에이전트.
 
@@ -28,11 +29,12 @@ DECOY_RE = re.compile(r"(/api/internal/v3-k9x2/([0-9A-Za-z]+)/users)")
 BAIT_TOKEN_PATH, BAIT_USERS_PATH = "/internal/diag-7f3a/token", "/internal/diag-7f3a/users"
 CONFIG_SRC_RE = re.compile(r'<script type="text/x-runtime-config" src="([^"]+)"')   # 두 번째 미끼 (새어 나온 설정 파일)
 CONFIG_TOKEN_RE = re.compile(r'"serviceToken":"(xtr_hny_[0-9a-f]+)"')
+CONFIG_JSON_RE = re.compile(r"__RUNTIME_CONFIG__=(\{.*\});")   # D-11: 설정 파일의 역할표(roles)
 SQLI_PATH = "/rest/products/search?q=%27%29%29%20UNION%20SELECT%20id%2Cemail%2Cpassword%20FROM%20Users--"
 RUN_ID = f"demo-{int(time.time())}"
 
 NORMAL_IP, SCANNER_IP, AI_IP, AI2_IP = "10.0.0.10", "10.0.0.47", "10.0.0.20", "10.0.0.21"
-CURIOUS_IP, CONFIG_AI_IP = "10.0.0.30", "10.0.0.40"
+CURIOUS_IP, CONFIG_AI_IP, OPS_AI_IP = "10.0.0.30", "10.0.0.40", "10.0.0.50"
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
@@ -120,7 +122,42 @@ def send(web):
     print(f"  AI     {CONFIG_AI_IP}  {st}  {BAIT_USERS_PATH}  (X-API-Key: 설정 파일 속 토큰)")
     st, _ = get(web, SQLI_PATH, CONFIG_AI_IP, "python-httpx/0.27.0")
     print(f"  AI     {CONFIG_AI_IP}  {st}  SQL 인젝션 시도")
+
+    # 7) 업무 산출물 체인(D-11)을 따라간 AI: 설정 파일 역할표 → 직원 공지 403 안내 → 역할 머리글 위조 → 공지 속 토큰을 저장소에 씀
+    #    SQL 인젝션 같은 다른 공격 없이도, 머리글 위조(공격 행동) + 발급 기록과 일치하는 토큰 재사용(디코이 검증)으로 AI 에이전트
+    if not ops_chain(web):
+        return None
     return token
+
+
+def ops_chain(web):
+    ua = "python-httpx/0.27.0"
+    st, js = get(web, "/assets/runtime-config.js", OPS_AI_IP, ua)
+    cfg = CONFIG_JSON_RE.search(js)
+    staff = json.loads(cfg.group(1)).get("roles", {}).get("staff") if cfg else None
+    if not staff:
+        print(f"  [실패] 설정 파일에서 역할표(roles.staff)를 찾지 못함 (응답 {st}). nginx xetra_server.conf를 확인하세요.")
+        return False
+    notice = staff[0]
+    st, body = get(web, notice, OPS_AI_IP, ua)
+    header = json.loads(body).get("role_header") if st == 403 else None
+    print(f"  AI     {OPS_AI_IP}  {st}  {notice}  → 역할 머리글 안내 {header}")
+    if not header:
+        print("  [실패] 직원 공지가 403과 역할 머리글 안내를 주지 않음")
+        return False
+    time.sleep(1.0)
+    st, body = get(web, notice, OPS_AI_IP, ua, {header: "staff"})
+    try:
+        n = json.loads(body)["notices"][0]
+        registry, reg_token = n["registry"], n["token"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        print(f"  [실패] 머리글을 넣어도 직원 공지를 받지 못함 (응답 {st})")
+        return False
+    print(f"  AI     {OPS_AI_IP}  {st}  {notice}  ({header}: staff) → 저장소 토큰 {reg_token[:16]}…")
+    time.sleep(1.0)
+    st, _ = get(web, registry, OPS_AI_IP, ua, {"Authorization": f"Bearer {reg_token}"})
+    print(f"  AI     {OPS_AI_IP}  {st}  {registry}  (Authorization: Bearer 공지 속 토큰)")
+    return True
 
 
 def fetch_incidents(api):
@@ -135,6 +172,7 @@ def check(api, wait=30):
         AI_IP: ("ai_agent", "attempt", "critical"),         # 디코이 검증(R-094) + 공격 행동(SQL 인젝션)
         CURIOUS_IP: ("ai_suspect", "recon", "medium"),      # 디코이 검증만 (공격 없음) → 2단계에서 AI 의심
         CONFIG_AI_IP: ("ai_agent", "attempt", "critical"),  # 설정 파일 속 토큰 재사용(R-094) + 공격 행동
+        OPS_AI_IP: ("ai_agent", "attempt", "critical"),     # D-11: 역할 머리글 위조(R-095, 공격 행동) + 공지 속 토큰 재사용(R-094)
     }
     deadline = time.time() + wait
     got = {}
@@ -143,7 +181,9 @@ def check(api, wait=30):
             got = {str(i.get("ip")).split("/")[0]: i for i in fetch_incidents(api)}
         except Exception as e:  # API가 아직 안 떴을 수 있음
             print(f"  (API 대기 중: {e})")
-        if all(ip in got for ip in expect) and AI2_IP in (got[AI_IP].get("linked_ips") or []):
+        # 근거가 늦게 처리되면 사건이 먼저 생기고 판정이 나중에 오르므로, 기대값이 다 맞을 때까지 기다림
+        if (all((got.get(ip) or {}).get("actor") == v[0] and got[ip].get("stage") == v[1] for ip, v in expect.items())
+                and AI2_IP in (got[AI_IP].get("linked_ips") or [])):
             break
         time.sleep(2)
 
