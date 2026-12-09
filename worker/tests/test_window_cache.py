@@ -9,17 +9,18 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import detect  # noqa: E402
 
 T0 = datetime(2026, 12, 9, 3, 0, tzinfo=timezone.utc)
+IP_COL = detect.LOG_COLUMNS.index("ip")
 
 
-def log(i, path):
+def log(i, path, ip="192.0.2.9"):
     d = dict.fromkeys(detect.LOG_COLUMNS)
-    d.update(id=i, time=T0 + timedelta(seconds=i), source="web", ip="192.0.2.9", method="GET", path=path,
+    d.update(id=i, time=T0 + timedelta(seconds=i), source="web", ip=ip, method="GET", path=path,
              status=200, raw={"path": path})
     return tuple(d[c] for c in detect.LOG_COLUMNS)
 
 
 class FakeCur:
-    """logs 표 흉내: id 목록 조회와 id = ANY(...) 조회만"""
+    """logs 표 흉내: id 목록 조회(같은 IP만)와 id = ANY(...) 조회만"""
 
     def __init__(self, rows):
         self.rows = {r[0]: r for r in rows}
@@ -28,8 +29,8 @@ class FakeCur:
 
     def execute(self, sql, params):
         if sql.startswith("SELECT id FROM logs"):
-            last = params[3]
-            self._out = [(i,) for i in sorted(self.rows) if i <= last]
+            ip, last = params[0], params[3]
+            self._out = [(i,) for i in sorted(self.rows) if i <= last and self.rows[i][IP_COL] == ip]
         else:
             ids = params[0]
             self.full_reads.append(sorted(ids))
@@ -54,8 +55,8 @@ def rules():
     return detect.Rules(singles, [corr])
 
 
-def now(i, path):
-    return {"id": i, "ip_obj": "192.0.2.9", "time": T0 + timedelta(seconds=i)}
+def now(i, path, ip="192.0.2.9"):
+    return {"id": i, "ip_obj": ip, "time": T0 + timedelta(seconds=i)}
 
 
 def test_second_window_reads_only_new_rows():
@@ -96,3 +97,18 @@ def test_cache_is_trimmed(monkeypatch):
     out = detect._window(FakeCur(rows), rs, now(6, "/a"))
     assert len(out) == 6                     # 이번 창은 온전히 돌려줌
     assert list(rs.window_cache) == [4, 5, 6]   # 먼저 넣은 절반을 버림
+
+
+def test_interleaved_ips_stay_separate():
+    """두 IP의 요청이 번갈아 들어와 적어 둔 것이 섞여 있어도, 창에는 그 IP 줄만 들어감"""
+    a, b = "192.0.2.9", "198.51.100.7"
+    rows = [log(i, "/ftp/x" if i % 2 else "/q?union", a if i % 2 else b) for i in range(1, 9)]
+    cur, rs = FakeCur([]), rules()
+    for i, row in enumerate(rows, 1):   # 한 줄씩 들어올 때마다 그 줄 IP의 창을 만듦
+        cur.rows[i] = row
+        ip = a if i % 2 else b
+        got = detect._window(cur, rs, now(i, "", ip))
+        assert {r["ip"] for _, r, _ in got} == {ip}
+    assert [r["id"] for _, r, _ in detect._window(cur, rs, now(7, "", a))] == [1, 3, 5, 7]
+    assert [h for _, _, h in detect._window(cur, rs, now(8, "", b))] == [{"sqli"}] * 4
+    assert len(rs.window_cache) == 8    # 두 IP 줄이 한 곳에 적혀 있음
