@@ -1,4 +1,4 @@
-# XETRA 룰 작성 규칙 v1.12
+# XETRA 룰 작성 규칙 v1.13
 
 > v1.1 (2026-12-01): 필드 표 추가 (`response_time`, `path_lower`, `token_header`, `token_unsigned`, `body`), 상관룰에는 `logsource`를 쓰지 않음
 > v1.2 (2026-12-01): 숫자 비교 수식어(`|gt` `|gte` `|lt` `|lte`) 허용, 검증 숫자는 `eval_rules.py` 하나로 내고 상관룰은 알림 단위로 셈, 단건 룰은 1차 숫자도 적음
@@ -12,6 +12,7 @@
 > v1.10 (2026-12-08): `xetra.dedupe` 추가 (1-5). 같은 IP가 수천 번 반복하는 단건 룰(미끼 경로 등)의 근거를 시간당 1건으로
 > v1.11 (2026-12-09): 2단계 판정 (디코이 검증 + 공격 행동 → AI 에이전트, 디코이 검증만 → AI 의심). 꼬리표 `AI 리듬` 추가(보강 근거, R-084), 워커가 만드는 `think_rhythm` 필드 (1-5-1, 2번 표)
 > v1.12 (2026-12-09): 미끼 표시 `bait_id`·`bait_event`를 룰에서 쓸 수 있음 (2번 표). `xetra.matched_field` 추가 (1-5): 룰이 무엇을 보고 맞았든 근거에 남길 칸
+> v1.13 (2026-12-09): 미끼 룰은 주소 대신 미끼 표시(`bait_id`·`bait_event`)로 쓰고 `matched_field: path` (1-5, 2번 표). R-090·R-091·R-092 발급 재료·R-095 직원 경로를 바꿈
 
 사람과 AI가 같은 방식으로 룰을 쓰고 읽기 위한 규칙입니다. 새 룰을 쓰거나 공개 룰을 가져와 고칠 때 이 문서를 따릅니다.
 
@@ -118,6 +119,7 @@ xetra:
 - 숫자는 반드시 `eval_rules.py`로 낸다 (6번). 사람마다 세는 법이 달라지지 않게
 - `dedupe`: 같은 IP가 한 룰을 수백~수천 번 반복해서 사건 근거가 쌓이는 단건 룰에만 쓴다 (예: 미끼 경로 밑 퍼징). `verified` 숫자는 그대로 걸린 요청 수로 적는다 (근거 수가 아님). 경로별로 따로 보고 싶으면 dedupe 대신 상관룰(group-by ip, path)로 쓴다 (R-043). 주소(`path`)로 잡는 dedupe 룰은 건너뛴 요청의 주소도 탐지가 `decoy_hits` 장부에 남겨 사건 화면이 전부 보여 준다 (docs/CONTRACTS.md 4절)
 - `matched_field`: 근거의 `matched`에는 보통 맞은 조건의 첫 칸이 남는다. 룰이 미끼 표시(`bait_id` 등)를 보고 걸려도 근거에는 요청 주소를 남겨야 할 때 `matched_field: path`를 쓴다. 미끼 주소 장부(`decoy_hits`), 사건 화면의 미끼 경로·강조가 `matched.field`가 `path`인 근거를 보기 때문이다 (docs/CONTRACTS.md 4절)
+- 미끼 룰은 미끼 주소를 직접 적지 않고 nginx가 찍은 미끼 표시로 쓴다 (예: `bait_id: admin-1`, `needs: [bait_id]`, `matched_field: path`). 미끼 주소는 nginx 설정에만 두어, 주소를 바꾸거나 다른 서비스에 설치해도 룰은 그대로 쓴다. 표시가 없는 로그(예전 1·2·3차 로그)에서는 걸리지 않으므로 `verified`를 못 내면 `none`과 이유를 적는다
 
 ### 1-5-1. signal (꼬리표)
 
@@ -184,7 +186,7 @@ xetra:
 | nginx 추가 필드 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |
 | nginx 추가 필드 | `used_bait_token` | 미끼 토큰(`xtr_hny_`)을 썼으면 `1` |
 | nginx 추가 필드 | `bait_id` | 어느 미끼인지 (`admin-1`, `diag-1`, `token-2` …, 값 목록은 docs/CONTRACTS.md 3절). 가짜 열쇠를 든 요청도 미끼 주소면 그 장소 이름. raw에만 있고 엔진이 꺼내 줌. 미끼와 상관없으면 빈 값 |
-| nginx 추가 필드 | `bait_event` | 미끼에서 일어난 일 (`token_reused`, `token_issued`, `path_hit`, `robots_served`, `note_served`). raw에만 있고 엔진이 꺼내 줌. 쓰는 룰은 `needs`에 적음 (테스트베드 nginx는 아직 일부 값만 남김) |
+| nginx 추가 필드 | `bait_event` | 미끼에서 일어난 일 (`token_reused`, `token_issued`, `path_hit`, `robots_served`, `note_served`). raw에만 있고 엔진이 꺼내 줌. 쓰는 룰은 `needs`에 적음 (테스트베드 nginx도 2026-12-09부터 5개 모두 남김) |
 | nginx 추가 필드 | `ops_role` | 요청 머리글 `X-Ops-Role` 원문 (D-11 역할 머리글, 2026-12-09). raw에만 있고 엔진이 꺼내 줌. 머리글이 없으면 빈 값. R-095 |
 
 - "nginx 추가 필드"는 저장소 nginx 설정(`nginx/xetra/xetra_http.conf`, `nginx/testbed/default.conf`)에 이미 들어 있다. 다만 실제 서버에 그 설정이 적용되기 전이거나, 앞단(CloudFront 등)이 헤더를 넘기지 않으면 비어 있다 (예: Authorization 헤더가 안 넘어오면 `token_header`가 빈 값)

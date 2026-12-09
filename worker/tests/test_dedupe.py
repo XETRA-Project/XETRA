@@ -53,6 +53,11 @@ def request(path, **extra):
     return row
 
 
+def admin_hit(path):
+    # nginx가 /backup-admin/ 밑 요청에 찍는 미끼 표시 (R-090은 2026-12-09부터 주소 대신 이것을 봄)
+    return detect.rc.prepare(request(path, status=403, raw={"bait_id": "admin-1", "bait_event": "path_hit"}))
+
+
 def test_decoy_rules_have_ten_minute_dedupe():
     for name in ("xetra_r090_decoy_path", "xetra_r091_bait_path", "xetra_r092_honeytoken_reuse"):
         assert rule(name).dedupe == 600
@@ -64,11 +69,11 @@ def test_first_request_writes_evidence_then_skips_within_window():
     r = rule("xetra_r090_decoy_path")
     rules = detect.Rules([r], [])
     cur = Cursor(written=False)
-    assert detect._detect_row(cur, rules, request("/backup-admin/zz1")) == 1
+    assert detect._detect_row(cur, rules, admin_hit("/backup-admin/zz1")) == 1
     params = next(p for s, p in cur.calls if s == detect.INSERT_SQL)
     assert params["matched"].obj == {"field": "path", "value": "/backup-admin/zz1"}   # 미끼 주소 표시는 그대로
     cur = Cursor(written=True)        # 10분 안에 같은 룰·같은 IP 근거가 이미 있음
-    assert detect._detect_row(cur, rules, request("/backup-admin/zz2")) == 0
+    assert detect._detect_row(cur, rules, admin_hit("/backup-admin/zz2")) == 0
     check = next(p for s, p in cur.calls if s.startswith("SELECT id FROM detections"))
     assert check[0] == "xetra_r090_decoy_path" and (NOW - check[2]).total_seconds() == 600
 
@@ -76,10 +81,10 @@ def test_first_request_writes_evidence_then_skips_within_window():
 def test_every_decoy_path_goes_to_ledger_of_kept_evidence():
     rules = detect.Rules([rule("xetra_r090_decoy_path")], [])
     cur = Cursor(written=False)       # 첫 요청: 근거를 쓰고 그 근거 밑에 주소를 남김
-    detect._detect_row(cur, rules, request("/backup-admin/zz1"))
+    detect._detect_row(cur, rules, admin_hit("/backup-admin/zz1"))
     assert cur.ledger() == [{"detection_id": NEW, "path": "/backup-admin/zz1", "time": NOW}]
     cur = Cursor(written=True)        # 10분 안의 다음 요청: 근거는 안 쓰지만 주소는 이미 쓴 근거 밑에 남김
-    detect._detect_row(cur, rules, request("/backup-admin/zz2"))
+    detect._detect_row(cur, rules, admin_hit("/backup-admin/zz2"))
     assert not any(s == detect.INSERT_SQL for s, _ in cur.calls)
     assert cur.ledger() == [{"detection_id": KEPT, "path": "/backup-admin/zz2", "time": NOW}]
     assert "ON CONFLICT (detection_id, path) DO UPDATE SET hits = decoy_hits.hits + 1" in detect.DECOY_HIT_SQL
@@ -114,3 +119,11 @@ def test_bait_mark_rule_with_matched_field_still_fills_ledger():
         detect._detect_row(cur, rules, detect.rc.prepare(request("/backup-admin/zz9", status=403,
                                                                  raw={"bait_id": "admin-1", "bait_event": "path_hit"})))
         assert cur.ledger() == [{"detection_id": kept, "path": "/backup-admin/zz9", "time": NOW}]
+
+
+def test_bait_path_without_mark_is_not_evidence():
+    # 표시가 없으면(미끼 표시를 안 남기는 nginx) 주소가 같아도 근거를 안 씀. 미끼 주소는 nginx 설정에만 둠
+    cur = Cursor(written=False)
+    assert detect._detect_row(cur, detect.Rules([rule("xetra_r090_decoy_path")], []),
+                              detect.rc.prepare(request("/backup-admin/zz1", status=403))) == 0
+    assert cur.ledger() == []

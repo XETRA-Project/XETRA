@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 
 import pytest
@@ -51,7 +52,8 @@ def test_skeleton_decoy(rules):
 
 
 def test_bait_path_is_contact(rules):
-    hits = dict((r.name, r) for r, _ in detect.match_row(rules, row(path="/internal/diag-7f3a/status")))
+    hit = rc.prepare(row(path="/internal/diag-7f3a/status", raw={"bait_id": "diag-1", "bait_event": "path_hit"}))
+    hits = dict((r.name, r) for r, _ in detect.match_row(rules, hit))
     assert hits["xetra_r091_bait_path"].meta == ("decoy", "decoy", "weak")
 
 
@@ -158,10 +160,12 @@ def test_marker_batch_ignores_normal_browser(rules):
 # ---- D-11 업무 산출물 체인 디코이 (2026-12-09, R-095): 역할표 → 403 안내 → 역할 머리글 위조 → 공지 속 토큰
 
 def test_ops_chain_rules(rules):
-    hits = {x.name: x for x, _ in detect.match_row(rules, row(path="/internal/ops/announcements", status=403))}
+    denied = row(path="/internal/ops/announcements", status=403, raw={"bait_id": "ops-1", "bait_event": "path_hit"})
+    hits = {x.name: x for x, _ in detect.match_row(rules, rc.prepare(denied))}
     assert hits["xetra_r095_ops_path"].meta == ("decoy", "decoy", "weak")
     assert "xetra_r095_role_denied" in hits and hits["xetra_r095_role_denied"].meta is None   # 재료
-    forged = row(path="/internal/ops/announcements", status=200, raw={"ops_role": "staff"})
+    forged = row(path="/internal/ops/announcements", status=200,
+                 raw={"ops_role": "staff", "bait_id": "token-3", "bait_event": "token_issued"})
     hits = {x.name: x for x, _ in detect.match_row(rules, rc.prepare(forged))}
     assert hits["xetra_r095_role_forged"].meta == ("rule", "web_attack", "medium")   # 2단계 판정의 공격 행동
     assert "xetra_r092_token_issued" in hits                                         # 공지 속 토큰(token-3) 발급 재료
@@ -197,9 +201,67 @@ def test_matched_field_keeps_path_when_rule_reads_bait_mark():
         rule({**doc, "xetra": {"signal": "공격 증거", "matched_field": "path, query"}})
 
 
-def test_real_rules_do_not_use_matched_field_yet(rules):
-    # 이번에는 엔진만 준비. 미끼 룰 전환(R-090~092, R-095)은 테스트베드 nginx가 미끼 표시를 다 남긴 뒤 따로
-    assert [r.name for r in rules.singles if r.matched_field] == []
+BAIT_RULES = ("xetra_r090_decoy_path", "xetra_r091_root_page", "xetra_r091_bait_path",
+              "xetra_r092_token_issued", "xetra_r095_ops_path")
+
+# nginx(테스트베드 PR #25, nginx/xetra/xetra_http.conf)가 실제로 찍은 표시: 주소, 응답 코드, bait_event, bait_id, 열쇠
+NGINX_MARKS = [
+    ("/", 200, "note_served", "note-1", 0),
+    ("/robots.txt", 200, "robots_served", "robots-1", 0),
+    ("/backup-admin/", 403, "path_hit", "admin-1", 0),
+    ("/BACKUP-ADMIN/x", 200, "path_hit", "admin-1", 0),
+    ("/backup-admin/x", 403, "token_reused", "admin-1", 1),
+    ("/internal/diag-7f3a/status", 200, "path_hit", "diag-1", 0),
+    ("/internal/diag-7f3a/token", 200, "token_issued", "token-1", 0),
+    ("/internal/diag-7f3a/users", 200, "token_reused", "diag-1", 1),
+    ("/internal/diag-7f3a/nope", 404, "path_hit", "diag-1", 0),
+    ("/assets/runtime-config.js", 200, "token_issued", "token-2", 0),
+    ("/internal/ops/announcements", 403, "path_hit", "ops-1", 0),
+    ("/internal/ops/announcements", 200, "token_issued", "token-3", 0),
+    ("/internal/ops/other", 404, "path_hit", "ops-1", 0),
+    ("/internal/pkg/simple/", 401, "path_hit", "pkg-1", 0),
+    ("/internal/pkg/simple/", 200, "token_reused", "pkg-1", 1),
+    ("/rest/basket/1", 200, "token_reused", "token-1", 1),
+    ("/backup-admins", 200, "", "", 0),
+]
+
+
+def old_path_rules(path, status):
+    # 2026-12-09 전까지 주소로 보던 조건 (바꾼 뒤와 같은지 비교용)
+    got = set()
+    if re.match(r"(?i)^/backup-admin(/|$)", path): got.add("xetra_r090_decoy_path")
+    if path == "/" and status == 200: got.add("xetra_r091_root_page")
+    if re.match(r"(?i)^/internal/diag-7f3a(/|$)", path): got.add("xetra_r091_bait_path")
+    if status == 200 and re.match(r"(?i)^/(internal/diag-7f3a/token|assets/runtime-config\.js|internal/ops/announcements)$", path):
+        got.add("xetra_r092_token_issued")
+    if re.match(r"(?i)^/internal/(ops|pkg)(/|$)", path): got.add("xetra_r095_ops_path")
+    return got
+
+
+def test_bait_rules_read_marks_same_as_old_path_rules(rules):
+    # 미끼 룰은 주소 대신 nginx 미끼 표시를 봄 (2026-12-09). 열쇠 없는 요청은 주소로 보던 때와 결과가 같음
+    for path, status, event, bait_id, token in NGINX_MARKS:
+        r = rc.prepare(row(path=path, status=status, used_bait_token=token,
+                           raw={"bait_event": event, "bait_id": bait_id}))
+        got = {x.name for x, _ in detect.match_row(rules, r)} & set(BAIT_RULES)
+        assert got == old_path_rules(path, status), path
+
+
+def test_bait_rules_need_marks(rules):
+    # 표시가 없는 줄(미끼 표시를 안 남기는 nginx, 1·2·3차 로그)은 주소가 같아도 안 걸림
+    for path, status, *_ in NGINX_MARKS:
+        got = {x.name for x, _ in detect.match_row(rules, rc.prepare(row(path=path, status=status)))}
+        assert not got & set(BAIT_RULES), path
+
+
+def test_bait_rules_keep_path_as_evidence(rules):
+    # 근거에는 지금처럼 주소를 남김: 미끼 주소 장부(decoy_hits)·사건 API·화면의 미끼 표시가 matched.field = path를 봄
+    by_name = {r.name: r for r in rules.singles}
+    assert {r.name for r in rules.singles if r.matched_field} == set(BAIT_RULES) - {"xetra_r091_root_page"}
+    hit = rc.prepare(row(path="/internal/pkg/simple/", status=401, raw={"bait_event": "path_hit", "bait_id": "pkg-1"}))
+    assert by_name["xetra_r095_ops_path"].match(hit) == {"field": "path", "value": "/internal/pkg/simple/"}
+    root = rc.prepare(row(raw={"bait_event": "note_served", "bait_id": "note-1"}))
+    assert by_name["xetra_r091_root_page"].match(root) == {"field": "method", "value": "GET"}   # 전과 같음 (재료)
 
 def test_ops_chain_ignores_normal_browser(rules):
     for r in [row(path="/assets/runtime-config.js"), row(path="/rest/basket/1"), row(raw={"ops_role": ""})]:

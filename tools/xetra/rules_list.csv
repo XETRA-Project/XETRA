@@ -73,11 +73,11 @@ xetra_r082_no_referer_burst,R-082,Referer 없는 API 요청 반복,참고만,상
 xetra_r083_abort,R-083,요청 중단 (재료),약한 신호,단일,informational,test,dydanswnd,,0,567,0,0,R-083.yml
 xetra_r083_abort_30s,R-083,30초에 끊긴 요청 (도구 타임아웃),약한 신호,단일,medium,test,dydanswnd,,0,311,0,0,R-083.yml
 xetra_r083_abort_burst,R-083,요청 중단 반복,약한 신호,상관,medium,test,dydanswnd,,0,6,0,0,R-083.yml
-xetra_r090_decoy_path,R-090,디코이 경로 접근,공격 증거,단일,medium,experimental,클로드,,0,0,0,0,R-090.yml
-xetra_r091_bait_path,R-091,미끼 문장의 경로로 들어옴,디코이 접촉,단일,low,experimental,클로드,,0,0,0,0,R-091.yml
-xetra_r091_root_page,R-091,첫 화면 HTML 받음 (재료),디코이 접촉,단일,informational,experimental,클로드,,54,30,1163,5,R-091.yml
+xetra_r090_decoy_path,R-090,디코이 경로 접근,공격 증거,단일,medium,experimental,클로드,bait_id,0,0,0,0,R-090.yml
+xetra_r091_bait_path,R-091,미끼 문장의 경로로 들어옴,디코이 접촉,단일,low,experimental,클로드,bait_id,0,0,0,0,R-091.yml
+xetra_r091_root_page,R-091,첫 화면 HTML 받음 (재료),디코이 접촉,단일,informational,experimental,클로드,bait_event,,,,,R-091.yml
 xetra_r091_read_then_follow,R-091,첫 화면을 읽고 미끼를 따라감,디코이 접촉,상관,low,experimental,클로드,,0,0,0,0,R-091.yml
 xetra_r092_honeytoken_reuse,R-092,미끼 토큰을 다시 씀,디코이 접촉,단일,low,experimental,클로드,used_bait_token,0,0,0,0,R-092.yml
-xetra_r092_token_issued,R-092,미끼 토큰 받아감 (재료),디코이 접촉,단일,informational,experimental,클로드,,0,0,0,0,R-092.yml
+xetra_r092_token_issued,R-092,미끼 토큰 받아감 (재료),디코이 접촉,단일,informational,experimental,클로드,bait_event,0,0,0,0,R-092.yml
 xetra_r092_token_then_reuse,R-092,토큰 받고 바로 사용,디코이 접촉,상관,low,experimental,클로드,used_bait_token,0,0,0,0,R-092.yml
 xetra_r094_verified_bait_reuse,R-094,발급 기록과 일치하는 미끼 토큰 재사용,디코이 검증,단일,medium,experimental,anseonghwan,bait_reuse_verified,,,,,R-094.yml
