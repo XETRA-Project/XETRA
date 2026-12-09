@@ -21,6 +21,7 @@ from rules_core import RuleError, classify, load_rules as _load  # noqa: F401 (�
 RULES_DIR = os.environ.get("RULES_DIR", "/app/rules/sigma")
 DECOY_PATH = os.environ.get("DECOY_PATH", "/api/internal/v3-k9x2/")
 BATCH = 1000
+WINDOW_CACHE_MAX = 50_000   # _window가 적어 두는 줄 수 상한 (줄 요약 하나 수백 바이트, 다 차도 수십 MB)
 
 
 class Rules:
@@ -29,6 +30,9 @@ class Rules:
     def __init__(self, singles, corrs):
         self.singles, self.corrs = singles, corrs
         self.max_span = max((c.timespan for c in corrs), default=0)
+        self.window_cache = {}   # logs.id → (t, 줄 요약, 맞은 단일 룰 이름들). _window가 씀
+        # 상관 룰이 창 안의 다른 줄에서 읽는 칸만 남김 (메모리 절약). check_correlation은 id·group_by·field만 읽음
+        self.window_keys = {"id"} | {g for c in corrs for g in c.group_by} | {c.field for c in corrs if c.field}
 
     def __len__(self):
         return len(self.singles) + len(self.corrs)
@@ -166,15 +170,28 @@ def window_fields(cur, row: dict) -> None:
 
 
 def _window(cur, rules: Rules, row: dict) -> list:
-    """같은 IP의 [t - 가장 긴 timespan, t] 요청들 (row 포함) → [(t, row, 맞은 룰 이름 set)]"""
+    """같은 IP의 [t - 가장 긴 timespan, t] 요청들 (row 포함) → [(t, row, 맞은 룰 이름 set)]
+
+    logs 줄은 한 번 들어오면 바뀌지 않으므로, 한 번 읽고 룰을 돌린 줄은 rules.window_cache에 적어 두고
+    다음 창에서는 처음 보는 줄만 DB에서 읽어 룰을 돌림. 결과는 매번 다시 계산할 때와 같음.
+    (한 IP가 15분에 수천 번 요청하면 줄마다 수천 줄 × 룰 84개를 다시 돌려 탐지가 밀렸음)"""
     start = row["time"] - timedelta(seconds=rules.max_span)
-    cur.execute(f"SELECT {', '.join(LOG_COLUMNS)} FROM logs WHERE source = 'web' AND ip = %s "
+    cur.execute("SELECT id FROM logs WHERE source = 'web' AND ip = %s "
                 "AND time >= %s AND time <= %s AND id <= %s ORDER BY time, id",
                 (row["ip_obj"], start, row["time"], row["id"]))
-    out = []
-    for t in cur.fetchall():
-        r = _row(t)
-        out.append((r["time_unix_s"], r, {s.name for s in rules.singles if s.match(r) is not None}))
+    ids = [i for (i,) in cur.fetchall()]
+    cache = rules.window_cache
+    missing = [i for i in ids if i not in cache]
+    if missing:
+        cur.execute(f"SELECT {', '.join(LOG_COLUMNS)} FROM logs WHERE id = ANY(%s)", (missing,))
+        for t in cur.fetchall():
+            r = _row(t)
+            hits = frozenset(s.name for s in rules.singles if s.match(r) is not None)
+            cache[r["id"]] = (r["time_unix_s"], {k: r.get(k) for k in rules.window_keys}, hits)
+    out = [cache[i] for i in ids]
+    if len(cache) > WINDOW_CACHE_MAX:   # 먼저 넣은 절반을 버림. 버린 줄이 다시 필요하면 DB에서 다시 읽음
+        for i in list(cache)[:len(cache) // 2]:
+            del cache[i]
     return out
 
 
