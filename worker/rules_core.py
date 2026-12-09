@@ -60,7 +60,8 @@ def secs(s) -> int:
 
 # ---------------------------------------------------------------- 요청 한 줄 준비
 
-RAW_FIELDS = ("ops_role",)   # D-11 역할 머리글 X-Ops-Role 원문 (2026-12-09)
+RAW_FIELDS = ("ops_role",     # D-11 역할 머리글 X-Ops-Role 원문 (2026-12-09)
+              "bait_id", "bait_event")   # 미끼 표시: 어느 미끼인지, 무슨 일인지 (2026-12-09, CONTRACTS.md 3절)
 
 
 def prepare(r: dict) -> dict:
@@ -381,6 +382,7 @@ class Rule:
     selections: dict = field(repr=False)
     condition: object = field(repr=False)
     dedupe: int = 0         # xetra.dedupe(초): 같은 IP로 이 시간 안에 쓴 근거가 있으면 다시 쓰지 않음. 0 = 요청마다
+    matched_field: str = "" # xetra.matched_field: 근거(matched)에 남길 칸. 빈 값 = 맞은 조건의 첫 칸 (CONTRACTS.md 4절)
 
     @property
     def detector(self):
@@ -399,11 +401,18 @@ class Rule:
         hits = {n: s.match(row) for n, s in self.selections.items()}
         if not self.condition({n: h is not None for n, h in hits.items()}):
             return None
+        if self.matched_field:   # 룰이 무엇을 보고 맞았든 근거에는 이 칸 (예: 미끼 표시로 걸려도 주소를 남김)
+            return {"field": self.matched_field, "value": _plain(row.get(self.matched_field))}
         for n, h in hits.items():
             if h is not None and not n.startswith("filter"):
                 f, v = h
-                return {"field": f, "value": v if isinstance(v, (bool, int, float)) or v is None else str(v)}
+                return {"field": f, "value": _plain(v)}
         return {"field": "", "value": None}
+
+
+def _plain(v):
+    """matched.value: 숫자·참거짓·None은 그대로, 나머지는 문자열"""
+    return v if isinstance(v, (bool, int, float)) or v is None else str(v)
 
 
 @dataclass
@@ -445,8 +454,11 @@ def from_dict(doc: dict):
     if not cond or not det:
         raise RuleError(f"{name}: detection/condition이 없음")
     sels = {k: compile_selection(v) for k, v in det.items()}
+    mf = xetra.get("matched_field") or ""
+    if mf and not re.fullmatch(r"[a-z_]+", str(mf)):
+        raise RuleError(f"{name}: matched_field는 필드 이름 하나: {mf!r}")
     return Rule(name, _title(doc, xetra), xetra.get("signal", ""), level, meta, sels,
-                compile_condition(cond, list(sels)), secs(xetra["dedupe"]) if xetra.get("dedupe") else 0)
+                compile_condition(cond, list(sels)), secs(xetra["dedupe"]) if xetra.get("dedupe") else 0, str(mf))
 
 
 def load_rules(rules_dir: str):

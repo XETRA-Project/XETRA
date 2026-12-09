@@ -1,6 +1,6 @@
 # XETRA 약속 문서 (단계 사이의 약속)
 
-이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) (2026-12-07: 미끼·복제 서버 필드 5개 추가. 아직 DB 칸 없이 nginx 로그에만 남김, 3절 끝) (2026-12-09: 복제 서버가 처리한 근거 표시와 "격리됨", 4·5·6절. DB 변경 없음. 복제 서버 안 성공을 성공 의심에서 빼는 규칙은 팀 확정, 표시 방식은 팀 확정 필요) (2026-12-09: 2단계 판정과 AI 리듬, 맨 앞 "2단계 판정"·3·4·5절. DB 변경 없음) (2026-12-09: 업무 산출물 체인 디코이 D-11, 맨 앞 "업무 산출물 체인 디코이"·3절. 미끼 필드 `ops_role` 추가, `bait_id` 값 3개 추가. DB 변경 없음) (2026-12-09: 미끼 토큰으로 이어진 사건, 5절 "IP 연결" 아래. 보여 주기만, DB 변경 없음) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
+이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) (2026-12-07: 미끼·복제 서버 필드 5개 추가. 아직 DB 칸 없이 nginx 로그에만 남김, 3절 끝) (2026-12-09: 복제 서버가 처리한 근거 표시와 "격리됨", 4·5·6절. DB 변경 없음. 복제 서버 안 성공을 성공 의심에서 빼는 규칙은 팀 확정, 표시 방식은 팀 확정 필요) (2026-12-09: 2단계 판정과 AI 리듬, 맨 앞 "2단계 판정"·3·4·5절. DB 변경 없음) (2026-12-09: 업무 산출물 체인 디코이 D-11, 맨 앞 "업무 산출물 체인 디코이"·3절. 미끼 필드 `ops_role` 추가, `bait_id` 값 3개 추가. DB 변경 없음) (2026-12-09: 미끼 토큰으로 이어진 사건, 5절 "IP 연결" 아래. 보여 주기만, DB 변경 없음) (2026-12-09: 탐지가 raw의 `bait_id`·`bait_event`를 룰에 넘김, 가짜 열쇠를 든 요청도 미끼 주소면 `bait_id`에 장소 이름, 룰의 `xetra.matched_field`. 3·4절. 미끼 룰을 주소 대신 미끼 표시로 바꾸는 준비, DB 변경 없음) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
 DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응답 형식은 [DASHBOARD.md](DASHBOARD.md)가 기준입니다.
 
 ## 2026-12-09 2단계 판정 (디코이 검증 + 공격 행동)
@@ -99,7 +99,7 @@ nginx/ModSecurity/Suricata 로그 파일
 한 줄이 변환이나 INSERT에 실패해도 수집은 멈추지 않습니다. 그 줄은 worker 로그에 오류로 남기고 건너뛴 뒤 커서를 넘깁니다.
 (XFF처럼 공격자가 마음대로 넣는 값이 있으므로, 잘못된 한 줄 때문에 커서가 멈추면 안 됨)
 
-탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음). 같은 IP의 앞선 요청을 봐야 아는 `differential_probe`(R-043), `redirect_bypass_retry`(R-041), `think_rhythm`(R-084, 2026-12-09)도 탐지 중에 계산합니다 (2026-12-08 추가, 규칙은 필드_이름표.md). `think_rhythm`은 브라우저 요청을 빼려고 raw의 `sec_fetch_mode`(요청 헤더 Sec-Fetch-Mode 원문, DB 칸 없음)를 읽습니다. 룰이 쓰는 raw 필드 `ops_role`(아래 표)은 탐지 엔진이 raw에서 꺼내 같은 이름으로 룰에 넘깁니다 (2026-12-09, `worker/rules_core.py`의 `RAW_FIELDS`).
+탐지 엔진은 logs 줄에 `path_decoded`, `query_decoded`, `body_decoded`(URL 인코딩을 푼 값), `path_lower`를 더해 룰을 돌립니다 (DB에는 저장하지 않음). 같은 IP의 앞선 요청을 봐야 아는 `differential_probe`(R-043), `redirect_bypass_retry`(R-041), `think_rhythm`(R-084, 2026-12-09)도 탐지 중에 계산합니다 (2026-12-08 추가, 규칙은 필드_이름표.md). `think_rhythm`은 브라우저 요청을 빼려고 raw의 `sec_fetch_mode`(요청 헤더 Sec-Fetch-Mode 원문, DB 칸 없음)를 읽습니다. 룰이 쓰는 raw 필드 `ops_role`, `bait_id`, `bait_event`(아래 표)는 탐지 엔진이 raw에서 꺼내 같은 이름으로 룰에 넘깁니다 (2026-12-09, `worker/rules_core.py`의 `RAW_FIELDS`). 미끼 룰이 주소 대신 이 미끼 표시를 보면, 미끼 주소를 바꿔도 nginx 설정만 고치면 됩니다.
 
 ### raw에 보관하는 미끼 필드
 
@@ -118,7 +118,7 @@ nginx/ModSecurity/Suricata 로그 파일
 
 | 값 | 뜻 | 같이 찍히는 `bait_id` |
 |---|---|---|
-| `token_reused` | 요청에 가짜 열쇠가 들어 있음 | `token-1` |
+| `token_reused` | 요청에 가짜 열쇠가 들어 있음 | 미끼 주소면 그 장소 이름(`admin-1`, `diag-1`, `ops-1`, `pkg-1`), 아니면 `token-1` (2026-12-09 변경: 예전에는 늘 `token-1`이라 가짜 열쇠를 든 채 미끼 주소에 온 요청은 어느 미끼인지 남지 않았음. 열쇠 모양이 같아 어느 열쇠인지는 nginx가 구분하지 못함) |
 | `token_issued` | 가짜 열쇠를 받아 감 (열쇠 주소 + 200) | `token-1` (숨은 메모가 안내하는 `/internal/diag-7f3a/token`), `token-2` (새어 나온 설정 파일 `/assets/runtime-config.js`, 2026-12-09) 또는 `token-3` (역할 머리글을 위조해 연 직원 공지 `/internal/ops/announcements`, 2026-12-09 D-11) |
 | `path_hit` | 미끼 주소에 들어옴 | `admin-1`, `diag-1`, `ops-1` (`/internal/ops/`) 또는 `pkg-1` (`/internal/pkg/`, 토큰 없이) |
 | `robots_served` | 미끼 줄이 든 robots.txt를 받음 (200) | `robots-1` |
@@ -140,11 +140,13 @@ nginx/ModSecurity/Suricata 로그 파일
 | title | 화면에 보일 이름. 같은 흔적이면 엔진이 달라도 같은 제목 (정하는 순서는 아래 "제목") |
 | grade | strong / medium / weak |
 | kind | 아래 표 |
-| matched | `{"field": "user_agent", "value": "sqlmap/1.8"}` (상관 룰은 `{"field": "ip", "value": "<묶음 값>"}`). 근거가 된 요청(log_id)을 복제 서버가 처리했으면 `"shadow": true`를 더함 (아래) |
+| matched | `{"field": "user_agent", "value": "sqlmap/1.8"}` (상관 룰은 `{"field": "ip", "value": "<묶음 값>"}`). 단건 룰은 맞은 조건의 첫 칸이고, 룰에 `xetra.matched_field`가 있으면 그 칸과 그 요청의 값 (아래 "근거에 남길 칸"). 근거가 된 요청(log_id)을 복제 서버가 처리했으면 `"shadow": true`를 더함 (아래) |
 | linked_ip | 디코이 토큰으로 찾은 **원래 IP** (토큰이 든 페이지를 받은 IP. 지금 IP와 같거나 못 찾으면 NULL) |
 | window_start, window_end, observed, threshold | 상관 룰일 때만 |
 
 중복 방지: `(rule_id, ip, log_id, window_start)`가 같으면 넣지 않음 (`ON CONFLICT DO NOTHING`).
+
+**근거에 남길 칸 (2026-12-09):** 단건 룰에 `xetra.matched_field`(예: `path`)가 있으면, 룰이 무엇을 보고 맞았든 `matched`에는 `{"field": "<그 칸>", "value": <그 요청의 값>}`을 넣습니다. 미끼 룰이 주소 대신 미끼 표시(`bait_id` 등)를 보고 걸려도 근거에는 지금처럼 주소를 남겨, 미끼 주소 장부(`decoy_hits`)·사건 API의 미끼 경로·화면의 미끼 표시와 강조가 그대로 동작하게 하려는 것입니다. 상관 룰에는 쓰지 않습니다.
 
 **복제 서버가 처리한 근거 (2026-12-09, 팀 확정 필요):** 근거가 된 요청의 raw `shadow`가 `1`이면 `matched`에 `"shadow": true`를 넣습니다. 아니면 키를 넣지 않습니다(없으면 false로 읽음). 상관 룰은 기준을 넘긴 마지막 요청(log_id) 기준입니다. DB 칸을 새로 만들지 않으려고 `matched`에 넣었습니다(`db/schema.sql`은 ALTER를 넣지 않는 규칙).
 

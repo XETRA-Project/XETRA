@@ -173,6 +173,34 @@ def test_ops_role_comes_from_raw_or_log_line():
     assert rc.prepare(row())["ops_role"] is None
 
 
+
+def test_bait_marks_come_from_raw_or_log_line():
+    # 미끼 표시(bait_id·bait_event)는 DB에 칸이 없어 raw에서 꺼냄. 로그 파일 줄은 맨 위에 있음 (CONTRACTS.md 3절)
+    r = rc.prepare(row(path="/backup-admin/x", status=403, raw={"bait_id": "admin-1", "bait_event": "path_hit"}))
+    assert (r["bait_id"], r["bait_event"]) == ("admin-1", "path_hit")
+    r = rc.prepare({**row(), "bait_id": "note-1", "bait_event": "note_served", "raw": {"bait_id": "x"}})
+    assert (r["bait_id"], r["bait_event"]) == ("note-1", "note_served")
+    r = rc.prepare(row())
+    assert (r["bait_id"], r["bait_event"]) == (None, None)
+
+
+def test_matched_field_keeps_path_when_rule_reads_bait_mark():
+    # 미끼 표시로 걸려도 근거에는 주소를 남김: 장부(decoy_hits)·사건 화면의 미끼 경로가 matched.field = path를 봄
+    doc = {"detection": {"selection": {"bait_id": "admin-1"}, "condition": "selection"}}
+    hit = row(path="/backup-admin/zz1", status=403, raw={"bait_id": "admin-1"})
+    assert rule(doc).match(rc.prepare(hit)) == {"field": "bait_id", "value": "admin-1"}
+    r = rule({**doc, "xetra": {"signal": "공격 증거", "matched_field": "path"}})
+    assert r.matched_field == "path"
+    assert r.match(rc.prepare(hit)) == {"field": "path", "value": "/backup-admin/zz1"}
+    assert r.match(rc.prepare(row(path="/backup-admin/zz1", raw={}))) is None   # 표시가 없으면 주소가 같아도 안 걸림
+    with pytest.raises(rc.RuleError):
+        rule({**doc, "xetra": {"signal": "공격 증거", "matched_field": "path, query"}})
+
+
+def test_real_rules_do_not_use_matched_field_yet(rules):
+    # 이번에는 엔진만 준비. 미끼 룰 전환(R-090~092, R-095)은 테스트베드 nginx가 미끼 표시를 다 남긴 뒤 따로
+    assert [r.name for r in rules.singles if r.matched_field] == []
+
 def test_ops_chain_ignores_normal_browser(rules):
     for r in [row(path="/assets/runtime-config.js"), row(path="/rest/basket/1"), row(raw={"ops_role": ""})]:
         assert not [x.name for x, _ in detect.match_row(rules, rc.prepare(r)) if "r095" in x.name and x.meta]
