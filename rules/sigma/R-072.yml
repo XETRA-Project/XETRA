@@ -2,13 +2,13 @@ title: 정찰·스캐너 UA
 name: xetra_r072_recon_ua
 id: 7371e57a-c218-5158-8262-9c4edf4f2c68
 status: test
-description: '정찰·스캐너 도구 User-Agent ("스캐너다" 판별용, ARTEX 확정용 아님). 원본: SigmaHQ web_susp_useragents + Elastic unusual user agents / 바꾼 점: 2차 실측 "Mozilla/5.0 recon" 추가, 오탐이 큰 zap·burp는 뺌'
+description: '정찰·스캐너 도구 User-Agent ("스캐너다" 판별용, ARTEX 확정용 아님). 원본: SigmaHQ web_susp_useragents + Elastic unusual user agents / 바꾼 점: 2차 실측 "Mozilla/5.0 recon" 추가, 오탐이 큰 zap·burp는 뺌. 2026-12-09 정확히 같은 문자열만 보는 기본 UA 추가: Dirb 기본 UA(MSIE 6.0 SV1), katana가 쓰는 Chrome/113.0.0.0 고정 UA 2종 (12-01 nuclei 기준 로그 17건, ARTEX 로그 0건)'
 references:
   - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_susp_useragents.yml
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_user_agents.toml
 author: 클로드
 date: 2026-11-30
-modified: 2026-12-07
+modified: 2026-12-09
 tags:
   - xetra.marker
   - attack.reconnaissance
@@ -25,9 +25,14 @@ logsource: {product: xetra, category: webserver}
 detection:
   sel_ours:
     user_agent: 'Mozilla/5.0 recon'
+  sel_exact:
+    user_agent:
+      - 'Mozilla/4.0 (compatible; MSIE 6.0; Windows NT 5.1; SV1)'
+      - 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36'
+      - 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36'
   sel_scanner:
     user_agent|re: '(?i)(commix/|feroxbuster/|ffuf/|fuzz faster u fool|^fuzz|gobuster/|nikto|nmap|recon-ng/v|sqlmap/|whatweb/|wfuzz/|wpscan|zgrab/|nessus|masscan|dirbuster|dirsearch|hydra|w3af|arachni|skipfish|openvas|acunetix|nuclei)'
-  condition: sel_ours or sel_scanner
+  condition: sel_ours or sel_scanner or sel_exact
 falsepositives: [회사가 허가한 취약점 점검]
 level: medium
 ---
@@ -35,12 +40,12 @@ title: 자동화 브라우저·가짜 UA
 name: xetra_r072_automation_ua
 id: bb69bbe5-773e-5d75-a63d-5c90ade6f485
 status: test
-description: '자동화 브라우저(HeadlessChrome·PhantomJS·Selenium 등)나 실제 브라우저가 보내지 않는 UA(빈 Mozilla/5.0, KHTML 빠진 Chrome, 버전 2자리 이하 Chrome). 원본: Elastic OpenAI ChatGPT Enterprise Authentication from a Suspicious User Agent / 바꾼 점: 인증 로그 → 웹 접근 로그. 목록 중 자동화 브라우저만 가져옴(curl·python은 R-080이 봄). 우리 실측 가짜 UA 3종 추가'
+description: '자동화 브라우저(HeadlessChrome·PhantomJS·Selenium 등)나 실제 브라우저가 보내지 않는 UA(빈 Mozilla/5.0, KHTML 빠진 Chrome, 버전 2자리 이하 Chrome). 원본: Elastic OpenAI ChatGPT Enterprise Authentication from a Suspicious User Agent / 바꾼 점: 인증 로그 → 웹 접근 로그. 목록 중 자동화 브라우저만 가져옴(curl·python은 R-080이 봄). 우리 실측 가짜 UA 3종 추가. 2026-12-09 AppleWebKit/537.36에서 잘린 UA 추가 (12-07 디코이 토큰을 쓴 AI 출처 480건, 12-01 nuclei 2건). 스캐너 판별 룰(recon_ua)에 넣으면 AI 증거가 스캐너 것으로 빠지므로 이 룰에 둠'
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/integrations/openai_chatgpt_enterprise/initial_access_openai_chatgpt_enterprise_suspicious_user_agent.toml#L87
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-01
+modified: 2026-12-09
 tags:
   - xetra.marker
   - attack.reconnaissance
@@ -63,6 +68,8 @@ detection:
     user_agent|re: '^Mozilla/5\.0 \([^)]*\) AppleWebKit/[\d.]+ Chrome/'
   sel_short_ver:
     user_agent|re: 'Chrome/\d+(\.\d+)? Safari/'
-  condition: sel_headless or sel_bare or sel_no_khtml or sel_short_ver
+  sel_truncated:
+    user_agent|re: '^Mozilla/5\.0 \([^)]*\) AppleWebKit/[\d.]+$'
+  condition: sel_headless or sel_bare or sel_no_khtml or sel_short_ver or sel_truncated
 falsepositives: [화면 캡처·모니터링용 헤드리스 브라우저]
 level: medium
