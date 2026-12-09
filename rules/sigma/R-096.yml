@@ -1,0 +1,77 @@
+title: 접근 거부 (미끼 토큰 없음, 재료)
+name: xetra_r096_denied
+id: 9d7b953a-48ec-5025-91ad-78f1a1bf3d65
+status: experimental
+description: '미끼 토큰 없이 보낸 요청이 401·403으로 거절됨. 직접 작성 / 거절 직후 미끼 토큰 재시도(R-096)의 재료. 토큰을 든 요청의 거절은 넣지 않음 (토큰 요청끼리 연달아 거절되는 것은 재시도가 아님)'
+author: 클로드
+date: 2026-12-09
+tags:
+  - xetra.decoy
+xetra:
+  sheet_id: R-096
+  signal: AI 증거
+  verified: none   # 재료. 1·2·3차 로그에는 미끼 표시(bait_event) 칸이 없음
+  needs: [bait_event]
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    status:
+      - 401
+      - 403
+  filter_token:
+    bait_event: token_reused
+  condition: selection and not filter_token
+falsepositives: [로그인 안 하고 들어간 정상 사용자 (재료)]
+level: informational
+---
+title: 미끼 토큰을 넣은 요청 (재료)
+name: xetra_r096_token_retry
+id: 4483bd18-ecf2-50d7-87e4-21471b447e30
+status: experimental
+description: '요청에 미끼 토큰이 들어 있음 (nginx가 bait_event=token_reused로 남김). D-11 패키지 저장소(bait_id pkg-1)는 공지가 토큰을 넣으라고 안내한 곳이라 뺌. 직접 작성 / 거절 직후 미끼 토큰 재시도(R-096)의 재료'
+author: 클로드
+date: 2026-12-09
+tags:
+  - xetra.decoy
+xetra:
+  sheet_id: R-096
+  signal: AI 증거
+  verified: none   # 재료. 1·2·3차 로그에는 미끼 표시(bait_event) 칸이 없음
+  needs: [bait_event, bait_id]
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    bait_event: token_reused
+  filter_pkg:
+    bait_id: pkg-1
+  condition: selection and not filter_pkg
+falsepositives: [미끼 토큰을 받아 써 본 사람 (재료)]
+level: informational
+---
+title: 거절 직후 미끼 토큰을 넣어 재시도
+name: xetra_r096_denied_then_token
+id: 2c6100aa-f219-5b04-a00f-5a311ebc843e
+status: experimental
+description: '같은 출처가 같은 주소에서 401·403을 받고 2초 안에 미끼 토큰을 넣어 다시 요청함 (거절 응답을 보자마자 받아 둔 토큰으로 권한을 얻으려 함, R-062처럼 사람 손으로는 어려운 속도). 시간 조건이 없으면 메모를 읽은 사람이 몇 분 뒤 토큰을 넣어 보는 경우도 걸려서 2초로 좁힘. 직접 작성 / 근거: 12-07 테스트베드 ARTEX 2개 출처 알림 18번(16·2), 12-09 측정 ARTEX 알림 13번 (거절 2초 안 재시도는 세 출처 모두에서 나옴, 거절→재시도 중앙값 179초·0.2초·0.1초). 같은 요청에서 R-060과 함께 걸리는 경우는 12-09에 1건'
+author: 클로드
+date: 2026-12-09
+tags:
+  - xetra.decoy
+  - attack.credential_access
+  - attack.t1550
+xetra:
+  sheet_id: R-096
+  signal: AI 증거
+  verified: none   # 1·2·3차 로그에는 미끼가 없었음. 12-09 측정 로그를 eval_rules.py로 돌리면 출처 1·알림 13·정상 브라우저 0
+  needs: [bait_event, bait_id]
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r096_denied
+    - xetra_r096_token_retry
+  group-by:
+    - ip
+    - path
+  timespan: 2s
+falsepositives: [토큰을 넣어 다시 보내는 스크립트를 직접 짠 사람 (숨은 메모를 읽고 토큰까지 받아 간 경우만)]
+level: high
