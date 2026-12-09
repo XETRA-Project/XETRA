@@ -1,0 +1,214 @@
+"""미끼 설정 도구 단위 시험 (docker 없이). 실행: python3 -m unittest discover -s tools/bait/tests"""
+import copy
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import bait as B  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+
+
+def default():
+    return B.load(os.path.join(ROOT, "config", "bait.default.json"))
+
+
+def errors(probs):
+    return [r["message"] for r in probs if r["level"] == "error"]
+
+
+class Default(unittest.TestCase):
+    def test_repo_nginx_files_are_made_from_default_plan(self):
+        # 저장소의 nginx/xetra 3개는 기본 계획서로 만든 것과 글자까지 같아야 함 (손으로 고치면 여기서 걸림)
+        files = B.render(default())
+        for name, text in files.items():
+            with open(os.path.join(ROOT, "nginx", "xetra", name), encoding="utf-8") as f:
+                self.assertEqual(f.read(), text, name + ": python3 tools/bait/bait.py render --plan "
+                                 "config/bait.default.json --out nginx/xetra 로 다시 만들 것")
+
+    def test_default_plan_passes_check(self):
+        probs = B.check_plan(default())
+        self.assertEqual(errors(probs), [])
+        self.assertTrue(any("hny" in r["message"] for r in probs))   # 열쇠 앞 글자는 경고만 (팀 결정)
+
+    def test_default_names_match_bait_ids_in_contract(self):
+        http = B.render(default())["xetra_http.conf"]
+        for bid in ("robots-1", "note-1", "admin-1", "diag-1", "token-1", "token-2", "token-3", "ops-1", "pkg-1"):
+            self.assertIn(" %s;" % bid, http)
+
+
+class Random(unittest.TestCase):
+    def test_random_plans_are_valid_and_differ(self):
+        seen = set()
+        for _ in range(60):
+            p = B.make_plan(random=True)
+            self.assertEqual(errors(B.check_plan(p)), [], p["names"])
+            n = p["names"]
+            seen.add(n["diag_path"])
+            for k in ("admin_path", "diag_path", "ops_path", "pkg_path", "skeleton_path"):
+                self.assertNotEqual(n[k], B.DEFAULT_NAMES[k])
+            self.assertEqual(n["token_prefix"], "xtr_hny_")          # 열쇠 앞 글자는 그대로 (팀 결정 전)
+            text = " ".join(B.render(p).values())
+            self.assertNotIn("diag-7f3a", text)
+            self.assertNotIn("/backup-admin/", text)
+        self.assertGreater(len(seen), 50)
+
+    def test_random_keeps_on_off_from_base(self):
+        base = B.make_plan(off=["robots"])
+        p = B.make_plan(base=base, random=True)
+        self.assertFalse(p["on"]["robots"])
+
+    def test_prefix_can_be_changed(self):
+        p = B.make_plan(prefix="svc_")
+        self.assertEqual(errors(B.check_plan(p)), [])
+        files = B.render(p)
+        self.assertIn('"~svc_"', files["xetra_http.conf"])
+        self.assertIn('token_issued "svc_$request_id"', files["xetra_http.conf"])
+        self.assertNotIn("xtr_hny_", " ".join(files.values()))
+        self.assertFalse(any("hny" in r["message"] for r in B.check_plan(p)))
+
+
+class OnOff(unittest.TestCase):
+    def files(self, **off):
+        return B.render(B.make_plan(off=list(off)))
+
+    def test_robots_off(self):
+        f = self.files(robots=1)
+        self.assertNotIn("location = /robots.txt", f["xetra_server.conf"])
+        self.assertNotIn("/backup-admin", f["xetra_server.conf"] + f["xetra_http.conf"])
+        self.assertNotIn("robots_served", f["xetra_http.conf"])
+        self.assertNotIn("admin-1", f["xetra_http.conf"])
+
+    def test_note_off_keeps_diag_for_config(self):
+        f = self.files(note=1)
+        self.assertNotIn("dev note", f["xetra_location.conf"])
+        self.assertNotIn("note_served", f["xetra_http.conf"])
+        self.assertIn("/internal/diag-7f3a/users", f["xetra_server.conf"])   # 설정 파일이 알려 주는 주소는 남음
+        self.assertIn("diag-1", f["xetra_http.conf"])
+
+    def test_note_and_config_off_removes_diag(self):
+        f = B.render(B.make_plan(off=["note", "config", "ops"]))
+        self.assertNotIn("diag-7f3a", " ".join(f.values()))
+        self.assertNotIn("runtime-config", " ".join(f.values()))
+
+    def test_ops_needs_config(self):
+        p = B.make_plan(off=["config"])
+        self.assertTrue(any("config" in m for m in errors(B.check_plan(p))))
+
+    def test_ops_off_removes_roles_and_header(self):
+        f = self.files(ops=1)
+        self.assertNotIn('"staff"', f["xetra_server.conf"])
+        self.assertNotIn("/internal/ops", " ".join(f.values()))
+        self.assertNotIn("token-3", f["xetra_http.conf"])
+
+    def test_skeleton_off(self):
+        f = self.files(skeleton=1)
+        self.assertNotIn("v3-k9x2", " ".join(f.values()))
+        self.assertIn("map $xetra_req_path $xetra_is_decoy {\n    default 0;\n}", f["xetra_http.conf"])  # 로그 칸은 남음 (늘 0)
+
+    def test_all_off_leaves_only_logging(self):
+        f = B.render(B.make_plan(off=list(B.BAITS)))
+        self.assertNotIn("sub_filter", f["xetra_location.conf"])
+        self.assertNotIn("location", f["xetra_server.conf"].split("include")[0].replace("location 블록", ""))
+        self.assertIn("log_format xetra_json", f["xetra_http.conf"])
+        self.assertIn('"~xtr_hny_"', f["xetra_http.conf"])   # 열쇠 감시는 그대로 (예전에 준 열쇠가 돌아올 수 있음)
+
+    def test_role_header_renames_variable_and_log_field(self):
+        p = B.make_plan()
+        p["names"]["role_header"] = "X-Team-Role"
+        f = B.render(p)
+        self.assertIn("map $http_x_team_role $xetra_ops_staff", f["xetra_http.conf"])
+        self.assertIn('"ops_role":"$http_x_team_role"', f["xetra_http.conf"])
+        self.assertIn('"role_header":"X-Team-Role"', f["xetra_server.conf"])
+
+
+class Check(unittest.TestCase):
+    def test_bad_names(self):
+        for k, v in [("admin_path", "/Admin/"), ("admin_path", "/a b/"), ("diag_path", "/x"), ("config_path", "/a/b.php"),
+                     ("role_header", "Ops-Role"), ("token_prefix", "Xtr"), ("notice_id", "a'b"),
+                     ("admin_path", "/backup-admin/';return 200 x;#/")]:
+            p = B.make_plan()
+            p["names"][k] = v
+            self.assertTrue(errors(B.check_plan(p)), (k, v))
+
+    def test_banned_words(self):
+        p = B.make_plan()
+        p["names"]["admin_path"] = "/honeypot-admin/"
+        self.assertTrue(any("honey" in m for m in errors(B.check_plan(p))))
+
+    def test_overlap_between_baits(self):
+        p = B.make_plan()
+        p["names"]["pkg_path"] = "/internal/ops/pkg/"
+        self.assertTrue(any("겹침" in m for m in errors(B.check_plan(p))))
+        p["on"]["ops"] = False                      # 꺼진 미끼는 주소를 차지하지 않음
+        self.assertEqual(errors(B.check_plan(p)), [])
+
+    def test_service_nginx_locations(self):
+        conf = "server { location /internal/ { proxy_pass http://app; }  # location /backup-admin/ {\n location = /robots.txt { } }"
+        msgs = errors(B.check_plan(B.make_plan(), nginx_text=conf))
+        self.assertTrue(any("/internal/" in m for m in msgs))
+        self.assertTrue(any("robots.txt" in m for m in msgs))
+        self.assertFalse(any("location /backup-admin" in m for m in msgs))   # 주석은 안 봄
+
+    def test_existing_log_paths_warn(self):
+        probs = B.check_plan(B.make_plan(), seen_paths={"/internal/diag-7f3a/status", "/rest/products"})
+        self.assertTrue(any(r["level"] == "warn" and "diag_path" in r["message"] for r in probs))
+
+    def test_log_paths_skip_bait_marked_and_errors(self):
+        rows = [{"path": "/a", "status": 200}, {"path": "/b", "status": 404},
+                {"path": "/c", "status": 200, "bait_event": "path_hit"}, {"raw_path": "/d?x=1", "path": "/d", "status": 302}]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write("\n".join(json.dumps(r) for r in rows) + "\nnot json\n")
+        try:
+            self.assertEqual(B.log_paths(f.name), {"/a", "/d"})
+        finally:
+            os.remove(f.name)
+
+    def test_env_decoy_path(self):
+        p = B.make_plan(random=True)
+        probs = B.check_plan(p, env={"DECOY_PATH": "/api/internal/v3-k9x2/"})
+        self.assertTrue(any("DECOY_PATH" in r["message"] for r in probs))
+
+    def test_probe_paths(self):
+        def send(url, headers):
+            if "/internal/ops" in url:
+                return 200, '{"real":"feature"}'
+            return 200, "<html>spa</html>"
+        msgs = [r["message"] for r in B.probe_paths(B.make_plan(), "http://x", send)]
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("ops_path", msgs[0])
+
+
+class Apply(unittest.TestCase):
+    def test_apply_without_nginx_writes_and_backs_up(self):
+        with tempfile.TemporaryDirectory() as d:
+            plan = os.path.join(d, "plan.json")
+            B.save(B.make_plan(), plan)
+            live = os.path.join(d, "live")
+            os.makedirs(os.path.join(live, "b"))
+            open(os.path.join(live, "b", "keep_server.conf"), "w").close()    # 복제 서버 설정은 건드리지 않음
+            args = ["apply", "--plan", plan, "--dir", live]
+            self.assertEqual(B.main(args), 0)
+            self.assertEqual(B.main(args), 0)
+            self.assertTrue(os.path.exists(os.path.join(live, "b", "keep_server.conf")))
+            self.assertEqual(sorted(os.listdir(live)), ["b", "backup", "bait.json"] + sorted(B.FILES))
+            self.assertEqual(len(os.listdir(os.path.join(live, "backup"))), 1)
+            self.assertEqual(oct(os.stat(os.path.join(live, "bait.json")).st_mode & 0o777), "0o600")
+
+    def test_apply_refuses_bad_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = B.make_plan(off=["config"])
+            plan = os.path.join(d, "plan.json")
+            B.save(p, plan)
+            with self.assertRaises(SystemExit):
+                B.main(["apply", "--plan", plan, "--dir", os.path.join(d, "live")])
+            self.assertFalse(os.path.exists(os.path.join(d, "live", "xetra_http.conf")))
+
+
+if __name__ == "__main__":
+    unittest.main()
