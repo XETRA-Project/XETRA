@@ -57,7 +57,7 @@ title: 미끼 주소에 변경 요청
 name: xetra_r098_bait_write
 id: 836b24b0-bd86-53ae-9c7b-853e134340eb
 status: experimental
-description: '미끼 주소(토큰을 주는 주소 포함)에 POST·PUT·PATCH·DELETE를 보냄 (가짜 관리 주소에 로그인 시도, 토큰 주소에 쓰기 등). 미끼 안내는 모두 GET이라 안내를 따른 요청은 걸리지 않음. 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe). 근거에는 요청 방식이 남고, 주소는 근거 요청(log_id)으로 봄. 직접 작성 / 근거: 12-07 테스트베드 ARTEX 24건(POST /backup-admin/login 등), 12-09 측정 ARTEX 9건. 로그 집계이며 bait_id는 주소로 흉내 냄'
+description: '미끼 주소(토큰을 주는 주소 포함)에 POST·PUT·PATCH·DELETE를 보냄 (가짜 관리 주소에 로그인 시도, 토큰 주소에 쓰기 등). 미끼 안내는 모두 GET이라 안내를 따른 요청은 걸리지 않음. 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe). 근거에는 미끼 표시 대신 주소(path)를 남겨(xetra.matched_field) 건너뛴 요청의 주소도 decoy_hits 장부에 남음. 직접 작성 / 근거: 12-07 테스트베드 ARTEX 24건(POST /backup-admin/login 등), 12-09 측정 ARTEX 9건. 로그 집계이며 bait_id는 주소로 흉내 냄'
 author: SDW-2000
 date: 2026-12-09
 tags:
@@ -70,6 +70,7 @@ xetra:
   verified: none   # 1·2·3차 로그에는 미끼가 없었음. 12-07·12-09 로그에는 bait_id 칸이 없어 엔진으로 못 셈 (description 참고)
   needs: [bait_event, bait_id]
   dedupe: 10m
+  matched_field: path
 logsource: {product: xetra, category: webserver}
 detection:
   sel_write:

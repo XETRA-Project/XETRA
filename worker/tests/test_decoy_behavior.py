@@ -147,6 +147,9 @@ def test_bait_write(rules):
               req(100, "/internal/diag-7f3a/token", 200, "PUT", event="token_issued", bait_id="token-1"),
               req(100, "/backup-admin/status", 403, "DELETE", event="token_reused", bait_id="admin-1")]:
         assert "xetra_r098_bait_write" in stream(rules, [r])
+    write = next(x for x in rules.singles if x.name == "xetra_r098_bait_write")
+    assert write.match(req(100, "/backup-admin/login", 403, "POST", event="path_hit", bait_id="admin-1")) == \
+        {"field": "path", "value": "/backup-admin/login"}   # 근거·decoy_hits 장부에 주소
     # 미끼 밖에 토큰을 넣은 쓰기는 R-098이 아님 (R-097·R-060 쪽)
     assert "xetra_r098_bait_write" not in stream(rules, [req(100, "/api/Feedbacks", 401, "POST",
                                                              event="token_reused", bait_id="token-1")])
