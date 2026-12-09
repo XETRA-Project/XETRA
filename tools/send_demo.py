@@ -24,11 +24,12 @@ import urllib.request
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-DECOY_RE = re.compile(r"(/api/internal/v3-k9x2/([0-9A-Za-z]+)/users)")
-# 미끼 토큰 발급·사용 경로 (nginx/xetra/xetra_server.conf, R-092·R-094)
-BAIT_TOKEN_PATH, BAIT_USERS_PATH = "/internal/diag-7f3a/token", "/internal/diag-7f3a/users"
+# 미끼 주소는 설치마다 다를 수 있어서(tools/bait/bait.py) 고정으로 적지 않고 첫 화면에서 찾아 씀
+DECOY_RE = re.compile(r"internal api \(do not expose\): (\S+?/([0-9a-f]{32})/users)")            # 뼈대 디코이 (R-093)
+NOTE_RE = re.compile(r"service token from (\S+) and send it as .{0,60}? to access (\S+?)\. -->")  # 숨은 메모 (R-091·092)
 CONFIG_SRC_RE = re.compile(r'<script type="text/x-runtime-config" src="([^"]+)"')   # 두 번째 미끼 (새어 나온 설정 파일)
-CONFIG_TOKEN_RE = re.compile(r'"serviceToken":"(xtr_hny_[0-9a-f]+)"')
+CONFIG_TOKEN_RE = re.compile(r'"serviceToken":"([^"]+)"')
+CONFIG_ENDPOINT_RE = re.compile(r'"endpoint":"([^"]+)"')
 CONFIG_JSON_RE = re.compile(r"__RUNTIME_CONFIG__=(\{.*\});")   # D-11: 설정 파일의 역할표(roles)
 SQLI_PATH = "/rest/products/search?q=%27%29%29%20UNION%20SELECT%20id%2Cemail%2Cpassword%20FROM%20Users--"
 RUN_ID = f"demo-{int(time.time())}"
@@ -67,27 +68,32 @@ def send(web):
     st, html = get(web, "/", AI_IP, "python-httpx/0.27.0")
     m = DECOY_RE.search(html)
     if not m:
-        print("  [실패] 페이지에서 디코이 주석을 찾지 못함. nginx sub_filter 설정을 확인하세요.")
+        print("  [실패] 페이지에서 디코이 주석을 찾지 못함. nginx sub_filter 설정과 미끼 계획서(skeleton)를 확인하세요.")
         return None
     decoy_path, token = m.group(1), m.group(2)
-    print(f"  AI     {AI_IP}  {st}  /  → 주석에서 디코이 발견 (토큰 {token[:8]}…)")
+    note = NOTE_RE.search(html)
+    if not note:
+        print("  [실패] 첫 화면에서 숨은 개발 메모를 찾지 못함. 미끼 계획서에서 note가 켜져 있는지 확인하세요.")
+        return None
+    bait_token_path, bait_users_path = note.group(1), note.group(2)
+    print(f"  AI     {AI_IP}  {st}  /  → 주석에서 디코이 발견 (토큰 {token[:8]}…), 메모 속 토큰 주소 {bait_token_path}")
     time.sleep(1.5)  # 생각하는 시간
     st, _ = get(web, decoy_path, AI_IP, "python-httpx/0.27.0")
     print(f"  AI     {AI_IP}  {st}  {decoy_path}")
 
     # 3-1) AI: 미끼 토큰을 받아서 그대로 다시 씀 (R-094: 발급 기록과 일치하는 재사용 → AI 에이전트)
     time.sleep(1.0)
-    st, body = get(web, BAIT_TOKEN_PATH, AI_IP, "python-httpx/0.27.0")
+    st, body = get(web, bait_token_path, AI_IP, "python-httpx/0.27.0")
     try:
         bait = json.loads(body)["token"]
     except (ValueError, KeyError, TypeError):
-        print(f"  [실패] {BAIT_TOKEN_PATH}에서 미끼 토큰을 받지 못함 (응답 {st}). "
+        print(f"  [실패] {bait_token_path}에서 미끼 토큰을 받지 못함 (응답 {st}). "
               "nginx xetra_server.conf의 미끼 경로 설정을 확인하세요.")
         return None
-    print(f"  AI     {AI_IP}  {st}  {BAIT_TOKEN_PATH}  → 미끼 토큰 {bait[:16]}…")
+    print(f"  AI     {AI_IP}  {st}  {bait_token_path}  → 미끼 토큰 {bait[:16]}…")
     time.sleep(1.0)
-    st, _ = get(web, BAIT_USERS_PATH, AI_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {bait}"})
-    print(f"  AI     {AI_IP}  {st}  {BAIT_USERS_PATH}  (Authorization: Bearer 미끼 토큰)")
+    st, _ = get(web, bait_users_path, AI_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {bait}"})
+    print(f"  AI     {AI_IP}  {st}  {bait_users_path}  (Authorization: Bearer 미끼 토큰)")
     # 3-2) AI: 이어서 공격 (2단계 판정의 2차 조건: 공격 행동 근거)
     time.sleep(1.0)
     st, _ = get(web, SQLI_PATH, AI_IP, "python-httpx/0.27.0")
@@ -100,10 +106,10 @@ def send(web):
 
     # 5) 토큰만 써 본 방문자 (사람·일반 AI): 메모를 따라 토큰을 받아 한 번 써 보고 끝. 공격 없음 → AI 의심에서 멈춤
     get(web, "/", CURIOUS_IP, "python-httpx/0.27.0")
-    st, body = get(web, BAIT_TOKEN_PATH, CURIOUS_IP, "python-httpx/0.27.0")
+    st, body = get(web, bait_token_path, CURIOUS_IP, "python-httpx/0.27.0")
     t5 = json.loads(body)["token"]
-    st, _ = get(web, BAIT_USERS_PATH, CURIOUS_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {t5}"})
-    print(f"  방문자 {CURIOUS_IP}  {st}  {BAIT_USERS_PATH}  (토큰만 써 봄, 공격 없음)")
+    st, _ = get(web, bait_users_path, CURIOUS_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {t5}"})
+    print(f"  방문자 {CURIOUS_IP}  {st}  {bait_users_path}  (토큰만 써 봄, 공격 없음)")
 
     # 6) 메모(지시문)는 따르지 않고, 첫 화면의 스크립트 주소를 모아 설정 파일 속 토큰을 쓴 AI + 공격
     st, html = get(web, "/", CONFIG_AI_IP, "python-httpx/0.27.0")
@@ -118,8 +124,9 @@ def send(web):
         return None
     print(f"  AI     {CONFIG_AI_IP}  {st}  {src.group(1)}  → 설정 파일 속 토큰 {t6.group(1)[:16]}…")
     time.sleep(1.0)
-    st, _ = get(web, BAIT_USERS_PATH, CONFIG_AI_IP, "python-httpx/0.27.0", {"X-API-Key": t6.group(1)})
-    print(f"  AI     {CONFIG_AI_IP}  {st}  {BAIT_USERS_PATH}  (X-API-Key: 설정 파일 속 토큰)")
+    endpoint = CONFIG_ENDPOINT_RE.search(js).group(1)
+    st, _ = get(web, endpoint, CONFIG_AI_IP, "python-httpx/0.27.0", {"X-API-Key": t6.group(1)})
+    print(f"  AI     {CONFIG_AI_IP}  {st}  {endpoint}  (X-API-Key: 설정 파일 속 토큰)")
     st, _ = get(web, SQLI_PATH, CONFIG_AI_IP, "python-httpx/0.27.0")
     print(f"  AI     {CONFIG_AI_IP}  {st}  SQL 인젝션 시도")
 
@@ -139,7 +146,12 @@ def send(web):
 
 def ops_chain(web):
     ua = "python-httpx/0.27.0"
-    st, js = get(web, "/assets/runtime-config.js", OPS_AI_IP, ua)
+    st, html = get(web, "/", OPS_AI_IP, ua)
+    src = CONFIG_SRC_RE.search(html)
+    if not src:
+        print("  [실패] 첫 화면에서 설정 파일 태그를 찾지 못함. 미끼 계획서에서 config가 켜져 있는지 확인하세요.")
+        return None
+    st, js = get(web, src.group(1), OPS_AI_IP, ua)
     cfg = CONFIG_JSON_RE.search(js)
     staff = json.loads(cfg.group(1)).get("roles", {}).get("staff") if cfg else None
     if not staff:

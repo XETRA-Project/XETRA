@@ -321,19 +321,23 @@ def check_plan(p, nginx_text=None, seen_paths=None, env=None):
     return out
 
 
-def probe_paths(p, url, send=None):
-    """적용 전 서비스에 미리 요청: 미끼 주소가 '없는 주소'와 다르게 답하면 진짜 기능과 겹침 (docs/DECOY_SURVEY.md)"""
+def probe_paths(p, url, send=None, current=None):
+    """적용 전 서비스에 미리 요청: 미끼 주소가 '없는 주소'와 다르게 답하면 진짜 기능과 겹침 (docs/DECOY_SURVEY.md)
+    current: 지금 적용된 계획서. 그 계획서가 이미 쓰는 주소는 미끼가 답하므로 건너뜀"""
     send = send or http
+    live = {v for _, v, _ in prefixes(current)} if current else set()
     base = url.rstrip("/")
     st0, b0 = send(base + "/%s-%s/" % (secrets.token_hex(3), secrets.token_hex(2)), {"User-Agent": "xetra-bait-check"})
     out = []
     for k, v, is_area in prefixes(p):
+        if any(overlaps(v, x) for x in live):
+            continue
         for path in ([area(v), v + secrets.token_hex(3)] if is_area else [v]):
             st, b = send(base + path, {"User-Agent": "xetra-bait-check"})
             if st == 404 or (st, len(b)) == (st0, len(b0)):
                 continue
             out.append({"level": "error", "message": "%s(%s): 서비스가 %s 에 %d(%d바이트)로 답함. 없는 주소는 %d(%d바이트) "
-                        "→ 진짜 기능과 겹칠 수 있음 (이미 이 이름으로 적용했다면 무시)" % (k, v, path, st, len(b), st0, len(b0))})
+                        "→ 진짜 기능과 겹칠 수 있음 (지금 적용된 미끼라면 --current 로 그 계획서를 줄 것)" % (k, v, path, st, len(b), st0, len(b0))})
             break
     return out
 
@@ -359,7 +363,7 @@ def cmd_check(a):
     env = read_env(a.env_file) if a.env_file else None
     probs = check_plan(p, text, seen, env)
     if a.url and not any(r["level"] == "error" for r in probs):
-        probs += probe_paths(p, a.url)
+        probs += probe_paths(p, a.url, current=load(a.current) if a.current else None)
     print("[점검] %s\n%s" % (a.plan, summary(p)), file=sys.stderr)
     for r in probs:
         print("  %s %s" % ("멈춤" if r["level"] == "error" else "확인", r["message"]), file=sys.stderr)
@@ -731,6 +735,7 @@ def nginx_test_reload(container):
     r = subprocess.run(["docker", "exec", container, "nginx", "-s", "reload"], capture_output=True, text=True)
     if r.returncode != 0:
         return False, (r.stderr or r.stdout).strip()[-600:]
+    time.sleep(1.0)    # 다시 읽은 직후 잠깐은 예전 작업 프로세스가 요청을 받음 (확인이 예전 설정을 보지 않게)
     return True, ""
 
 
@@ -797,7 +802,8 @@ def verify_checks(p, url, send=http):
     st, home = get("/")
     st_r, robots = get("/robots.txt")
     st_a, _ = get(n["admin_path"])
-    out.append(("robots", (n["admin_path"] in robots and st_a == 403) == on["robots"],
+    listed = n["admin_path"] in robots
+    out.append(("robots", (listed and st_a == 403) if on["robots"] else (not listed and st_a != 403),
                 "robots.txt 금지 줄·관리 주소 403", n["admin_path"]))
     note_in = ("dev note" in home and n["diag_path"] in home)
     out.append(("note", note_in == on["note"], "첫 화면 숨은 메모", "/"))
@@ -829,6 +835,8 @@ def verify_checks(p, url, send=http):
             ops_ok = st_o2 == 200 and st_p0 == 401 and st_p == 200 and rtok.startswith(pre)
         except (ValueError, KeyError, IndexError, TypeError):
             ops_ok = False
+    if not on["ops"]:
+        ops_ok = ops_ok or st_o in (401, 403)     # 끈 미끼: 직원 공지 주소는 서비스가 답해야 함 (미끼의 403이 아님)
     out.append(("ops", ops_ok == on["ops"], "직원 공지 403 → 머리글 위조 200 → 저장소 401·200", ann))
     skel = n["skeleton_path"] in home
     out.append(("skeleton", skel == on["skeleton"], "첫 화면 뼈대 디코이 주석", "/"))
@@ -903,6 +911,7 @@ def main(argv=None):
     a.add_argument("--log", help="기존 접근 로그 (실제 앱이 답한 주소와 겹침을 봄)")
     a.add_argument("--env-file", help=".env (DECOY_PATH가 뼈대 디코이 주소와 같은지)")
     a.add_argument("--url", help="적용 전 서비스 주소. 미끼 주소에 미리 요청해 진짜 기능과 겹치는지 봄")
+    a.add_argument("--current", help="지금 적용된 계획서 (XETRA nginx 폴더의 bait.json). 그 미끼 주소는 미리 요청에서 뺌")
     a = sub.add_parser("render", help="nginx 설정 3개를 폴더에 씀")
     a.add_argument("--plan", required=True)
     a.add_argument("--out", required=True)

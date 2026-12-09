@@ -656,8 +656,16 @@ STATE_ROOT = os.path.join(HERE, "state")
 FRONT_IMAGE = "nginx:1.27-alpine"      # 문지기와 격리 시험에 씀 (njs 포함). 서버에 있어야 함
 XETRA_NGINX_DIR = "/etc/nginx/xetra"    # 서비스 nginx 안 XETRA 설정 폴더 (docs/DEPLOY.md 1절)
 XETRA_LOG_DIR = "/var/log/xetra"
-BAIT_PREFIX = "xtr_hny_"               # nginx/xetra/xetra_http.conf 의 가짜 열쇠 접두어
+BAIT_PREFIX = "xtr_hny_"               # 가짜 열쇠 앞 글자 기본값. 미끼 설정 도구로 바꿨으면 XETRA nginx 폴더의 bait.json 값을 씀
 LOGIN_ENV = ("XETRA_B_LOGIN_USER", "XETRA_B_LOGIN_PASSWORD")
+
+
+def bait_prefix(xdir):
+    """XETRA nginx 폴더에 미끼 계획서(tools/bait/bait.py apply가 남김)가 있으면 그 열쇠 앞 글자"""
+    try:
+        return load(os.path.join(xdir or "", "bait.json"))["names"]["token_prefix"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return BAIT_PREFIX
 
 
 def tmpl(name, **vals):
@@ -1023,7 +1031,7 @@ def verify(args):
 
     # V2~V4 요청 보내고 XETRA 로그로 확인
     run_id = "xb-verify-%s" % os.urandom(4).hex()
-    key = {"X-Api-Key": BAIT_PREFIX + "verify" + os.urandom(4).hex(), "X-Run-Id": run_id}
+    key = {"X-Api-Key": bait_prefix(mount_source(nc, XETRA_NGINX_DIR)) + "verify" + os.urandom(4).hex(), "X-Run-Id": run_id}
     plain = {"X-Run-Id": run_id}
     s0, b0 = http(url + "/", plain)
     for _ in range(18):                        # 복제 서버가 막 떠서 아직 준비 중일 수 있음 (최대 90초)

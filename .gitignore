@@ -14,3 +14,6 @@ design-examples.zip
 # 복제 서버 설치기가 만드는 파일 (shadow/installer.py apply). 커밋하지 않음
 nginx/xetra/b/
 shadow/state/
+# 미끼 설정 도구가 만드는 파일 (tools/bait/bait.py). 무작위 미끼 이름은 설치마다의 비밀이라 커밋하지 않음
+config/bait.json
+nginx/xetra-live/

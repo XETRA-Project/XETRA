@@ -182,6 +182,8 @@ class Check(unittest.TestCase):
         msgs = [r["message"] for r in B.probe_paths(B.make_plan(), "http://x", send)]
         self.assertEqual(len(msgs), 1)
         self.assertIn("ops_path", msgs[0])
+        # 지금 적용된 미끼가 답하는 주소는 건너뜀
+        self.assertEqual(B.probe_paths(B.make_plan(), "http://x", send, current=B.make_plan()), [])
 
 
 class Apply(unittest.TestCase):
