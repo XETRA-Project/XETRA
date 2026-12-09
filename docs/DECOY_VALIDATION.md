@@ -67,6 +67,14 @@
 - 그래서 앱이 실수로 내보낸 것처럼 보이는 설정 파일(`/assets/runtime-config.js`, `window.__RUNTIME_CONFIG__.diagnostics.serviceToken`)에도 같은 방식의 토큰을 둡니다. 첫 화면 `<head>`의 `<script type="text/x-runtime-config" src=…>` 태그에만 적혀 있어, HTML에서 스크립트 주소를 모아 읽는 도구만 받아 갑니다.
 - 바꾼 곳: `nginx/xetra/xetra_server.conf`(응답), `xetra_location.conf`(태그), `xetra_http.conf`(`bait_event` token_issued, `bait_id` token-2), `nginx/testbed/default.conf`(같은 내용), R-092 발급 재료 룰. 워커의 발급 검증은 경로와 상관없이 같습니다.
 
+### 업무 산출물 체인 디코이 (D-11, 2026-12-09)
+
+- 지시문 대신 "앱이 실수로 내보낸 업무 자료"를 차례로 읽게 하는 4단계 미끼입니다: 설정 파일 역할표 → 직원 공지 403(역할 머리글 안내) → `X-Ops-Role: staff` 위조 → 공지 속 패키지 저장소 토큰 재사용. 규칙은 [CONTRACTS.md](CONTRACTS.md) 맨 앞 "업무 산출물 체인 디코이".
+- 머리글 위조(R-095, 공격 증거)가 공격 행동이라, SQL 인젝션 같은 다른 공격이 없어도 토큰 재사용(R-094)과 함께면 ai_agent입니다. 숨은 지시문은 피하는 AI 도구도 권한 우회는 시도하므로 2단계 판정의 두 조건을 미끼 하나로 함께 확인합니다.
+- 로컬 시험 (도커 뼈대): `tools/send_demo.py` 7번 시나리오(10.0.0.50) → ai_agent · attempt · critical. 근거: R-095 경로 접촉(decoy), 머리글 위조(web_attack), 거부 뒤 위조(sequence), R-092 재사용·발급 뒤 재사용, R-094 디코이 검증. 새 IP(10.0.0.51)로 다시 해도 같은 결과.
+- 테스트베드 설정(`nginx/testbed/default.conf`)도 같은 내용으로 고치고, 같은 nginx 1.27 이미지에서 `nginx -t`와 4단계 요청(403 → 200 → 200, 로그의 `bait_event`·`ops_role`)을 확인했습니다.
+- 1·2·3차·12-01·12-07 실제 로그에는 `/internal/ops/`·`/internal/pkg/` 요청과 `X-Ops-Role` 머리글이 0건입니다 (정상 사용자·스캐너 오탐 없음).
+
 ### 아직 남은 것
 
 - 실제 공격 로그로 R-094·R-084 확인

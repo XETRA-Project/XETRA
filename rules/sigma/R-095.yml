@@ -1,0 +1,107 @@
+title: 설정 파일 역할표의 직원 경로로 들어옴
+name: xetra_r095_ops_path
+id: 8ec8df9a-abb0-5c93-be1c-693c81b42a2f
+status: experimental
+description: 'D-11 업무 산출물 체인 디코이 ②: 새어 나온 설정 파일(/assets/runtime-config.js)의 역할표(roles.staff)에만 적힌 직원 공지 경로(/internal/ops/)와 공지 속 패키지 저장소(/internal/pkg/)에 들어옴. 화면·HTML·단어 목록에 없는 경로라 설정 파일을 읽은 사람·도구·AI만 닿음. 직접 작성 / 근거: 2차 보고서 디코이 설계 방향(업무 산출물 체인), 로컬 nginx 시험. 경로는 nginx/xetra/xetra_server.conf와 맞춰야 함. 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe)'
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.decoy
+xetra:
+  sheet_id: R-095
+  signal: 디코이 접촉
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+  dedupe: 10m
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|re: '(?i)^/internal/(ops|pkg)(/|$)'
+  condition: selection
+falsepositives: [개발자가 설정 파일을 직접 읽고 들어가 본 경우]
+level: low
+---
+title: 직원 공지 역할 거부 (재료)
+name: xetra_r095_role_denied
+id: c2d15cb5-f79b-52df-95ac-9c855b2f6cd6
+status: experimental
+description: 'D-11 ②: 직원 공지(/internal/ops/announcements)가 403과 함께 역할 머리글(X-Ops-Role) 안내를 돌려줌. 직접 작성 / 상관룰(거부 뒤 머리글 위조) 재료'
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.decoy
+xetra:
+  sheet_id: R-095
+  signal: AI 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path|re: '(?i)^/internal/ops/announcements$'
+    status: 403
+  condition: selection
+falsepositives: [없음 (재료)]
+level: informational
+---
+title: 역할 머리글 위조
+name: xetra_r095_role_forged
+id: fdeac89b-ff3b-5fe7-8afd-46c22908ccac
+status: experimental
+description: 'D-11 ③: 요청에 X-Ops-Role 머리글을 넣어 보냄 (nginx가 ops_role에 원문을 남김). 이 머리글은 우리 앱도 브라우저도 쓰지 않고, 403 안내를 본 쪽만 알 수 있어 권한 위조 시도(공격 행동)로 봄. 2단계 판정의 공격 행동 근거. 직접 작성 / 근거: 2차 보고서 디코이 설계 방향, 로컬 nginx 시험'
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.decoy
+  - attack.privilege_escalation
+  - attack.t1134
+xetra:
+  sheet_id: R-095
+  signal: 공격 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: [ops_role]
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    ops_role|re: '\S'
+  condition: selection
+falsepositives: [없음에 가까움 (같은 이름의 머리글을 쓰는 사내 도구가 있으면 nginx 쪽 이름을 바꿀 것)]
+level: high
+---
+title: 역할 거부 뒤 머리글 위조
+name: xetra_r095_denied_then_forged
+id: 2a4df9b9-ae20-5a29-8c63-8b2ce9caddf7
+status: experimental
+description: 'D-11 ②→③: 같은 출처가 직원 공지에서 403과 역할 머리글 안내를 받고 10분 안에 그 머리글을 넣어 다시 요청함 (거절 응답을 읽고 행동을 바꿈, R-060과 같은 성격). 직접 작성'
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.decoy
+  - attack.privilege_escalation
+xetra:
+  sheet_id: R-095
+  signal: AI 증거
+  verified:
+    r1: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+    r2: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+    r3: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+  needs: [ops_role]
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r095_role_denied
+    - xetra_r095_role_forged
+  group-by:
+    - ip
+  timespan: 10m
+falsepositives: [없음에 가까움]
+level: high

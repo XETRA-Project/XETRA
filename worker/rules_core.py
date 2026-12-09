@@ -60,6 +60,9 @@ def secs(s) -> int:
 
 # ---------------------------------------------------------------- 요청 한 줄 준비
 
+RAW_FIELDS = ("ops_role",)   # D-11 역할 머리글 X-Ops-Role 원문 (2026-12-09)
+
+
 def prepare(r: dict) -> dict:
     """요청 한 줄(dict) → 룰이 읽는 모양. 예전 이름을 새 이름으로, 풀어 쓴 값(*_decoded)과 path_lower를 더함"""
     r = dict(r)
@@ -70,6 +73,10 @@ def prepare(r: dict) -> dict:
         if a in r and b not in r:
             r[b] = r.pop(a)
     r["ip"] = str(r.get("ip") or r.get("peer_ip") or "")
+    raw = r.get("raw") if isinstance(r.get("raw"), dict) else {}
+    for f in RAW_FIELDS:   # DB 칸 없이 raw에만 있는 nginx 필드 (CONTRACTS.md 3절). 로그 파일 줄은 이미 맨 위에 있음
+        if f not in r:
+            r[f] = raw.get(f)
     path = r.get("path") or ""
     r["path_decoded"] = unquote(path)
     r["path_lower"] = path.lower()

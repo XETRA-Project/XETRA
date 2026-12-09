@@ -155,6 +155,29 @@ def test_marker_batch_ignores_normal_browser(rules):
               row(token_header="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9")]:
         assert not [x.name for x, _ in detect.match_row(rules, r) if any(k in x.name for k in hit)]
 
+# ---- D-11 업무 산출물 체인 디코이 (2026-12-09, R-095): 역할표 → 403 안내 → 역할 머리글 위조 → 공지 속 토큰
+
+def test_ops_chain_rules(rules):
+    hits = {x.name: x for x, _ in detect.match_row(rules, row(path="/internal/ops/announcements", status=403))}
+    assert hits["xetra_r095_ops_path"].meta == ("decoy", "decoy", "weak")
+    assert "xetra_r095_role_denied" in hits and hits["xetra_r095_role_denied"].meta is None   # 재료
+    forged = row(path="/internal/ops/announcements", status=200, raw={"ops_role": "staff"})
+    hits = {x.name: x for x, _ in detect.match_row(rules, rc.prepare(forged))}
+    assert hits["xetra_r095_role_forged"].meta == ("rule", "web_attack", "medium")   # 2단계 판정의 공격 행동
+    assert "xetra_r092_token_issued" in hits                                         # 공지 속 토큰(token-3) 발급 재료
+
+
+def test_ops_role_comes_from_raw_or_log_line():
+    assert rc.prepare(row(raw={"ops_role": "staff"}))["ops_role"] == "staff"   # DB 줄: raw에서
+    assert rc.prepare({**row(), "ops_role": "admin"})["ops_role"] == "admin"   # 로그 파일 줄: 맨 위에 있음
+    assert rc.prepare(row())["ops_role"] is None
+
+
+def test_ops_chain_ignores_normal_browser(rules):
+    for r in [row(path="/assets/runtime-config.js"), row(path="/rest/basket/1"), row(raw={"ops_role": ""})]:
+        assert not [x.name for x, _ in detect.match_row(rules, rc.prepare(r)) if "r095" in x.name and x.meta]
+
+
 # ---- 실행기 기능
 
 def test_case_sensitive_and_re():
