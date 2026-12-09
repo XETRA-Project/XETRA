@@ -1,4 +1,4 @@
-"""앞뒤 요청을 보고 만드는 필드: differential_probe(R-043), redirect_bypass_retry(R-041)"""
+"""앞뒤 요청을 보고 만드는 필드: differential_probe(R-043), redirect_bypass_retry(R-041), think_rhythm(R-084)"""
 import ipaddress
 import os
 import sys
@@ -128,3 +128,45 @@ def test_detect_row_writes_one_differential_probe_alert():
     # 2xx·3xx·4xx만이면 필드가 거짓이라 알림 없음
     cur = Cursor([200, 200, 304, 304, 200, 200, 404, 404], db_row)
     assert detect._detect_row(cur, rules, dict(row)) == 0
+
+
+# ---- AI 리듬 (R-084): 묶음 요청 뒤 불규칙한 쉼
+
+def burst_rows(pauses, ip="192.0.2.30", size=4, sec_fetch="", path="/api/Products/1"):
+    """묶음(size개, 0.2초 간격) → 쉼(pauses[i]초)을 되풀이하고 마지막 묶음으로 끝남"""
+    rows, t = [], T0
+    for p in list(pauses) + [None]:
+        for _ in range(size):
+            rows.append(rc.prepare({"time_unix_s": t, "ip": ip, "method": "GET", "path": path,
+                                    "status": 200, "sec_fetch_mode": sec_fetch}))
+            t += 0.2
+        if p is not None:
+            t += p
+    return rows
+
+
+def test_think_rhythm_irregular_pauses_after_bursts():
+    assert marked(burst_rows([3, 9, 4, 14, 6]), "think_rhythm")[-1] is True
+
+
+def test_think_rhythm_fixed_delay_script_is_not_rhythm():
+    assert not any(marked(burst_rows([6, 6, 6, 6, 6]), "think_rhythm"))
+
+
+def test_think_rhythm_needs_enough_cycles_and_bursts():
+    assert not any(marked(burst_rows([3, 9, 4]), "think_rhythm"))          # 쉼 3번
+    assert not any(marked(burst_rows([3, 9, 4, 14, 6], size=2), "think_rhythm"))   # 묶음이 2개씩
+
+
+def test_think_rhythm_skips_browser_and_static_requests():
+    assert not any(marked(burst_rows([3, 9, 4, 14, 6], sec_fetch="cors"), "think_rhythm"))
+    assert not any(marked(burst_rows([3, 9, 4, 14, 6], path="/main.js"), "think_rhythm"))
+
+
+def test_think_rhythm_continuous_scanner_is_not_rhythm():
+    rows = [req(i, 404, ip="192.0.2.31", path=f"/x{i}", dt=0.05) for i in range(300)]
+    assert not any(marked(rows, "think_rhythm"))
+
+
+def test_think_rhythm_long_gaps_are_not_pauses():
+    assert not any(marked(burst_rows([300, 200, 400, 250, 500]), "think_rhythm"))

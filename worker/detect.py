@@ -140,13 +140,20 @@ def verify_bait(cur, row: dict):
 
 
 def window_fields(cur, row: dict) -> None:
-    """differential_probe·redirect_bypass_retry 채우기 (판정 함수는 rules_core, 로그 파일 도구와 같음).
+    """differential_probe·redirect_bypass_retry·think_rhythm 채우기 (판정 함수는 rules_core, 로그 파일 도구와 같음).
     지금 줄과 같은 IP의 앞선 요청만 봄 (id <= 지금 줄)"""
     cur.execute("SELECT status FROM logs WHERE source = 'web' AND ip = %s AND path = %s "
                 "AND time >= %s AND time <= %s AND id <= %s",
                 (row["ip_obj"], row.get("path") or "", row["time"] - timedelta(seconds=rc.DIFF_PROBE_SPAN),
                  row["time"], row["id"]))
     row["differential_probe"] = rc.differential_probe([{"status": s} for (s,) in cur.fetchall()])
+    row["think_rhythm"] = False
+    if rc.rhythm_eligible(row):
+        cur.execute("SELECT time, path, raw->>'sec_fetch_mode' FROM logs WHERE source = 'web' AND ip = %s "
+                    "AND time >= %s AND time <= %s AND id <= %s ORDER BY time, id",
+                    (row["ip_obj"], row["time"] - timedelta(seconds=rc.THINK_SPAN), row["time"], row["id"]))
+        recent = [{"time_unix_s": t.timestamp(), "path": p, "sec_fetch_mode": m} for t, p, m in cur.fetchall()]
+        row["think_rhythm"] = rc.think_rhythm(recent)
     row["redirect_bypass_retry"] = False
     if not (rc.is_redirect_to(row) and row.get("status") == 302):
         return

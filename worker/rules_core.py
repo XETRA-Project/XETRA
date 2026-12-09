@@ -25,6 +25,7 @@ SIGNAL_MAP = {
     "디코이 접촉": ("decoy", "decoy", "weak"),
     "디코이 검증": ("decoy", "decoy_verified", "medium"),
     "AI 증거": ("rule", "sequence", "medium"),
+    "AI 리듬": ("rule", "ai_rhythm", "medium"),   # 보강 근거 (R-084). 판정에서 AI 증거 개수에 넣지 않음
     "공격 증거": ("rule", "web_attack", "medium"),
     "약한 신호": ("rule", "profile", "weak"),
     "참고만": ("rule", "scanner_ua", "weak"),
@@ -84,6 +85,16 @@ def prepare(r: dict) -> dict:
 DIFF_PROBE_SPAN, DIFF_PROBE_MIN = 600, 8      # 차등 탐침: 같은 출처·같은 경로 10분 안 8번 이상
 REDIRECT_SPAN, REDIRECT_MIN = 300, 5          # redirect 우회 재시도: 같은 출처 5분 안 서로 다른 to= 5개 이상
 REDIRECT_PATHS = ("/redirect", "/redirect/")
+# AI 리듬 (R-084): LLM 에이전트는 계획(생각) → 도구 호출 묶음 → 결과 읽기(생각)를 되풀이함.
+#   요청이 몇 개씩 짧게 몰리고(묶음), 그 사이 몇 초~수십 초 쉼이 오며, 쉼 길이가 들쭉날쭉함(생각 시간은 고정이 아님).
+#   스캐너는 쉼 없이 이어지고, 고정 지연 스크립트는 쉼이 일정하며, 브라우저(사람)는 sec-fetch 머리글을 보냄.
+THINK_SPAN = 600              # 같은 출처의 앞 10분을 봄
+THINK_BURST_GAP = 2.0         # 이 초 미만 간격이면 같은 묶음
+THINK_BURST_MIN = 3           # 묶음 하나에 요청 3개 이상
+THINK_PAUSE_MAX = 120.0       # 묶음 뒤 쉼: THINK_BURST_GAP 이상 이 초 이하 (더 길면 세션이 끊긴 것으로 봄)
+THINK_CYCLES_MIN = 4          # 묶음 → 쉼이 4번 이상
+THINK_PAUSE_CV_MIN = 0.3      # 쉼 길이의 변동계수(표준편차/평균)가 이 이상 (고정 지연 스크립트 제외)
+STATIC_PATH = re.compile(r"(?i)\.(js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot)$")
 
 
 def _status(r) -> int:
@@ -116,11 +127,45 @@ def redirect_bypass_retry(row, redirect_recent: list) -> bool:
     return any(_status(r) == 406 for r in tries)
 
 
+def rhythm_eligible(r) -> bool:
+    """AI 리듬에서 세는 요청: 정적 파일이 아니고, 브라우저가 아닌(sec-fetch 머리글이 없는) 요청"""
+    if STATIC_PATH.search(r.get("path") or ""):
+        return False
+    return not (r.get("sec_fetch_mode") or (r.get("raw") or {}).get("sec_fetch_mode") or "")
+
+
+def think_rhythm(recent: list) -> bool:
+    """같은 ip의 앞 THINK_SPAN초 요청(지금 줄 포함, 시간순)에서 '묶음(3개 이상, 간격 2초 미만) 뒤 2~120초 쉼'이
+    THINK_CYCLES_MIN번 이상이고, 그 쉼 길이가 들쭉날쭉함(변동계수 THINK_PAUSE_CV_MIN 이상). 지금 줄도 세는 요청이어야 함"""
+    if not recent or not rhythm_eligible(recent[-1]):
+        return False
+    t = [float(r["time_unix_s"]) for r in recent if rhythm_eligible(r)]
+    pauses, size = [], 1
+    for a, b in zip(t, t[1:]):
+        g = b - a
+        if g < THINK_BURST_GAP:
+            size += 1
+            continue
+        if size >= THINK_BURST_MIN and g <= THINK_PAUSE_MAX:
+            pauses.append(g)
+        size = 1
+    if len(pauses) < THINK_CYCLES_MIN:
+        return False
+    mean = sum(pauses) / len(pauses)
+    sd = (sum((p - mean) ** 2 for p in pauses) / len(pauses)) ** 0.5
+    return mean > 0 and sd / mean >= THINK_PAUSE_CV_MIN
+
+
 def add_window_fields(rows: list) -> None:
-    """로그 파일용: 시간순 rows(prepare를 거친 것)에 differential_probe·redirect_bypass_retry를 채움"""
-    by_path, by_redirect = defaultdict(deque), defaultdict(deque)
+    """로그 파일용: 시간순 rows(prepare를 거친 것)에 differential_probe·redirect_bypass_retry·think_rhythm을 채움"""
+    by_path, by_redirect, by_ip = defaultdict(deque), defaultdict(deque), defaultdict(deque)
     for r in rows:
         t = r["time_unix_s"]
+        w = by_ip[r.get("ip")]
+        w.append(r)
+        while w[0]["time_unix_s"] < t - THINK_SPAN:
+            w.popleft()
+        r["think_rhythm"] = think_rhythm(list(w))
         d = by_path[(r.get("ip"), r.get("path"))]
         d.append(r)
         while d[0]["time_unix_s"] < t - DIFF_PROBE_SPAN:
