@@ -113,6 +113,7 @@ def judge(rules, rows):
         by[role(rules[i])].append(i)
     ai, attack = sorted(by['ai']), sorted(by['attack'])
     verified, decoy = sorted(by['verified']), sorted(by['decoy'])
+    rhythm = sorted(by['rhythm'])
     weak, ua = sorted(by['weak']), sorted(by['reference'])
 
     t = [r['time_unix_s'] for r in rows]
@@ -129,13 +130,15 @@ def judge(rules, rows):
     app = big and f['api'] >= API_RATIO and f['write'] >= WRITE_RATIO
 
     why = []
-    if verified:
-        label = 'AI 확정'; why.append('발급 기록과 일치하는 미끼 토큰 재사용')
+    if verified and (ai or attack):     # 2단계 판정 (2026-12-09): 디코이 검증 + 공격 행동(AI 증거·공격 증거)
+        label = 'AI 확정'; why.append('발급 기록과 일치하는 미끼 토큰 재사용 + 공격 행동')
+    elif verified:
+        label = 'AI 의심'; why.append('발급 기록과 일치하는 미끼 토큰 재사용 (공격 행동 없음)')
     elif decoy:
         label = 'AI 의심'
     elif len(ai) >= 2 and think and app:
         label = 'AI 공격 (높음)'
-    elif ai and (think or app):
+    elif ai and (think or app or rhythm):
         label = 'AI 의심'
     elif ai:
         label = '공격 (사람/AI 추가 확인)'
@@ -146,6 +149,7 @@ def judge(rules, rows):
     if decoy: why.append(f'디코이 접촉 {len(decoy)}개')
     if ai: why.append(f'AI 증거 {len(ai)}개')
     if think: why.append('생각하는 쉼')
+    if rhythm: why.append('AI 리듬(R-084)')
     if app: why.append('앱 집중')
     if attack and not ai: why.append(f'공격 증거 {len(attack)}개만')
     if weak and not attack and not ai: why.append('약한 신호만')

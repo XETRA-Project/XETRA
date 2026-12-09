@@ -73,6 +73,7 @@ CLOSE_MINUTES = CONFIG["close_minutes"]
 #   think_act·retry는 흐름 탐지기(2단계), 나머지 일반 증거 kind는 theori·ModSecurity 등을 붙일 때 쓰임
 
 AI_BEHAVIOR = {"sequence", "retry", "think_act"}         # AI 행동 증거 (꼬리표 "AI 증거")
+AI_RHYTHM = {"ai_rhythm"}     # AI 리듬 (꼬리표 "AI 리듬", R-084): 보강 근거. 혼자서는 행위자를 올리지 않음
 AUTOMATION = {"web_attack", "path_burst", "404_burst", "request_burst", "repeat", "empty_ua",
               "ua_rotation", "success_suspected"}        # 자동화로 올릴 수 있는 일반 증거 (medium)
 # 그 밖(probe, profile, scanner_ua, protocol, same_tls_fp)은 약한 근거: 혼자서는 관찰
@@ -127,20 +128,33 @@ def ai_rules(evs: list) -> set:
     return out
 
 
+def attack_behavior(evs: list) -> bool:
+    """2단계 판정의 2차 조건: 공격 행동 근거. 스캐너 UA 요청에서 나온 것은 뺌.
+    AI 증거 룰(공격 흐름: 차등 탐침, 거절 뒤 고쳐 재시도, 경로 열거 등) 또는 웹 공격 근거(SQLi 등)"""
+    return bool(ai_rules(evs)) or any(e.kind == "web_attack" and not e.from_scanner for e in evs)
+
+
+def has_rhythm(evs: list) -> bool:
+    """AI 리듬(R-084, 묶음 요청 뒤 불규칙한 쉼). 보강 근거: 판정 이유에 보이고, AI 증거 1개와 함께면 AI 의심"""
+    return any(e.kind in AI_RHYTHM and not e.from_scanner for e in evs)
+
+
 def actor_of(evs: list, cfg: dict = None) -> str:
     """위에서부터 먼저 맞는 것 (docs/CONTRACTS.md 5절).
+    2단계 판정 (2026-12-09): 디코이 검증(R-094)은 1차로 걸러 내는 근거이고, 같은 사건에 공격 행동 근거가 있어야 ai_agent.
+    디코이 검증만 있으면(사람·일반 AI가 주석을 따라 토큰을 써 본 경우일 수 있음) ai_suspect.
     공개 도구 지문(tool_fingerprint, 알려진 AI 도구 UA 등)은 위조·공유가 쉬워 혼자서는 AI 의심으로 올리지 않음:
     AI 증거 룰이 1개라도 함께 있을 때 보강 근거로만 쓰고, 지문만 있으면 자동화 도구"""
     cfg = cfg or CONFIG
     kinds = {e.kind for e in evs}
     n_ai = len(ai_rules(evs))
     if "decoy_verified" in kinds:      # R-094: 발급 기록과 일치하는 미끼 토큰 재사용 (꼬리표 "디코이 검증")
-        return "ai_agent"
+        return "ai_agent" if attack_behavior(evs) else "ai_suspect"
     if any(e.kind == "decoy" and not e.from_scanner for e in evs):   # 미끼 접촉(꼬리표 "디코이 접촉"). 스캐너 UA 요청은 뺌
         return "ai_suspect"
     if n_ai >= cfg["ai_suspect_min_rules"]:
         return "ai_suspect"
-    if n_ai >= 1 and ("tool_fingerprint" in kinds or kinds & AUTOMATION):   # 지문은 AI 증거의 보강으로만
+    if n_ai >= 1 and ("tool_fingerprint" in kinds or kinds & AUTOMATION or has_rhythm(evs)):   # 지문·리듬은 AI 증거의 보강으로만
         return "ai_suspect"
     if "tool_fingerprint" in kinds or kinds & AUTOMATION or any(cfg["scanner_rules"].intersection(e.rule_ids) for e in evs):
         return "automation"
@@ -214,6 +228,13 @@ def reason_of(evs: list, v: Verdict, linked_ips=()) -> str:
         strong += f" (AI 증거 룰 {n_ai}개)"
     if v.actor == "automation" and any(e.kind == "tool_fingerprint" for e in evs):
         strong += " (공개 도구 지문 일치: UA는 위조할 수 있어 단독으로는 자동화 도구로 봄)"
+    if any(e.kind == "decoy_verified" for e in evs):
+        if v.actor == "ai_agent":
+            strong += " (디코이 검증 + 공격 행동)"
+        else:
+            strong += " (디코이 검증은 있으나 공격 행동 근거가 아직 없어 AI 에이전트 보류)"
+    if has_rhythm(evs):
+        strong += " (AI 리듬: 묶음 요청 뒤 불규칙한 쉼)"
 
     total = sum(e.count for e in evs)
     firsts = [e.first for e in evs if e.first]

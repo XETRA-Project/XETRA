@@ -20,7 +20,8 @@ Range = Literal["15m", "1h", "24h", "7d"]
 RANGES = {"15m": (900, 30), "1h": (3600, 120), "24h": (86400, 3600), "7d": (604800, 21600)}
 
 AI_ACTORS = ("ai_agent", "ai_suspect")
-AI_KINDS = ("decoy", "decoy_verified", "tool_fingerprint", "think_act", "retry", "sequence")   # 판정에서 AI 근거로 쓰는 kind (worker/judge.py actor_of)
+AI_KINDS = ("decoy", "decoy_verified", "tool_fingerprint", "think_act", "retry", "sequence",
+            "ai_rhythm")   # 판정에서 AI 근거로 쓰는 kind (worker/judge.py actor_of). ai_rhythm은 보강 근거(R-084)
 SEV_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 GRADE_RANK_SQL = "CASE d.grade WHEN 'strong' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END"
 

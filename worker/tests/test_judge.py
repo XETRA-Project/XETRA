@@ -37,6 +37,7 @@ ERR_BURST = ev("profile", "weak", title="실패 반복", rule="xetra_r081_error_
 DECOY = ev("decoy", "weak", title="미끼 경로 따라옴", detector="decoy", rule="xetra_r091_bait_path")
 VERIFIED = ev("decoy_verified", title="발급 기록과 일치하는 미끼 토큰 재사용", detector="decoy",
               rule="xetra_r094_verified_bait_reuse")
+RHYTHM = ev("ai_rhythm", title="묶음 요청 뒤 불규칙한 쉼", rule="xetra_r084_think_rhythm")
 
 
 def test_artex_auth_flow_only_is_ai_suspect():
@@ -107,18 +108,49 @@ def test_tool_fingerprint_alone_is_automation():
 
 
 def test_tool_fingerprint_corroborates_ai_evidence():
-    # 지문 + AI 증거 룰 1개 → AI 의심, 지문 + 디코이 접촉 → AI 의심, 지문 + 디코이 검증 → AI 에이전트
+    # 지문 + AI 증거 룰 1개 → AI 의심, 지문 + 디코이 접촉 → AI 의심,
+    # 지문 + 디코이 검증 → AI 의심 (지문은 공격 행동이 아니라서 2차 조건을 채우지 못함, 2026-12-09)
     assert verdict(FINGERPRINT, AI_2FA) == ("ai_suspect", "recon", "medium")
     assert verdict(FINGERPRINT, DECOY)[0] == "ai_suspect"
-    assert verdict(FINGERPRINT, VERIFIED)[0] == "ai_agent"
+    assert verdict(FINGERPRINT, VERIFIED)[0] == "ai_suspect"
     assert verdict(AI_2FA) == ("observe", "recon", "info")   # AI 증거 1개만은 그대로 관찰
 
 
-def test_decoy_verified_is_ai_agent():
-    # 디코이 검증(R-094): 발급 기록과 일치하는 미끼 토큰 재사용 → AI 에이전트
-    assert verdict(VERIFIED) == ("ai_agent", "recon", "high")
-    assert verdict(VERIFIED, DECOY) == ("ai_agent", "recon", "high")
+def test_decoy_verified_alone_is_ai_suspect():
+    # 2단계 판정 1차: 디코이 검증(R-094)만으로는 AI 의심 (사람·일반 AI가 주석을 따라 토큰을 써 본 경우일 수 있음)
+    assert verdict(VERIFIED) == ("ai_suspect", "recon", "medium")
+    assert verdict(VERIFIED, DECOY) == ("ai_suspect", "recon", "medium")
+    assert verdict(VERIFIED, APIDOC, ERR_BURST) == ("ai_suspect", "recon", "medium")   # 약한 근거는 공격 행동 아님
+
+
+def test_decoy_verified_with_attack_behavior_is_ai_agent():
+    # 2단계 판정 2차: 같은 사건에 공격 행동 근거(AI 증거 룰 또는 웹 공격)가 있으면 AI 에이전트
     assert verdict(VERIFIED, SQLI) == ("ai_agent", "attempt", "critical")
+    assert verdict(VERIFIED, AI_2FA) == ("ai_agent", "recon", "high")
+    assert verdict(VERIFIED, DECOY, AI_FIX) == ("ai_agent", "success_suspected", "critical")
+
+
+def test_scanner_requests_do_not_complete_two_stage():
+    # 스캐너 UA 요청에서 나온 AI 증거·웹 공격은 2차 조건에 넣지 않음
+    scanned_sqli = Evidence("web_attack", "SQL 인젝션", "medium", "rule", 5, T, T,
+                            ("xetra_r030_sqli",), from_scanner=True)
+    assert verdict(VERIFIED, BASELINE, scanned_sqli)[0] == "ai_suspect"
+
+
+def test_rhythm_is_corroboration_only():
+    # AI 리듬(R-084)은 보강: 혼자서는 관찰, 디코이 검증의 2차 조건도 아님, AI 증거 1개와 함께면 AI 의심
+    assert verdict(RHYTHM) == ("observe", "recon", "info")
+    assert verdict(VERIFIED, RHYTHM)[0] == "ai_suspect"
+    assert verdict(AI_2FA, RHYTHM) == ("ai_suspect", "recon", "medium")
+    assert verdict(VERIFIED, RHYTHM, AI_2FA)[0] == "ai_agent"
+
+
+def test_reason_explains_two_stage():
+    only = [VERIFIED]
+    assert "공격 행동 근거가 아직 없어 AI 에이전트 보류" in reason_of(only, evaluate(only))
+    both = [VERIFIED, SQLI, RHYTHM]
+    text = reason_of(both, evaluate(both))
+    assert "(디코이 검증 + 공격 행동)" in text and "AI 리듬" in text
 
 
 def test_bypass_is_success_suspected():
