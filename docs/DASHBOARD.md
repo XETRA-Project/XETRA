@@ -192,6 +192,16 @@
   - `targets` 자체(판정이 DB에 적는 값, CONTRACTS.md 5절)는 바꾸지 않고, API가 읽을 때 계산합니다. 상태를 바꾸는 `PATCH` 응답에는 없습니다.
 - `GET /api/incidents`, `GET /api/incidents/{id}`: 사건마다 `decoy_path_count`(그 사건이 두드린 미끼 주소 수, 중복 없이)를 더합니다. `decoy_paths`와 달리 `targets` 밖의 것까지 셉니다. 근거는 10분에 1건만 남기는 미끼 경로 룰(`xetra.dedupe`)도 두드린 주소는 탐지가 장부(`decoy_hits`, CONTRACTS.md 4절)에 전부 남기므로 이 수에 들어갑니다. (2026-12-09 추가)
 - `GET /api/incidents`, `GET /api/incidents/{id}`: 사건마다 `isolated`(참/거짓)를 더합니다. 그 사건의 근거 중 하나라도 복제 서버가 처리한 요청(`matched.shadow`가 참, CONTRACTS.md 3·5절)이면 참입니다. DB에 적지 않고 API가 읽을 때 계산합니다. 복제 서버를 켜지 않은 환경에서는 늘 거짓입니다. (2026-12-09 추가, 계약은 팀 확정 필요)
+- `GET /api/incidents/{id}`: `token_links`(미끼 토큰으로 이어진 다른 사건, 시간순, 한 방향 최대 20줄)를 더합니다. 규칙은 CONTRACTS.md 5절 "미끼 토큰으로 이어진 사건". 보여 주기만 하고 사건을 합치지 않습니다. (2026-12-09 추가)
+  ```json
+  [{"direction": "received_from", "detection_id": 812, "used_at": "…", "user_ip": "10.0.0.61", "elapsed_seconds": 4.2,
+    "issued_log_id": 3301, "issued_at": "…", "issuer_ip": "10.0.0.60", "issue_path": "/internal/ops/announcements",
+    "bait_id": "token-3", "issued_request_id": "…", "other_ip": "10.0.0.60",
+    "incident": {"id": 41, "ip": "10.0.0.60", "actor": "ai_suspect", "stage": "attempt", "severity": "medium", "closed": false}}]
+  ```
+  - `direction`: `received_from` = 이 사건이 다시 쓴 토큰을 다른 IP(`issuer_ip`)가 받아 갔음. `reused_by` = 이 사건의 IP가 받아 간 토큰을 다른 사건(`user_ip`)이 다시 씀. `other_ip`는 상대 쪽 IP.
+  - `incident`: 상대 쪽 사건. `received_from`에서 발급 IP에 사건이 없으면 `null`. `detection_id`는 다시 쓴 요청의 R-094 근거.
+  - 사건 페이지 요약의 "토큰으로 이어진 사건" 줄(5절)에 씁니다.
 - `GET /api/incidents/{id}/decoy-paths?limit=500&offset=0`: 그 사건이 두드린 미끼 주소 전부를 경로 순으로 줍니다. `limit`은 1~5000. 사건이 없으면 404. (2026-12-09 추가)
   ```json
   {"items": [{"path": "/backup-admin/.env", "hits": 3, "first_seen": "2026-12-07T14:20:01+09:00", "last_seen": "2026-12-07T14:22:40+09:00"}],
@@ -224,7 +234,7 @@
 | 순서 | 영역 | 내용 |
 |---|---|---|
 | 0 | 머리줄 | "사건 목록" 단추, 사건 번호, 실시간 표시(닫힌 사건은 "닫힌 사건 · 갱신 안 함") |
-| 1 | 요약 | 심각도, 행위자 · 진행 단계, 상태, 닫힘 여부. 출처 IP, 연결된 IP, 근거 건수·종류 수, 시작, 마지막 활동, 진행 시간, 점수. 판정 이유 |
+| 1 | 요약 | 심각도, 행위자 · 진행 단계, 상태, 닫힘 여부. 출처 IP, 연결된 IP, 근거 건수·종류 수, 시작, 마지막 활동, 진행 시간, 점수. 판정 이유. 미끼 토큰으로 이어진 다른 사건이 있으면 "토큰으로 이어진 사건" 줄: 방향("토큰을 받아 간 곳" / "토큰을 다시 쓴 곳"), 상대 IP, 상대 사건 번호(누르면 그 사건 페이지)와 판정, 발급→재사용 걸린 시간 (`token_links`, 3절. 2026-12-09 추가) |
 | 2 | 대응 상태 | 요약 옆(좁은 화면에서는 아래). 상태 네 가지 단추와 메모. 단추를 누르면 메모와 함께 저장(`PATCH /api/incidents/{id}`) |
 | 3 | 사건 스토리라인 | 아래 "판정 단계별 묶음" |
 | 4 | 대상 | 공격받은 지점과 미끼 경로(일부러 놓아 둔 가짜 주소. 공격받은 지점이 아님)를 나눠 보여줌. 미끼 경로는 `targets` 중 API의 `decoy_paths`(3절 "기존 API에 더하는 것")에 든 경로와 뼈대 디코이 주소(`DECOY_PATH`로 시작하는 경로). 공격받은 지점이 많으면 앞의 일부만 보이고 "더 보기". 미끼 경로 수는 `decoy_path_count`이고, 그보다 적게 보이면 "+N곳 더 보기"로 `/api/incidents/{id}/decoy-paths`를 500곳씩 받아 전부 보여 줌(주소마다 두드린 횟수) |

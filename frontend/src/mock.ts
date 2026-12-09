@@ -4,7 +4,7 @@
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
 import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
 import { applyListQuery, type ListQuery } from "./listQuery";
-import type { Actor, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status } from "./types";
+import type { Actor, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status, TokenLink } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
 
@@ -298,7 +298,21 @@ export function mockIncidentDetail(id: number): IncidentDetail {
     incident: { ...inc, reason: last.reason ?? null }, evidence: [], detections,
     // API와 같은 규칙: 근거가 가리키는 서로 다른 로그 줄 수 (근거 수가 아님)
     history: [], logs, logs_total: new Set(detections.map((d) => d.log_id)).size,
+    token_links: tokenLinksOf(id),
   };
+}
+
+// 미끼 토큰으로 이어진 사건 예시: 1039가 받아 간 공지 토큰(token-3)을 1045가 다시 씀 (docs/DASHBOARD.md 3절 token_links)
+function tokenLinksOf(id: number): TokenLink[] {
+  const from = SEEDS.find((x) => x.id === 1039)!, to = SEEDS.find((x) => x.id === 1045)!;
+  if (id !== from.id && id !== to.id) return [];
+  const mine = id === to.id, other = mine ? from : to;
+  return [{
+    direction: mine ? "received_from" : "reused_by", detection_id: 1045900, used_at: iso(14 * MIN), user_ip: to.ip, elapsed_seconds: 37.5,
+    issued_log_id: 1039900, issued_at: iso(14 * MIN + 37500), issuer_ip: from.ip, issue_path: "/internal/ops/announcements",
+    bait_id: "token-3", issued_request_id: hex32(1039900), other_ip: other.ip,
+    incident: { id: other.id, ip: other.ip, actor: other.actor, stage: other.stage, severity: other.sev, closed: false },
+  }];
 }
 
 export function mockUpdate(id: number, status: Status, note?: string): Incident {

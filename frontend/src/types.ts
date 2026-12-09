@@ -129,6 +129,24 @@ export interface IncidentDetail {
   history: History[];
   logs: LogRow[];
   logs_total?: number;   // 근거가 가리키는 로그 줄 수 (logs 는 200줄까지만)
+  token_links?: TokenLink[];   // 미끼 토큰으로 이어진 다른 사건 (docs/DASHBOARD.md 3절, 보여 주기만)
+}
+
+// 미끼 토큰으로 이어진 사건 (docs/CONTRACTS.md 5절). received_from = 이 사건이 쓴 토큰을 다른 IP가 받아 감, reused_by = 이 사건이 받은 토큰을 다른 사건이 씀
+export interface TokenLink {
+  direction: "received_from" | "reused_by";
+  detection_id: number;
+  used_at: string;
+  user_ip: string;
+  elapsed_seconds: number | null;
+  issued_log_id: number;
+  issued_at: string;
+  issuer_ip: string;
+  issue_path: string | null;
+  bait_id: string | null;
+  issued_request_id: string | null;
+  other_ip: string;
+  incident: { id: number; ip: string; actor: Actor; stage: Stage; severity: Severity; closed: boolean } | null;
 }
 
 // GET /api/rules (docs/DASHBOARD.md 3절): 룰 파일에서 읽은 정보. rule_id = detections.rule_id

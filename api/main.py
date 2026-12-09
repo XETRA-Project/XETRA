@@ -79,6 +79,55 @@ DECOY_PATHS = """ARRAY(
     ORDER BY l.path) AS decoy_paths"""
 
 
+# 미끼 토큰으로 이어진 사건 (docs/CONTRACTS.md 5절 "미끼 토큰으로 이어진 사건", docs/DASHBOARD.md 3절)
+# R-094 근거(kind decoy_verified)의 matched.issued_log_id가 가리키는 발급 로그 한 줄로, 토큰을 받아 간 IP와 다시 쓴 IP의 사건을 잇는다.
+# 보여 주기만 하고 사건을 합치지 않음. 같은 사건 안(사건 IP·linked_ips)에서 받고 쓴 것은 빼고, 한 쪽 최대 20줄
+# - received_from: 이 사건이 다시 쓴 토큰을 다른 IP가 받아 갔음. 그 IP의 사건 = 발급 시각 앞뒤 10분에 걸친 사건 (없으면 null)
+# - reused_by: 이 사건의 IP가 받아 간 토큰을 다른 사건이 다시 씀
+TOKEN_LINK_COLS = """d.id AS detection_id, d.time AS used_at, host(d.ip) AS user_ip,
+    (d.matched->>'elapsed_seconds')::float AS elapsed_seconds,
+    l.id AS issued_log_id, l.time AS issued_at, host(l.ip) AS issuer_ip, l.path AS issue_path,
+    l.raw->>'bait_id' AS bait_id, l.request_id AS issued_request_id"""
+TOKEN_LINK_ISSUED = "(d.matched->>'issued_log_id') ~ '^[0-9]+$' AND l.id = (d.matched->>'issued_log_id')::bigint"
+TOKEN_LINK_OTHER = "o.id AS other_id, o.ip AS other_ip_inet, o.actor AS other_actor, o.stage AS other_stage, "                    "o.severity AS other_severity, o.closed AS other_closed"
+TOKEN_LINKS_RECEIVED = f"""
+SELECT {TOKEN_LINK_COLS}, {TOKEN_LINK_OTHER}
+FROM detections d JOIN incidents i ON i.id = d.incident_id JOIN logs l ON {TOKEN_LINK_ISSUED}
+LEFT JOIN LATERAL (
+    SELECT * FROM incidents x
+    WHERE x.id <> i.id AND (x.ip = l.ip OR l.ip = ANY(x.linked_ips))
+      AND x.first_seen <= l.time + interval '10 minutes' AND x.last_seen >= l.time - interval '10 minutes'
+    ORDER BY abs(extract(epoch FROM x.first_seen - l.time)), x.id LIMIT 1) o ON true
+WHERE d.incident_id = %(id)s AND d.kind = 'decoy_verified'
+  AND l.ip IS NOT NULL AND NOT (l.ip = i.ip OR l.ip = ANY(i.linked_ips))
+ORDER BY d.time, d.id LIMIT 20"""
+TOKEN_LINKS_REUSED = f"""
+SELECT {TOKEN_LINK_COLS}, {TOKEN_LINK_OTHER}
+FROM incidents i JOIN detections d ON d.kind = 'decoy_verified' AND d.incident_id IS NOT NULL AND d.incident_id <> i.id
+JOIN logs l ON {TOKEN_LINK_ISSUED}
+JOIN incidents o ON o.id = d.incident_id
+WHERE i.id = %(id)s AND (l.ip = i.ip OR l.ip = ANY(i.linked_ips))
+  AND l.time >= i.first_seen - interval '10 minutes' AND l.time <= i.last_seen + interval '10 minutes'
+ORDER BY d.time, d.id LIMIT 20"""
+
+
+def token_links(cur, incident_id: int) -> list:
+    """이 사건과 미끼 토큰으로 이어진 다른 사건들 (받은 쪽·쓴 쪽). 시간순"""
+    out = []
+    for direction, sql in (("received_from", TOKEN_LINKS_RECEIVED), ("reused_by", TOKEN_LINKS_REUSED)):
+        cur.execute(sql, {"id": incident_id})
+        for r in cur.fetchall():
+            other_id = r.pop("other_id")
+            other = None if other_id is None else {
+                "id": other_id, "ip": str(r["other_ip_inet"]), "actor": r["other_actor"], "stage": r["other_stage"],
+                "severity": r["other_severity"], "closed": r["other_closed"]}
+            for k in ("other_ip_inet", "other_actor", "other_stage", "other_severity", "other_closed"):
+                r.pop(k)
+            out.append({"direction": direction, **r, "other_ip": r["issuer_ip"] if direction == "received_from" else r["user_ip"],
+                        "incident": other})
+    return sorted(out, key=lambda x: (x["used_at"], x["detection_id"]))
+
+
 def decoy_union(incident: str) -> str:
     """그 사건이 두드린 미끼 주소 (path, hits, first_seen, last_seen) 줄들. 같은 경로가 여러 줄일 수 있음
     - 근거 한 건 = 요청 한 번: 미끼 룰이 주소로 잡은 근거의 path. 단 decoy_hits 장부가 있는 근거는 장부로 셈
@@ -260,7 +309,7 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
     detections = cur.fetchall()
 
     return {"incident": inc, "evidence": evidence, "detections": detections, "history": history, "logs": logs,
-            "logs_total": logs_total}
+            "logs_total": logs_total, "token_links": token_links(cur, incident_id)}
 
 
 @app.get("/api/incidents/{incident_id}/decoy-paths")
