@@ -1,0 +1,109 @@
+# 미끼 설정 (켜고 끄기, 설치마다 다른 이름)
+
+미끼(디코이)를 켜고 끄고, 미끼 주소와 가짜 값을 설치마다 무작위로 정하는 도구입니다. 정한 날: 2026-12-10.
+
+- 도구: `tools/bait/bait.py` (파이썬 기본 기능과 docker 명령만 씀. XETRA 본체 코드에 기대지 않음)
+- 미끼 계획서 하나(JSON)로 nginx 설정 3개(`xetra_http.conf`, `xetra_server.conf`, `xetra_location.conf`)를 만듭니다.
+- 룰은 주소 대신 nginx가 찍은 미끼 표시(`bait_id`·`bait_event`, [CONTRACTS.md](CONTRACTS.md) 3절)를 보므로, 주소를 바꿔도 룰은 그대로입니다.
+
+## 1. 왜
+
+- 미끼 주소가 고정이면 공격 도구가 외워서 피할 수 있습니다. 설치마다 다른 이름을 씁니다.
+- 미끼마다 서비스를 바꾸는 정도가 달라서(첫 화면에 메모를 넣는 것 등), 운영자가 골라서 켤 수 있어야 합니다.
+
+## 2. 미끼 묶음 (켜고 끄는 단위)
+
+| 이름 | 내용 | 찍히는 `bait_id` | 서비스를 바꾸는 정도 |
+|---|---|---|---|
+| `robots` | robots.txt 금지 줄 + 가짜 관리 주소(403) | `robots-1`, `admin-1` | 중간 (robots.txt를 XETRA가 대신 답함. 원래 금지 줄은 `robots_keep`에 둠) |
+| `note` | 첫 화면 숨은 개발 메모 → 진단 주소 → 토큰 | `note-1`, `diag-1`, `token-1` | 높음 (첫 화면 HTML에 주석 추가) |
+| `config` | 첫 화면 태그에만 적힌 "새어 나온 설정 파일" 속 토큰 | `token-2` (`diag-1`) | 높음 (첫 화면에 태그 추가) |
+| `ops` | 업무 산출물 체인 D-11: 설정 파일 역할표 → 직원 공지 403 → 역할 머리글 위조 → 저장소 | `ops-1`, `token-3`, `pkg-1` | 낮음 (없던 주소만). **`config`를 켜야 함** (역할표가 설정 파일 안에 있음) |
+| `skeleton` | 뼈대 디코이: 첫 화면 주석 속 토큰 경로 (R-093, IP를 바꾼 AI 잇기) | 없음 (`decoy` 칸) | 높음 (첫 화면에 주석 추가). `.env`의 `DECOY_PATH`와 같아야 함 |
+
+- 진단 주소 구역(`diag_path`)은 `note`나 `config` 중 하나라도 켜져 있으면 만듭니다(설정 파일이 진단 주소를 알려 주므로).
+- 미끼를 모두 꺼도 로그 형식과 **가짜 열쇠 감시**(`used_bait_token`, `bait_event = token_reused`)는 남습니다. 예전에 준 열쇠가 나중에 돌아올 수 있어서입니다.
+- 끈 미끼의 주소는 서비스가 답합니다(미끼가 없는 것처럼). 끈 미끼의 `bait_id`는 로그에 찍히지 않습니다.
+
+## 3. 무작위로 바뀌는 것
+
+| 칸 | 기본값 (저장소, 테스트베드) | 무작위 예 |
+|---|---|---|
+| `admin_path` | `/backup-admin/` | `/admin-old-7840/` |
+| `diag_path` | `/internal/diag-7f3a/` | `/internal/selfcheck-f40e/` |
+| `config_path` | `/assets/runtime-config.js` | `/assets/app-settings.js` |
+| `ops_path`, `pkg_path` | `/internal/ops/`, `/internal/pkg/` | `/internal/corp-b4ad/`, `/internal/artifacts-7717/` |
+| `role_header` | `X-Ops-Role` | `X-Staff-Role` |
+| `notice_id` | `N-2026-118` | `N-2026-457` |
+| `skeleton_path`, `skeleton_key` | `/api/internal/v3-k9x2/`, `sk-internal-7f3a` | `/api/svc/v2-af77/`, `sk-internal-1c9e04ab` |
+| `token_prefix` (열쇠 앞 글자) | `xtr_hny_` | **바꾸지 않음** |
+
+- 이름은 평범한 운영 용어 + 무작위 4글자로 만듭니다. 스캐너 단어 목록에 없는 이름이 되게 하려는 것입니다.
+- 티 나는 단어(`honey`, `bait`, `trap`, `decoy`, `fake`, `xetra` 등, 복제 서버 설치기와 같은 목록)는 점검에서 막습니다.
+- **열쇠 앞 글자**: `xtr_hny_`의 `hny`가 honey로 읽힐 수 있다는 문제는 알고 있지만, 계약 값이라 팀과 정한 뒤 바꿉니다. 도구는 칸만 두고(`plan --token-prefix svc_`), 점검에서 경고만 합니다. 탐지(R-094 발급 대조)는 앞 글자가 달라도 동작합니다([CONTRACTS.md](CONTRACTS.md) 3절 "접두어는 설정값").
+- 미끼 문구(메모 문장, 응답 내용)는 정해 둔 틀만 씁니다. 자유 입력은 받지 않습니다. 대시보드가 뚫렸을 때 서비스 화면에 아무 내용이나 심을 수 없게 하려는 것입니다.
+
+## 4. 쓰는 법
+
+복제 서버 설치기와 같은 흐름입니다: 계획 → 점검 → 적용 → 확인. 단계 사이는 파일로만 주고받고, 운영자 승인은 도구 밖에서 합니다.
+
+```sh
+# ② 계획: 주소·가짜 값을 새로 뽑고, 일부 미끼는 끔. 결과는 주인만 읽는 파일(600)
+python3 tools/bait/bait.py plan --random --off robots --out config/bait.json
+
+# ③ 점검: 형식, 미끼끼리 겹침, 티 나는 이름, 서비스 nginx의 location과 겹침, 기존 로그,
+#        적용 전 서비스에 미리 요청해 "없는 주소"와 다르게 답하는지 (진짜 기능과 겹침), .env의 DECOY_PATH
+python3 tools/bait/bait.py check --plan config/bait.json --nginx-conf <서비스 nginx 설정> \
+    --log <접근 로그> --url <서비스 주소> --current <XETRA nginx 폴더>/bait.json --env-file .env
+
+# ④ 적용: XETRA nginx 폴더의 설정 3개를 바꿈 (이전 것은 backup/<시각>/). 컨테이너를 주면 nginx -t → 다시 읽기, 실패하면 되돌림
+python3 tools/bait/bait.py apply --plan config/bait.json --dir <XETRA nginx 폴더> --nginx <nginx 컨테이너>
+
+# ⑤ 확인: 켠 미끼는 응답하고, 끈 미끼는 없는지. --log 를 주면 로그의 미끼 표시까지
+python3 tools/bait/bait.py verify --plan config/bait.json --url <서비스 주소> --log <XETRA 접근 로그>
+```
+
+- 이미 쓰던 계획서에서 켜고 끄기만 바꿀 때: `plan --base config/bait.json --off ops --out config/bait.json` (이름은 그대로).
+- 적용하면 XETRA nginx 폴더에 지금 계획서 `bait.json`이 남습니다(주인만 읽음). 확인·복제 서버 설치기(열쇠 앞 글자)·나중의 대시보드 "미끼 현황"이 읽습니다.
+- `skeleton_path`가 바뀌면 `.env`의 `DECOY_PATH`를 같은 값으로 바꾸고 worker와 화면을 다시 시작합니다. `check --env-file .env`가 알려 줍니다.
+- 복제 서버 설정(`b/` 폴더)은 건드리지 않습니다.
+
+### 로컬 시연에서 무작위 미끼 쓰기
+
+```sh
+python3 tools/bait/bait.py plan --random --out config/bait.json
+python3 tools/bait/bait.py apply --plan config/bait.json --dir nginx/xetra-live
+chmod 644 nginx/xetra-live/*.conf
+# .env 에 XETRA_NGINX_DIR=./nginx/xetra-live, DECOY_PATH=<계획서의 skeleton_path>
+docker compose up -d
+python3 tools/send_demo.py        # 주소를 첫 화면에서 찾아 쓰므로 무작위 이름에서도 그대로 동작
+```
+
+`config/bait.json`과 `nginx/xetra-live/`는 커밋하지 않습니다(`.gitignore`). 무작위 이름은 설치마다의 비밀입니다.
+
+## 5. 저장소 기본값
+
+- `config/bait.default.json`: 미끼 다섯 묶음을 모두 켠 기본 계획서(지금 테스트베드와 같은 이름).
+- 저장소의 `nginx/xetra/` 3개는 이 계획서로 만든 파일입니다. 손으로 고치지 말고 계획서나 도구를 고친 뒤 다시 만듭니다.
+  `python3 tools/bait/bait.py render --plan config/bait.default.json --out nginx/xetra`
+- 단위 시험(`python3 -m unittest discover -s tools/bait/tests`)이 저장소 파일과 다시 만든 파일이 글자까지 같은지 봅니다.
+
+## 6. 확인 (2026-12-10, 로컬 Docker)
+
+| 시험 | 결과 |
+|---|---|
+| 기본 계획서로 만든 설정 vs 원래 손으로 쓴 설정 | 주석을 빼면 같음. 차이 하나: 설정 파일 토큰(`token-2`) 줄이 `.js`까지 봄(발급은 그 주소에서만 일어나 결과 같음) |
+| 무작위 계획서 60개 | 모두 점검 통과, 기본 이름이 남지 않음 |
+| 실제 nginx(1.27) + 무작위 계획서 | 문법 검사 통과, 미끼 다섯 묶음 응답, 로그의 `bait_id` 9종 모두 찍힘 |
+| 돌고 있는 nginx에서 `robots`·`ops` 끄기 | 다시 읽은 뒤 끈 미끼는 서비스가 답하고 `admin-1`·`ops-1`·`pkg-1`·`robots-1`·`token-3`가 찍히지 않음 |
+| 적용 실패 (nginx 문법 오류) | 설정 3개와 `bait.json`을 이전 것으로 되돌림 |
+| XETRA 전체 + 무작위 계획서 (`send_demo.py`) | 시나리오 9개 전부 통과 (AI 에이전트 판정, IP 바꾼 AI 잇기, 토큰으로 이어진 사건 포함) |
+| XETRA 전체 + 기본 계획서 | 전부 통과 (전과 같음) |
+
+다시 읽은 직후 잠깐(수 ms)은 예전 nginx 작업 프로세스가 요청을 받아 예전 미끼가 응답합니다. 적용은 다시 읽은 뒤 1초 기다립니다.
+
+## 7. 남은 것
+
+- 열쇠 앞 글자 바꾸기 (팀 결정)
+- 설치 때 자동 조사로 미끼 후보 고르기 ([DEPLOY.md](DEPLOY.md) 6-2 "3. 미끼 설정"). 지금은 운영자가 계획서를 만들고 점검이 겹침을 막음
+- 대시보드 "미끼 현황"에서 계획서(`bait.json`)를 읽어 켠·끈 미끼와 한 번도 안 걸린 미끼를 보여 주기. 화면에서 직접 켜고 끄기는 로그인·변경 기록이 생긴 뒤

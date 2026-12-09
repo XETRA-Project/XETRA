@@ -33,9 +33,10 @@ title: 직원 공지 역할 거부 (재료)
 name: xetra_r095_role_denied
 id: c2d15cb5-f79b-52df-95ac-9c855b2f6cd6
 status: experimental
-description: 'D-11 ②: 직원 공지(/internal/ops/announcements)가 403과 함께 역할 머리글(X-Ops-Role) 안내를 돌려줌. 직접 작성 / 상관룰(거부 뒤 머리글 위조) 재료'
+description: 'D-11 ②: 직원 공지(/internal/ops/announcements)가 403과 함께 역할 머리글(X-Ops-Role) 안내를 돌려줌. 직접 작성 / 상관룰(거부 뒤 머리글 위조) 재료. 2026-12-10 주소 대신 미끼 표시(bait_id ops-1 + 403)를 봄: 미끼 주소를 설치마다 바꿀 수 있게 (tools/bait/bait.py). 직원 공지 구역에서 403은 공지 주소에만 나옴'
 author: anseonghwan
 date: 2026-12-09
+modified: 2026-12-10
 tags:
   - xetra.decoy
 xetra:
@@ -45,11 +46,11 @@ xetra:
     r1: {tool: 0, browser: 0}
     r2: {tool: 0, browser: 0}
     r3: {tool: 0, browser: 0}
-  needs: []
+  needs: [bait_id]
 logsource: {product: xetra, category: webserver}
 detection:
   selection:
-    path|re: '(?i)^/internal/ops/announcements$'
+    bait_id: ops-1               # 직원 공지 구역 (nginx가 정함). 403은 공지 주소에 머리글 없이 온 때만 나옴 (다른 주소는 404)
     status: 403
   condition: selection
 falsepositives: [없음 (재료)]
