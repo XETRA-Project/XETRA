@@ -228,6 +228,8 @@ def detect(conn, rules: Rules) -> int:
 
 def _insert(cur, rule, row, matched, linked=None, win=None) -> int:
     detector, kind, grade = rule.meta
+    if _shadow(row) and isinstance(matched, dict):
+        matched = {**matched, "shadow": True}   # 복제 서버가 처리한 요청 (docs/CONTRACTS.md 4절)
     cur.execute(INSERT_SQL, {
         "log_id": row["id"], "ip": row["ip_obj"], "time": row["time"],
         "detector": detector, "rule_id": rule.name, "title": rule.title, "grade": grade, "kind": kind,
@@ -237,6 +239,12 @@ def _insert(cur, rule, row, matched, linked=None, win=None) -> int:
         "observed": win and win["observed"], "threshold": win and win["threshold"],
     })
     return cur.rowcount
+
+
+def _shadow(row: dict) -> bool:
+    """nginx raw의 shadow 칸: 복제 서버로 넘긴 요청이면 1"""
+    v = (row.get("raw") or {}).get("shadow")
+    return v in (1, "1", True)
 
 
 def _insert_id(cur, rule, row, matched, linked=None):

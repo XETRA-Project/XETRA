@@ -9,7 +9,7 @@ import {
   countConditions, listHash, readListHash, rememberListHash, type FilterKey, type ListQuery, type ListSort,
 } from "../listQuery";
 import type { Incident } from "../types";
-import { DecoyChip, SeverityBadge, StatusBadge } from "../ui";
+import { DecoyChip, IsolatedBadge, SeverityBadge, StatusBadge } from "../ui";
 
 const REFRESH_MS = 5000;
 const TYPING_MS = 300;   // 검색 칸: 입력을 멈추고 이만큼 뒤에 부름
@@ -172,7 +172,7 @@ function Row({ inc, now, onOpen }: { inc: Incident; now: number; onOpen: (id: nu
   return (
     <button className={`row${inc.closed ? " closed" : ""}`} onClick={() => onOpen(inc.id)}>
       <span className="c-sev"><SeverityBadge severity={inc.severity} /></span>
-      <span className="c-who"><span className="num">#{inc.id}</span>{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}</span>
+      <span className="c-who"><span className="num">#{inc.id}</span>{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}{inc.isolated && <IsolatedBadge />}</span>
       <span className="c-target">
         {shown || (decoyCount ? "" : "-")}
         {attacked.length > 2 && <span className="muted"> 외 {attacked.length - 2}</span>}

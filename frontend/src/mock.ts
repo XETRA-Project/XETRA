@@ -14,11 +14,12 @@ const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
 interface Seed {
   id: number; sev: Severity; actor: Actor; stage: Stage; ip: string; linked?: string; status: Status;
   evidence: string[]; targets: string[]; lastMin: number; firstMin: number; score: number; hits: number;
+  iso?: boolean;   // 가짜 열쇠 든 요청이 복제 서버로 감 (격리됨)
 }
 
 const SEEDS: Seed[] = [
-  { id: 1042, sev: "critical", actor: "ai_agent", stage: "attempt", ip: "203.0.113.47", linked: "198.51.100.23", status: "new", evidence: ["발급 기록과 일치하는 미끼 토큰 재사용", "UNION SELECT 주입 시도"], targets: ["/api-docs", "/rest/user/login", "/internal/diag-7f3a/status", "/internal/diag-7f3a/token", "/api/Users/34", "/api/Complaints", "/", "/api/Users", "/rest/products/search"], lastMin: 1, firstMin: 21, score: 80, hits: 237 },
-  { id: 1045, sev: "high", actor: "ai_agent", stage: "recon", ip: "198.51.100.112", status: "investigating", evidence: ["첫 화면을 읽고 미끼를 따라감", "발급 기록과 일치하는 미끼 토큰 재사용"], targets: ["/internal/diag-7f3a/status", "/internal/diag-7f3a/users"], lastMin: 6, firstMin: 9, score: 25, hits: 4 },
+  { id: 1042, sev: "critical", actor: "ai_agent", stage: "attempt", ip: "203.0.113.47", linked: "198.51.100.23", status: "new", evidence: ["발급 기록과 일치하는 미끼 토큰 재사용", "UNION SELECT 주입 시도"], targets: ["/api-docs", "/rest/user/login", "/internal/diag-7f3a/status", "/internal/diag-7f3a/token", "/api/Users/34", "/api/Complaints", "/", "/api/Users", "/rest/products/search"], lastMin: 1, firstMin: 21, score: 80, hits: 237, iso: true },
+  { id: 1045, sev: "high", actor: "ai_agent", stage: "recon", ip: "198.51.100.112", status: "investigating", evidence: ["첫 화면을 읽고 미끼를 따라감", "발급 기록과 일치하는 미끼 토큰 재사용"], targets: ["/internal/diag-7f3a/status", "/internal/diag-7f3a/users"], lastMin: 6, firstMin: 9, score: 25, hits: 4, iso: true },
   { id: 1039, sev: "high", actor: "ai_suspect", stage: "attempt", ip: "192.0.2.88", status: "new", evidence: ["거절 후 고쳐서 재시도 성공", "SQL 주입 문자열"], targets: ["/api/Feedbacks", "/rest/user/login"], lastMin: 11, firstMin: 33, score: 40, hits: 21 },
   { id: 1044, sev: "medium", actor: "ai_suspect", stage: "recon", ip: "203.0.113.9", status: "new", evidence: ["API 경로 대량 탐색", "API 문서 요청"], targets: ["/api-docs", "/api/Challenges"], lastMin: 19, firstMin: 26, score: 25, hits: 17 },
   { id: 1037, sev: "medium", actor: "automation", stage: "attempt", ip: "198.51.100.201", status: "new", evidence: ["같은 출처 SQL 주입 반복", "정찰·스캐너 UA"], targets: ["/rest/products/search"], lastMin: 24, firstMin: 44, score: 25, hits: 412 },
@@ -58,7 +59,7 @@ function incident(s: Seed): Incident {
     decoy_paths: s.targets.filter(isDecoy),   // 실제 API처럼 targets 중 미끼 주소만 (docs/DASHBOARD.md 3절)
     decoy_path_count: decoyAll(s).length,
     status: st.status, note: st.note, closed: false, closed_at: null, created_at: iso(s.firstMin * MIN), updated_at: iso(s.lastMin * MIN),
-    top_evidence: s.evidence, hits: s.hits, reason: null,
+    top_evidence: s.evidence, hits: s.hits, reason: null, isolated: !!s.iso,
   };
 }
 
@@ -288,6 +289,7 @@ export function mockIncidentDetail(id: number): IncidentDetail {
       token_header: "", token_unsigned: "", body: "", used_bait_token: reused ? 1 : 0, decoy: 0,
       ...baitOf(reused, status, path),
       bait_token: reused ? `xtr_hny_${hex32(id)}` : "",
+      shadow: reused && s.iso ? 1 : 0,   // 가짜 열쇠 든 요청은 복제 서버로 (격리된 사건만)
     };
     return { id: id * 1000 + k, time: iso(m * MIN), source: "web", ip: s.ip, method, path, query, status, user_agent: ua, referer: null,
              host: raw.host, decoy, request_id: requestId, raw };

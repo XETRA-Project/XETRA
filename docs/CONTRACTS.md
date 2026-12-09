@@ -1,6 +1,6 @@
 # XETRA 약속 문서 (단계 사이의 약속)
 
-이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) (2026-12-07: 미끼·복제 서버 필드 5개 추가. 아직 DB 칸 없이 nginx 로그에만 남김, 3절 끝) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
+이 문서가 기준입니다. (2026-12-01: 필드 이름을 [필드_이름표.md](필드_이름표.md)로 통일, 룰은 꼬리표 형식) (2026-12-07: 미끼·복제 서버 필드 5개 추가. 아직 DB 칸 없이 nginx 로그에만 남김, 3절 끝) (2026-12-09: 복제 서버가 처리한 근거 표시와 "격리됨", 4·5·6절. DB 변경 없음. 팀 확정 필요) 필드 이름, 탐지 결과 형식, 판정 값을 바꾸려면 이 문서를 먼저 고치고 팀에 알립니다.
 DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응답 형식은 [DASHBOARD.md](DASHBOARD.md)가 기준입니다.
 
 ## 2026-12-07 디코이 검증 확장
@@ -79,7 +79,7 @@ nginx/ModSecurity/Suricata 로그 파일
 
 ### raw에 보관하는 미끼 필드
 
-미끼와 복제 서버용 필드입니다. 정규화는 raw에 보관하며, 발급 검증은 bait_event와 bait_token을 raw에서 직접 읽습니다. shadow 관련 필드는 아직 판정에 사용하지 않습니다.
+미끼와 복제 서버용 필드입니다. 정규화는 raw에 보관하며, 발급 검증은 bait_event와 bait_token을 raw에서 직접 읽습니다. `shadow`는 탐지가 raw에서 읽어 근거의 `matched`에 옮기고(4절), 판정은 그것만 봅니다. `used_shadow_secret`은 아직 쓰지 않습니다(복제 서버에 가짜 사용자를 넣는 단계에서).
 
 | nginx 필드 | 값 | 빈 경우 |
 |---|---|---|
@@ -115,11 +115,13 @@ nginx/ModSecurity/Suricata 로그 파일
 | title | 화면에 보일 이름. 같은 흔적이면 엔진이 달라도 같은 제목 (정하는 순서는 아래 "제목") |
 | grade | strong / medium / weak |
 | kind | 아래 표 |
-| matched | `{"field": "user_agent", "value": "sqlmap/1.8"}` (상관 룰은 `{"field": "ip", "value": "<묶음 값>"}`) |
+| matched | `{"field": "user_agent", "value": "sqlmap/1.8"}` (상관 룰은 `{"field": "ip", "value": "<묶음 값>"}`). 근거가 된 요청(log_id)을 복제 서버가 처리했으면 `"shadow": true`를 더함 (아래) |
 | linked_ip | 디코이 토큰으로 찾은 **원래 IP** (토큰이 든 페이지를 받은 IP. 지금 IP와 같거나 못 찾으면 NULL) |
 | window_start, window_end, observed, threshold | 상관 룰일 때만 |
 
 중복 방지: `(rule_id, ip, log_id, window_start)`가 같으면 넣지 않음 (`ON CONFLICT DO NOTHING`).
+
+**복제 서버가 처리한 근거 (2026-12-09, 팀 확정 필요):** 근거가 된 요청의 raw `shadow`가 `1`이면 `matched`에 `"shadow": true`를 넣습니다. 아니면 키를 넣지 않습니다(없으면 false로 읽음). 상관 룰은 기준을 넘긴 마지막 요청(log_id) 기준입니다. DB 칸을 새로 만들지 않으려고 `matched`에 넣었습니다(`db/schema.sql`은 ALTER를 넣지 않는 규칙).
 
 ### kind 목록과 종류
 
@@ -240,10 +242,17 @@ tool_fingerprint(공개 AI 도구 UA)는 위조·공유가 쉽고 ARTEX 공격 �
 
 ### 진행 단계 (가장 높은 것)
 ```
-success_suspected : success_suspected 근거, 또는 success_rules에 든 룰의 근거가 있음
-attempt           : web_attack 근거 있음
+success_suspected : success_suspected 근거, 또는 success_rules에 든 룰의 근거가 있음 (복제 서버가 처리한 근거는 빼고)
+attempt           : web_attack 근거 있음 (복제 서버가 처리한 근거도 셈)
 recon             : 그 밖
 ```
+복제 서버 안에서의 성공은 진짜 피해가 아니므로 성공 의심으로 올리지 않습니다. 공격 시도는 어디서 했든 시도이므로 그대로 셉니다. 행위자·심각도 표·점수는 바꾸지 않습니다. (2026-12-09 변경, 팀 확정 필요)
+
+### 격리됨 (2026-12-09, 팀 확정 필요)
+- 사건의 근거 중 복제 서버가 처리한 것(`matched.shadow = true`)이 하나라도 있으면 **격리됨**입니다. 공격자의 요청 일부가 복제 서버로 보내졌다는 뜻이고, 진짜 서버에 닿은 요청이 없다는 뜻은 아닙니다.
+- 진행 단계의 새 값이 아니라 따로 붙는 표시입니다. DB에 저장하지 않고, 판정과 API가 근거에서 계산합니다.
+- 판정 이유 문장 끝에 `복제 서버로 격리됨 (복제 서버 근거 N건[, 복제 서버 안 성공 M건은 진행 단계에 넣지 않음]).`을 붙입니다. 알림 문장에는 이유 문장으로 들어갑니다.
+- 격리됨이 되었다고 따로 알림을 보내지 않고, `incident_history`에도 따로 남기지 않습니다(행위자·단계·심각도가 바뀔 때만 남기는 규칙 그대로).
 
 ### 심각도 = 행위자 × 진행 단계
 | | recon | attempt | success_suspected |
@@ -287,6 +296,7 @@ recon             : 그 밖
 | recon / attempt / success_suspected | 탐색 / 공격 시도 / 성공 의심 |
 | critical / high / medium / low / info | 긴급 / 높음 / 보통 / 낮음 / 정보 |
 | 사건 status: new / investigating / resolved / false_positive | 신규 / 조사 중 / 해결됨 / 오탐 |
+| 격리됨 (사건), shadow 근거 | 격리됨 / 복제 서버 (2026-12-09, 팀 확정 필요) |
 
 사건 status 값은 이 네 가지뿐입니다 (`db/schema.sql`의 CHECK와 같음). 새 사건은 `new`.
 

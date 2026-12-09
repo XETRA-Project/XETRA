@@ -245,3 +245,30 @@ def test_reason_sentence_ai_suspect_counts_rules():
     evs = [AI_2FA, AI_AUTH]
     assert reason_of(evs, evaluate(evs)).startswith(
         "AI 의심 판정: 로그인 직후 바로 2FA 코드 제출, 2FA·비밀번호 재설정 반복 (AI 증거 룰 2개). ")
+
+
+# ---- 복제 서버가 처리한 근거 (docs/CONTRACTS.md 4·5절, 2026-12-09)
+
+def shadowed(e):
+    return Evidence(e.kind, e.title, e.grade, e.detector, e.count, e.first, e.last, e.rule_ids, e.from_scanner, True)
+
+
+def test_success_in_replica_is_not_success_suspected():
+    """가짜 열쇠로 복제 서버에서 우회 성공: 진짜 피해가 아니므로 성공 의심으로 올리지 않음. 시도는 셈"""
+    assert verdict(VERIFIED, shadowed(BYPASS)) == ("ai_agent", "attempt", "critical")
+    assert verdict(VERIFIED, shadowed(AI_FIX)) == ("ai_agent", "recon", "high")
+
+
+def test_success_on_real_server_still_counts():
+    assert verdict(VERIFIED, shadowed(BYPASS), BYPASS) == ("ai_agent", "success_suspected", "critical")
+
+
+def test_isolated_and_reason():
+    evs = [VERIFIED, shadowed(BYPASS), shadowed(SQLI)]
+    assert judge.isolated(evs)
+    assert not judge.isolated([VERIFIED, BYPASS])
+    text = reason_of(evs, evaluate(evs))
+    assert text.endswith(" 복제 서버로 격리됨 (복제 서버 근거 2건, 복제 서버 안 성공 1건은 진행 단계에 넣지 않음).")
+    only_attack = [VERIFIED, shadowed(SQLI)]
+    assert reason_of(only_attack, evaluate(only_attack)).endswith(" 복제 서버로 격리됨 (복제 서버 근거 1건).")
+    assert "격리" not in reason_of([VERIFIED, BYPASS], evaluate([VERIFIED, BYPASS]))

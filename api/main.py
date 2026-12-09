@@ -58,6 +58,10 @@ TOP_EVIDENCE = """ARRAY(
     ORDER BY max(CASE d.grade WHEN 'strong' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END) DESC, count(*) DESC
     LIMIT 2) AS top_evidence"""
 
+# 격리됨: 그 사건의 근거 중 복제 서버가 처리한 요청에서 나온 것(matched.shadow)이 있음 (docs/CONTRACTS.md 5절)
+ISOLATED = """EXISTS (SELECT 1 FROM detections d WHERE d.incident_id = i.id
+    AND d.matched->>'shadow' = 'true') AS isolated"""
+
 # 그 사건의 근거 수 (목록용)
 HITS = "(SELECT count(*) FROM detections d WHERE d.incident_id = i.id) AS hits"
 
@@ -181,7 +185,7 @@ def list_incidents(
     cur.execute(f"SELECT count(*) AS n FROM incidents i {w}", args)
     total = cur.fetchone()["n"]
     cur.execute(
-        f"""SELECT {INC_COLS}, {TOP_EVIDENCE}, {HITS}, {DECOY_PATHS}, {DECOY_PATH_COUNT} FROM incidents i {w}
+        f"""SELECT {INC_COLS}, {ISOLATED}, {TOP_EVIDENCE}, {HITS}, {DECOY_PATHS}, {DECOY_PATH_COUNT} FROM incidents i {w}
             ORDER BY {LIST_SORTS[sort]}
             LIMIT %(limit)s OFFSET %(offset)s""",
         {**args, "limit": limit, "offset": offset, "bait_rules": BAIT_RULE_IDS},
@@ -196,7 +200,7 @@ def list_incidents(
 @app.get("/api/incidents/{incident_id}")
 def get_incident(incident_id: int, conn=Depends(get_conn)):
     cur = conn.cursor()
-    cur.execute(f"SELECT {INC_COLS}, {TOP_EVIDENCE}, {DECOY_PATHS}, {DECOY_PATH_COUNT} FROM incidents i "
+    cur.execute(f"SELECT {INC_COLS}, {ISOLATED}, {TOP_EVIDENCE}, {DECOY_PATHS}, {DECOY_PATH_COUNT} FROM incidents i "
                 "WHERE i.id = %(id)s",
                 {"id": incident_id, "bait_rules": BAIT_RULE_IDS})
     inc = cur.fetchone()

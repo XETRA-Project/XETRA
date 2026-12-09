@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { ACTOR_NAME, STAGE_NAME, STATUS_NAME, idColumnWidth } from "../labels";
 import type { Incident } from "../types";
 import { AiTag, ago, clock, euro, isAi, ko, SevChip } from "./parts";
+import { IsolatedBadge } from "../ui";
 import type { EvidenceStep, Storyline, VerdictStep } from "./types";
 
 type Step = EvidenceStep | VerdictStep;
@@ -52,7 +53,7 @@ export function StoryCard({ inc, story, now }: { inc: Incident | null; story: St
       <div className="focus__label"><h2 id="story-title">사건 스토리라인</h2><span>선택한 사건</span></div>
       <div className="focus__head" aria-live="polite">
         <SevChip sev={inc.severity} />
-        <h3>{isAi(inc.actor) && <AiTag />}{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}</h3>
+        <h3>{isAi(inc.actor) && <AiTag />}{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}{inc.isolated && <IsolatedBadge />}</h3>
         <span className="mono">사건 #{inc.id}</span>
       </div>
       <div className="facts">
@@ -121,7 +122,7 @@ export function OpenList({ items, selected, onSelect, now }: { items: Incident[]
                 <li key={i.id} className={i.id === selected ? "on" : undefined}>
                   <button className="pick" type="button" data-id={i.id} aria-current={i.id === selected} onClick={() => onSelect(i.id)}>
                     <SevChip sev={i.severity} />
-                    <span className="who"><span className="num mono">#{i.id}</span>{isAi(i.actor) && <AiTag />}{ACTOR_NAME[i.actor]} · {STAGE_NAME[i.stage]}</span>
+                    <span className="who"><span className="num mono">#{i.id}</span>{isAi(i.actor) && <AiTag />}{ACTOR_NAME[i.actor]} · {STAGE_NAME[i.stage]}{i.isolated && <IsolatedBadge />}</span>
                     <span className="ip mono">{i.ip}</span>
                     <span className="ev">{i.top_evidence.join(" · ") || "-"}</span>
                     <span className="ago">{i.status === "new" ? <b>{STATUS_NAME.new}</b> : STATUS_NAME[i.status]} · {ago(i.last_seen, now)}</span>

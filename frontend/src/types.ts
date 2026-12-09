@@ -16,6 +16,7 @@ export interface Matched {
   issued_log_id?: number;
   issued_request_id?: string;
   elapsed_seconds?: number;
+  shadow?: boolean;   // 근거가 된 요청을 복제 서버가 처리함 (docs/CONTRACTS.md 4절). 없으면 false
 }
 
 export interface Incident {
@@ -30,6 +31,7 @@ export interface Incident {
   score: number;
   targets: Target[];
   decoy_paths?: string[]; // 목록·상세 API 가 줌: 그 사건의 미끼 주소 (targets 를 공격받은 지점 / 미끼 경로로 나눌 때 씀)
+  isolated?: boolean;     // 목록·상세 API 가 줌: 복제 서버가 처리한 근거가 있음 = 격리됨 (docs/CONTRACTS.md 5절)
   decoy_path_count?: number; // 목록·상세 API 가 줌: 그 사건이 두드린 미끼 주소 수 (targets 밖 것까지 전부. 목록은 getDecoyPaths)
   status: Status;
   closed: boolean;
