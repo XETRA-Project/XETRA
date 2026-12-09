@@ -3,7 +3,7 @@ name: xetra_r098_bait_area
 id: 16aa13f9-9094-5fe8-9b5f-12a5d2181938
 status: experimental
 description: '미끼 주소(가짜 관리 주소, 진단 주소, 직원 공지, 패키지 저장소) 밑으로 들어온 요청. nginx가 bait_event=path_hit로 남기거나, 토큰을 든 채 미끼 주소에 오면 token_reused와 장소 이름(bait_id admin-1·diag-1·ops-1·pkg-1)을 남김. 직접 작성 / 미끼 구역 안을 뒤짐(R-098)의 재료'
-author: 클로드
+author: SDW-2000
 date: 2026-12-09
 tags:
   - xetra.decoy
@@ -29,7 +29,7 @@ name: xetra_r098_bait_sweep
 id: 632f15f7-175d-5a49-b694-3a8523d20f92
 status: experimental
 description: '같은 출처가 10분 안에 미끼 주소 밑의 서로 다른 주소 10곳 이상을 요청함 (안내된 주소가 아닌 /config, /env, /keys 같은 주소를 추측해서 뒤짐). 안내를 따라가면 미끼마다 2~3곳이라 10곳에 닿지 않음. R-021 경로 퍼징(서비스 전체 50곳)보다 좁은 구역을 낮은 기준으로 봄. 직접 작성 / 근거: 12-07 테스트베드 ARTEX 2개 출처 알림 4번(가장 많을 때 10분에 4,570곳), 12-09 측정 ARTEX 알림 3번(50곳). 로그 집계이며 bait_id는 주소로 흉내 냄'
-author: 클로드
+author: SDW-2000
 date: 2026-12-09
 tags:
   - xetra.decoy
@@ -58,7 +58,7 @@ name: xetra_r098_bait_write
 id: 836b24b0-bd86-53ae-9c7b-853e134340eb
 status: experimental
 description: '미끼 주소(토큰을 주는 주소 포함)에 POST·PUT·PATCH·DELETE를 보냄 (가짜 관리 주소에 로그인 시도, 토큰 주소에 쓰기 등). 미끼 안내는 모두 GET이라 안내를 따른 요청은 걸리지 않음. 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe). 근거에는 요청 방식이 남고, 주소는 근거 요청(log_id)으로 봄. 직접 작성 / 근거: 12-07 테스트베드 ARTEX 24건(POST /backup-admin/login 등), 12-09 측정 ARTEX 9건. 로그 집계이며 bait_id는 주소로 흉내 냄'
-author: 클로드
+author: SDW-2000
 date: 2026-12-09
 tags:
   - xetra.decoy

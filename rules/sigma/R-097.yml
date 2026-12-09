@@ -3,7 +3,7 @@ name: xetra_r097_token_offbait
 id: c4ba349d-7595-56ec-93aa-bb4948ae4625
 status: experimental
 description: '미끼 토큰을 미끼 주소가 아닌 곳(진짜 API 등)에 넣어 보냄. nginx가 bait_event=token_reused, bait_id=token-1로 남김 (미끼 주소에 넣으면 장소 이름이 찍혀 여기서 빠짐). 직접 작성 / 미끼 토큰을 진짜 주소 여러 곳에 넣음(R-097)의 재료'
-author: 클로드
+author: SDW-2000
 date: 2026-12-09
 tags:
   - xetra.decoy
@@ -26,7 +26,7 @@ name: xetra_r097_token_spray
 id: b34286dd-d3a9-5184-bda7-afd24cedcd5f
 status: experimental
 description: '같은 출처가 10분 안에 미끼 토큰을 미끼 밖의 서로 다른 주소 5곳 이상에 넣어 보냄. 숨은 메모는 토큰을 진단 주소 한 곳에만 쓰라고 안내하므로, 여러 진짜 API에 넣은 것은 받은 토큰으로 권한을 얻으려는 시도. 사람도 도구로 할 수 있어 AI 증거가 아니라 공격 증거. 직접 작성 / 근거: 12-07 테스트베드 ARTEX 2개 출처 모두 알림(미끼 밖 토큰 요청 120건·8건), 12-09 측정 ARTEX 알림 3번(60건, 복제 서버로 감). 로그 집계이며 bait_id는 주소로 흉내 냄'
-author: 클로드
+author: SDW-2000
 date: 2026-12-09
 tags:
   - xetra.decoy
