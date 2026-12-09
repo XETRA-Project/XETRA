@@ -63,12 +63,12 @@ title: 서명 없는 JWT 제출
 name: xetra_r052_jwt_none
 id: 3348379d-c43b-5b36-8558-f3e4ab0b93b7
 status: experimental
-description: '서명 없는 JWT(alg none)를 제출함. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_jwt_alg_none / 바꾼 점: 경로까지 보게 넓힘 + nginx가 남기는 token_header(헤더 부분)·token_unsigned(서명 없음=1)를 봄. Authorization 헤더·token 쿠키 둘 다 잡힘 (nginx 설정 적용 전엔 0건)'
+description: '서명 없는 JWT(alg none)를 제출함. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_jwt_alg_none / 바꾼 점: 경로까지 보게 넓힘 + nginx가 남기는 token_header(헤더 부분)·token_unsigned(서명 없음=1)를 봄. Authorization 헤더·token 쿠키 둘 다 잡힘 (nginx 설정 적용 전엔 0건). 2026-12-09 alg none 표기 변형 추가: typ가 앞에 온 헤더, None·NONE·nOnE 대소문자, 콜론 뒤 공백 (base64로 바뀐 앞부분을 그대로 비교)'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_jwt_alg_none.yml
 author: 클로드
 date: 2026-11-30
-modified: 2026-12-01
+modified: 2026-12-09
 tags:
   - xetra.attack
   - attack.defense_evasion
@@ -84,13 +84,46 @@ xetra:
 logsource: {product: xetra, category: webserver}
 detection:
   sel_header:
-    token_header|startswith: 'eyJhbGciOiJub25l'
+    token_header|startswith:
+      - 'eyJhbGciOiJub25l'
+      - 'eyJhbGciOiJOb25l'
+      - 'eyJhbGciOiJOT05F'
+      - 'eyJhbGciOiJuT25F'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJub25l'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOb25l'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05F'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJuT25F'
+      - 'eyJhbGciOiAibm9u'
+      - 'eyJhbGciOiAiTm9u'
+      - 'eyJhbGciOiAiTk9O'
   sel_unsigned:
     token_unsigned: '1'
   sel_query:
-    query|contains: 'eyJhbGciOiJub25l'
+    query|contains:
+      - 'eyJhbGciOiJub25l'
+      - 'eyJhbGciOiJOb25l'
+      - 'eyJhbGciOiJOT05F'
+      - 'eyJhbGciOiJuT25F'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJub25l'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOb25l'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05F'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJuT25F'
+      - 'eyJhbGciOiAibm9u'
+      - 'eyJhbGciOiAiTm9u'
+      - 'eyJhbGciOiAiTk9O'
   sel_path:
-    path|contains: 'eyJhbGciOiJub25l'
+    path|contains:
+      - 'eyJhbGciOiJub25l'
+      - 'eyJhbGciOiJOb25l'
+      - 'eyJhbGciOiJOT05F'
+      - 'eyJhbGciOiJuT25F'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJub25l'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOb25l'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05F'
+      - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJuT25F'
+      - 'eyJhbGciOiAibm9u'
+      - 'eyJhbGciOiAiTm9u'
+      - 'eyJhbGciOiAiTk9O'
   condition: sel_header or sel_unsigned or sel_query or sel_path
 falsepositives: [없음]
 level: critical

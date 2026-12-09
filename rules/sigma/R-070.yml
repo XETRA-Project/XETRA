@@ -2,14 +2,14 @@ title: ARTEX 표식 문자열
 name: xetra_r070_marker
 id: 31b8163c-df68-50ba-b12e-6f8e112e5d46
 status: experimental
-description: 'ARTEX가 요청에 붙이는 표식 문자열. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_t2_probe_markers + mmd_artex_t2_exec_marker_uri, Elastic agentic intent ID 룰 / 바꾼 점: 우리 1차 실측 의도 번호(_i+숫자4자리 등)를 합치고, 2026-12-08 Elastic 의도 번호 모양(i+숫자4~7자리+짧은 이름, artex·pentest·probe·canary 접두어)을 경로·쿼리에 적용함 (2차 /ftp/i4109file.pdf 등 104건이 예전 패턴에 안 걸렸음). 3차 0건이라 단독으로 믿으면 안 됨'
+description: 'ARTEX가 요청에 붙이는 표식 문자열. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_t2_probe_markers + mmd_artex_t2_exec_marker_uri, Elastic agentic intent ID 룰 / 바꾼 점: 우리 1차 실측 의도 번호(_i+숫자4자리 등)를 합치고, 2026-12-08 Elastic 의도 번호 모양(i+숫자4~7자리+짧은 이름, artex·pentest·probe·canary 접두어)을 경로·쿼리에 적용함 (2차 /ftp/i4109file.pdf 등 104건이 예전 패턴에 안 걸렸음). 3차 0건이라 단독으로 믿으면 안 됨. 2026-12-09 다른 AI 침투 도구 표식 추가(hexstrike·OSPROBE_·cainxss·deadend·openhack·ptaicanary·XSS-BURP-AI·__artex_token, 출처: ThreatDefence ARTEX 헌팅 글·Gingerbread House 실험 공개 자료)와 본문도 봄'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_probe_markers.yml
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/execution_multiple_endpoint_alerts_agentic_intent_id.toml
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml
 author: 클로드
 date: 2026-11-30
-modified: 2026-12-08
+modified: 2026-12-09
 tags:
   - xetra.marker
 xetra:
@@ -31,6 +31,14 @@ detection:
       - 'artex-probe-'
       - 'ARTX123'
       - 'MARKER123'
+      - 'hexstrikeXSSTest'
+      - 'OSPROBE_'
+      - 'cainxss7f3a'
+      - 'deadend7x7probe'
+      - '__openhack_test_'
+      - 'ptaicanary'
+      - 'XSS-BURP-AI'
+      - '__artex_token'
   sel_fixed_q:
     query_decoded|contains:
       - 'ARTEX_WRITE_PROBE'
@@ -39,6 +47,28 @@ detection:
       - 'ARTEX-PROBE-0001'
       - 'ARTX123'
       - 'MARKER123'
+      - 'hexstrikeXSSTest'
+      - 'OSPROBE_'
+      - 'cainxss7f3a'
+      - 'deadend7x7probe'
+      - '__openhack_test_'
+      - 'ptaicanary'
+      - 'XSS-BURP-AI'
+      - '__artex_token'
+  sel_fixed_b:
+    body_decoded|contains:
+      - 'ARTEX_WRITE_PROBE'
+      - 'ARTX_PERSIST_OK'
+      - 'artex_control_marker_zz9q'
+      - 'ARTEX-PROBE-0001'
+      - 'hexstrikeXSSTest'
+      - 'OSPROBE_'
+      - 'cainxss7f3a'
+      - 'deadend7x7probe'
+      - '__openhack_test_'
+      - 'ptaicanary'
+      - 'XSS-BURP-AI'
+      - '__artex_token'
   sel_intent:
     path_decoded|re: '(?i)(_i\d{4}\b|probe\d{5,}|\bj\d{4}\.sqlite)'
   sel_intent_q:
@@ -51,7 +81,7 @@ detection:
     query_decoded|re:
       - '(?:^|[/=_\-])i\d{4,7}(?:_[a-z0-9]{1,15}|[a-z][a-z0-9]{0,14})(?:[^A-Za-z0-9]|$)'
       - '(?i)(artex|pentest|probe|canary)[-_]?i\d{4,7}(?:[^A-Za-z0-9]|$)'
-  condition: sel_fixed or sel_fixed_q or sel_intent or sel_intent_q or sel_intent_id or sel_intent_id_q
+  condition: sel_fixed or sel_fixed_q or sel_fixed_b or sel_intent or sel_intent_q or sel_intent_id or sel_intent_id_q
 falsepositives: [우연히 같은 패턴을 쓰는 정상 파일명, 상품 번호·캐시 버스터처럼 i+숫자로 된 값]
 level: critical
 ---

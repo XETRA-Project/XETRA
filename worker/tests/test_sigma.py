@@ -121,6 +121,40 @@ def test_upload_fetch_needs_no_referer(rules):
     assert "xetra_r057_upload_write" not in names(rules, row(method="POST", path="/file-upload", status=410))
 
 
+# ---- 지문·마커 보강 묶음 (2026-12-09, R-070·R-071·R-061·R-072·R-052)
+
+MARKER_CASES = [
+    ("xetra_r070_marker", row(path="/rest/products/search", query="q=hexstrikeXSSTest123")),
+    ("xetra_r070_marker", row(method="POST", path="/api/Feedbacks", body="comment=__artex_token%3Dabc")),
+    ("xetra_r071_ai_framework_ua", row(user_agent="Mozilla/5.0 (compatible; PentAGI/1.0)")),
+    ("xetra_r071_ai_framework_ua", row(user_agent="python-requests/2.31 artex-enrich/0.3")),
+    ("xetra_r061_baseline_probe", row(path="/api/nx-0123456789abcdef", status=404)),
+    ("xetra_r061_baseline_probe", row(path="/", host="zznotexist-42.shop.example")),
+    ("xetra_r072_recon_ua", row(user_agent="Mozilla/4.0 (compatible; MSIE 6.0; Windows NT 5.1; SV1)")),
+    ("xetra_r072_recon_ua", row(user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36")),
+    ("xetra_r072_automation_ua", row(user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36")),
+    ("xetra_r052_jwt_none", row(token_header="eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05FIn0")),
+    ("xetra_r052_jwt_none", row(path="/rest/user/whoami", query="token=eyJhbGciOiJOb25lIiwidHlwIjoiSldUIn0.eyJ4IjoxfQ.")),
+]
+
+
+@pytest.mark.parametrize("name,r", MARKER_CASES)
+def test_marker_batch_hits(rules, name, r):
+    assert name in names(rules, r)
+
+
+def test_truncated_ua_is_not_scanner(rules):
+    # 잘린 UA는 12-07 디코이 토큰을 쓴 AI 출처도 씀: 스캐너 판별 룰에 들어가면 AI 증거가 빠짐
+    assert "xetra_r072_recon_ua" not in names(rules, row(user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"))
+
+
+def test_marker_batch_ignores_normal_browser(rules):
+    hit = ("r070_marker", "r071", "r061", "r072", "r052_jwt_none")
+    for r in [row(path="/rest/products/search", query="q=nxt-gen"), row(path="/api/Products/1"),
+              row(user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
+              row(token_header="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9")]:
+        assert not [x.name for x, _ in detect.match_row(rules, r) if any(k in x.name for k in hit)]
+
 # ---- 실행기 기능
 
 def test_case_sensitive_and_re():
