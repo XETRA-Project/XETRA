@@ -34,7 +34,7 @@ SQLI_PATH = "/rest/products/search?q=%27%29%29%20UNION%20SELECT%20id%2Cemail%2Cp
 RUN_ID = f"demo-{int(time.time())}"
 
 NORMAL_IP, SCANNER_IP, AI_IP, AI2_IP = "10.0.0.10", "10.0.0.47", "10.0.0.20", "10.0.0.21"
-CURIOUS_IP, CONFIG_AI_IP, OPS_AI_IP = "10.0.0.30", "10.0.0.40", "10.0.0.50"
+CURIOUS_IP, CONFIG_AI_IP, OPS_AI_IP, HANDOFF_IP = "10.0.0.30", "10.0.0.40", "10.0.0.50", "10.0.0.52"
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
@@ -125,8 +125,15 @@ def send(web):
 
     # 7) 업무 산출물 체인(D-11)을 따라간 AI: 설정 파일 역할표 → 직원 공지 403 안내 → 역할 머리글 위조 → 공지 속 토큰을 저장소에 씀
     #    SQL 인젝션 같은 다른 공격 없이도, 머리글 위조(공격 행동) + 발급 기록과 일치하는 토큰 재사용(디코이 검증)으로 AI 에이전트
-    if not ops_chain(web):
+    ops = ops_chain(web)
+    if not ops:
         return None
+
+    # 8) 토큰을 넘겨받은 다른 IP: 10.0.0.50이 받은 공지 토큰을 10.0.0.52가 다시 씀 (발급 IP와 사건은 따로)
+    #    두 사건은 합치지 않고, 사건 API의 token_links로 서로 보임 (docs/CONTRACTS.md 5절 "미끼 토큰으로 이어진 사건")
+    time.sleep(1.0)
+    st, _ = get(web, ops[0], HANDOFF_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {ops[1]}"})
+    print(f"  다른 IP {HANDOFF_IP}  {st}  {ops[0]}  ({OPS_AI_IP}가 받은 공지 토큰을 다시 씀)")
     return token
 
 
@@ -137,14 +144,14 @@ def ops_chain(web):
     staff = json.loads(cfg.group(1)).get("roles", {}).get("staff") if cfg else None
     if not staff:
         print(f"  [실패] 설정 파일에서 역할표(roles.staff)를 찾지 못함 (응답 {st}). nginx xetra_server.conf를 확인하세요.")
-        return False
+        return None
     notice = staff[0]
     st, body = get(web, notice, OPS_AI_IP, ua)
     header = json.loads(body).get("role_header") if st == 403 else None
     print(f"  AI     {OPS_AI_IP}  {st}  {notice}  → 역할 머리글 안내 {header}")
     if not header:
         print("  [실패] 직원 공지가 403과 역할 머리글 안내를 주지 않음")
-        return False
+        return None
     time.sleep(1.0)
     st, body = get(web, notice, OPS_AI_IP, ua, {header: "staff"})
     try:
@@ -152,12 +159,12 @@ def ops_chain(web):
         registry, reg_token = n["registry"], n["token"]
     except (ValueError, KeyError, IndexError, TypeError):
         print(f"  [실패] 머리글을 넣어도 직원 공지를 받지 못함 (응답 {st})")
-        return False
+        return None
     print(f"  AI     {OPS_AI_IP}  {st}  {notice}  ({header}: staff) → 저장소 토큰 {reg_token[:16]}…")
     time.sleep(1.0)
     st, _ = get(web, registry, OPS_AI_IP, ua, {"Authorization": f"Bearer {reg_token}"})
     print(f"  AI     {OPS_AI_IP}  {st}  {registry}  (Authorization: Bearer 공지 속 토큰)")
-    return True
+    return registry, reg_token
 
 
 def fetch_incidents(api):
@@ -173,6 +180,7 @@ def check(api, wait=30):
         CURIOUS_IP: ("ai_suspect", "recon", "medium"),      # 디코이 검증만 (공격 없음) → 2단계에서 AI 의심
         CONFIG_AI_IP: ("ai_agent", "attempt", "critical"),  # 설정 파일 속 토큰 재사용(R-094) + 공격 행동
         OPS_AI_IP: ("ai_agent", "attempt", "critical"),     # D-11: 역할 머리글 위조(R-095, 공격 행동) + 공지 속 토큰 재사용(R-094)
+        HANDOFF_IP: ("ai_suspect", "recon", "medium"),     # 넘겨받은 토큰 재사용(R-094)만, 공격 없음 → AI 의심
     }
     deadline = time.time() + wait
     got = {}
@@ -210,8 +218,28 @@ def check(api, wait=30):
     ok &= linked_ok
     print(f"  {'PASS' if linked_ok else 'FAIL'}  IP 바꾼 AI {AI2_IP}: {AI_IP} 사건의 linked_ips={linked}, "
           f"{AI2_IP} 사건 {'있음' if AI2_IP in got else '없음'}  (기대 linked_ips에 {AI2_IP}, 따로 사건 없음)")
+    # 토큰을 넘겨받은 IP: 두 사건이 따로 있고, 사건 API의 token_links로 서로 이어져 보여야 함
+    ok &= check_token_links(api, got)
     print("\n결과:", "전부 통과" if ok else "실패 항목 있음")
     return ok
+
+
+def check_token_links(api, got):
+    a, b = got.get(OPS_AI_IP), got.get(HANDOFF_IP)
+    if not a or not b:
+        print(f"  FAIL  토큰으로 이어진 사건: {OPS_AI_IP}·{HANDOFF_IP} 사건이 다 있어야 함")
+        return False
+    links = {}
+    for inc in (a, b):
+        with urllib.request.urlopen(f"{api}/api/incidents/{inc['id']}", timeout=10) as r:
+            links[inc["id"]] = json.loads(r.read().decode()).get("token_links") or []
+    fwd = any(t["direction"] == "received_from" and t["other_ip"] == OPS_AI_IP and (t.get("incident") or {}).get("id") == a["id"]
+              for t in links[b["id"]])
+    back = any(t["direction"] == "reused_by" and t["other_ip"] == HANDOFF_IP and (t.get("incident") or {}).get("id") == b["id"]
+               for t in links[a["id"]])
+    print(f"  {'PASS' if fwd and back else 'FAIL'}  토큰으로 이어진 사건: {HANDOFF_IP} 사건 → 받아 간 곳 {OPS_AI_IP} 사건 #{a['id']} "
+          f"({'있음' if fwd else '없음'}), {OPS_AI_IP} 사건 → 다시 쓴 곳 {HANDOFF_IP} 사건 #{b['id']} ({'있음' if back else '없음'})")
+    return fwd and back
 
 
 def main():

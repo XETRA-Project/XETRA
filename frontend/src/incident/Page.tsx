@@ -7,7 +7,7 @@ import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } 
 import { lastListHash } from "../listQuery";
 import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
-import type { DecoyPath, Detection, IncidentDetail, Status } from "../types";
+import type { DecoyPath, Detection, IncidentDetail, Status, TokenLink } from "../types";
 import { IsolatedBadge } from "../ui";
 import { Mark, partsOf, Req } from "./highlight";
 import { baitMarks, RuleName, useRules, useTipFollow } from "./rules";
@@ -111,6 +111,7 @@ export default function IncidentPage({ id }: { id: number }) {
             <span>점수<b>{inc.score}</b></span>
           </div>
           <p className="reason"><b>판정 이유</b>{inc.reason ?? "-"}</p>
+          <TokenLinks links={data.token_links ?? []} />
         </section>
 
         <section className="card state" aria-labelledby="state-title">
@@ -131,6 +132,31 @@ export default function IncidentPage({ id }: { id: number }) {
       <IncidentStory id={id} story={story} closed={inc.closed} lastSeen={inc.last_seen} />
       <Targets id={id} targets={inc.targets} decoyPaths={inc.decoy_paths} decoyCount={inc.decoy_path_count} />
       <Logs data={data} />
+    </div>
+  );
+}
+
+// 미끼 토큰으로 이어진 다른 사건 (docs/DASHBOARD.md 5절 요약, CONTRACTS.md 5절). 보여 주기만: 같은 행위자라고 단정하지 않음
+function TokenLinks({ links }: { links: TokenLink[] }) {
+  if (links.length === 0) return null;
+  return (
+    <div className="token-links">
+      <b>토큰으로 이어진 사건</b>
+      <ul>
+        {links.map((t) => (
+          <li key={`${t.direction}-${t.detection_id}`}>
+            <span className="dir">{t.direction === "received_from" ? "토큰을 받아 간 곳" : "토큰을 다시 쓴 곳"}</span>
+            <span className="mono">{t.other_ip}</span>
+            {t.incident
+              ? <a href={`#/incidents/${t.incident.id}`}>사건 #{t.incident.id} · {ACTOR_NAME[t.incident.actor]} · {STAGE_NAME[t.incident.stage]}{t.incident.closed ? " (닫힘)" : ""}</a>
+              : <span className="muted">사건 없음</span>}
+            <span className="muted" title={`발급 ${fmtTime(t.issued_at)} · ${t.issue_path ?? "-"}${t.bait_id ? ` (${t.bait_id})` : ""} → 재사용 ${fmtTime(t.used_at)}`}>
+              {t.issue_path ?? "-"}에서 발급{t.elapsed_seconds != null ? ` → ${dur(t.elapsed_seconds)} 뒤 재사용` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted">다른 IP가 같은 미끼 토큰을 받고 썼다는 연결입니다. 사건을 합치지 않고 판정에도 쓰지 않습니다 (토큰은 공유·유출될 수 있음).</p>
     </div>
   );
 }
