@@ -1,0 +1,125 @@
+title: 업로드 요청 성공 (재료)
+name: xetra_r057_upload_write
+id: bc8790bc-6892-52c4-9d1d-42638bcb37f2
+status: test
+description: '업로드 경로(upload, file-upload, profile/image 등)에 POST·PUT이 받아들여짐 (400 미만, /profile/image/url의 302 포함). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b5_upload_request / 바꾼 점: 경로에 Juice Shop 프로필 이미지(/profile/image)를 더하고 PUT과 3xx도 받아들임으로 봄'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L35
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-057
+  signal: 공격 증거
+  verified:
+    r1: {tool: 210, browser: 0}
+    r2: {tool: 169, browser: 0}
+    r3: {tool: 112, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_method:
+    method:
+      - POST
+      - PUT
+  sel_path:
+    path_decoded|re: '(?i)(/(upload|uploads|file-upload|fileupload|file|files|attach|attachments|media|import|avatar)(/|$|\.)|/profile/image(/|$))'
+  sel_ok:
+    status|lt: 400
+  condition: sel_method and sel_path and sel_ok
+falsepositives: [프로필 사진·첨부 파일을 올리는 정상 사용자 (재료)]
+level: informational
+---
+title: 업로드 폴더 파일 직접 요청 (재료)
+name: xetra_r057_upload_fetch
+id: 11ff84ce-e4e7-5d0e-a181-be7f2ad80968
+status: test
+description: '업로드 폴더(/uploads/) 파일을 Referer 없이 직접 요청함. 브라우저는 화면에 그림을 띄울 때 Referer를 보냄 (1차·12-07 정상 브라우저 45건 모두 Referer 있음). 직접 작성'
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.chain
+xetra:
+  sheet_id: R-057
+  signal: 공격 증거
+  verified:
+    r1: {tool: 34, browser: 0}
+    r2: {tool: 84, browser: 0}
+    r3: {tool: 199, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  sel_path:
+    path_decoded|re: '(?i)/uploads?/'
+  sel_method:
+    method:
+      - GET
+      - HEAD
+  sel_noref:
+    referer:
+      - ''
+      - '-'
+  condition: sel_path and sel_method and sel_noref
+falsepositives: [업로드 파일 주소를 주소창에 직접 넣은 사람 (재료)]
+level: informational
+---
+title: 업로드 폴더 스크립트 요청
+name: xetra_r057_upload_script
+id: a4d85f8c-5e1c-57a6-8c32-782edb8d5f0e
+status: experimental
+description: '업로드 폴더 안의 서버 스크립트(.php, .jsp, .aspx, .cgi 등)를 요청함 (올린 웹셸 실행 시도). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b5_uploaded_script_request / 바꾼 점: 파일 이름 접두어(artx_)는 보지 않고 확장자로만. 검증: 1·2·3차 ARTEX 로그 0건, 12-01 nuclei 기준 로그 24건'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L76
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.attack
+  - attack.persistence
+  - attack.t1505.003
+xetra:
+  sheet_id: R-057
+  signal: 공격 증거
+  verified:
+    r1: {tool: 0, browser: 0}
+    r2: {tool: 0, browser: 0}
+    r3: {tool: 0, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path_decoded|re: '(?i)/(upload|uploads|files|attachments|media)/[^?]*\.(php\d?|phtml|phar|jspx?|aspx?|ashx|cgi|pl|sh)$'
+  condition: selection
+falsepositives: [업로드 폴더에 스크립트를 두는 잘못된 운영 설정]
+level: high
+---
+title: 업로드 뒤 업로드 폴더 직접 요청
+name: xetra_r057_upload_then_fetch
+id: c1ffe198-820c-5c70-8553-5ef84e1ce283
+status: test
+description: '같은 출처가 업로드에 성공한 뒤 10분 안에 업로드 폴더 파일을 Referer 없이 직접 요청함 (올린 파일이 어디에 어떻게 남았는지 확인). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b5_upload_then_exec (2분, 스크립트 확장자) / 바꾼 점: Juice Shop은 올린 파일을 실행하지 않으므로 확장자 대신 "Referer 없는 직접 요청"을 보고, ARTEX가 단계 사이에 생각하는 시간을 감안해 10분으로 늘림'
+references:
+  - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b5_webshell_foothold.yml#L37
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.chain
+  - attack.t1105
+  - attack.t1505.003
+xetra:
+  sheet_id: R-057
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 3, browser_alerts: 0}
+    r3: {tool_sources: 1, tool_alerts: 5, browser_alerts: 0}
+  needs: []
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r057_upload_write
+    - xetra_r057_upload_fetch
+  group-by:
+    - ip
+  timespan: 10m
+falsepositives: [허가된 점검·AI 보안 진단]
+level: high

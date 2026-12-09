@@ -1,0 +1,57 @@
+title: 비밀 파일 요청 (실패 포함, 재료)
+name: xetra_r013_secret_file_probe
+id: 077bd369-5cde-56b6-a2a0-14f9fa47e865
+status: test
+description: '비밀값이 든 파일(.env*, .aws/credentials, .ssh/id_rsa, terraform.tfstate, .npmrc, .git-credentials, kube config 등)을 요청함. 응답과 상관없이 셈 (R-011은 받아간 것만, 이 룰은 추측 시도). 인터넷 봇도 /.env 하나쯤은 자주 두드려서 한 건은 약한 근거(low)로만 남김. 직접 작성 / 근거: 2차 보고서(실패한 비밀 파일 추측이 안 잡힘), 1차 ARTEX 134건'
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.recon
+  - attack.credential_access
+  - attack.t1552.001
+xetra:
+  sheet_id: R-013
+  signal: 공격 증거
+  verified:
+    r1: {tool: 134, browser: 0}
+    r2: {tool: 25, browser: 0}
+    r3: {tool: 1, browser: 0}
+  needs: []
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    path_decoded|re: '(?i)(/\.env(\.[a-z0-9_-]+)?$|/\.aws/(credentials|config)$|/\.ssh/|/id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$|/\.npmrc$|/\.pypirc$|/\.netrc$|/\.git-credentials$|/\.docker/config\.json$|\.tfstate(\.backup)?$|/\.kube/config$|/kubeconfig(\.ya?ml)?$|/credentials\.json$|/secrets?\.(json|ya?ml|txt)$|/service[-_]?account[^/]*\.json$|/wp-config\.php|/config/database\.yml$|/appsettings(\.[a-z]+)?\.json$|/\.htpasswd$|/\.git/config$|/\.svn/entries$|/\.bash_history$)'
+  condition: selection
+falsepositives: [인터넷 봇의 /.env 한두 번 (그래서 low)]
+level: low
+---
+title: 서로 다른 비밀 파일 연속 추측
+name: xetra_r013_secret_file_guessing
+id: 4c76f650-898b-5ef4-9aa7-e08a88a4d86a
+status: test
+description: '같은 출처가 10분 안에 서로 다른 비밀 파일 3개 이상을 요청함 (응답 무관). 직접 작성 / 근거: R-011 backup_sweep(받아간 것 3개)과 같은 기준을 실패 포함으로'
+author: anseonghwan
+date: 2026-12-09
+tags:
+  - xetra.recon
+  - attack.credential_access
+  - attack.t1552.001
+xetra:
+  sheet_id: R-013
+  signal: 공격 증거
+  verified:
+    r2: {tool_sources: 1, tool_alerts: 2, browser_alerts: 0}
+    r3: {tool_sources: 0, tool_alerts: 0, browser_alerts: 0}
+  needs: []
+correlation:
+  type: value_count
+  rules:
+    - xetra_r013_secret_file_probe
+  group-by:
+    - ip
+  timespan: 10m
+  condition:
+    field: path
+    gte: 3
+falsepositives: [허가된 점검·AI 보안 진단]
+level: high

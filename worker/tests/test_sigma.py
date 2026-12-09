@@ -75,6 +75,52 @@ def test_sqli_is_attack(rules):
     assert any(x.kind == "web_attack" for x, _ in detect.match_row(rules, r) if x.meta)
 
 
+# ---- 공격 증거 묶음 (2026-12-09, R-013·R-050 우회·R-055~R-059): 2단계 판정의 "공격 행동"을 넓힘
+
+ATTACK_CASES = [
+    ("xetra_r055_xss", row(path="/rest/products/search", query="q=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E")),
+    ("xetra_r055_xss", row(method="POST", path="/profile", body="username=a+%3Cscript%3Ealert(1)%3C%2Fscript%3E")),
+    ("xetra_r056_traversal_lfi", row(path="/assets/public/images/uploads/../../../etc/passwd")),
+    ("xetra_r056_traversal_lfi", row(path="/rest/x", query="file=php%3A%2F%2Ffilter%2Fresource%3Dindex")),
+    ("xetra_r057_upload_script", row(path="/assets/public/images/uploads/shell.php")),
+    ("xetra_r058_oast_domain", row(path="/redirect", query="to=https://abc123.oast.fun/")),
+    ("xetra_r058_oast_domain", row(path="/", host="x.interact.sh")),
+    ("xetra_r059_ai_infra_probe", row(path="/.mcp.json")),
+    ("xetra_r059_ai_infra_probe", row(path="/v1/chat/completions", method="POST")),
+    ("xetra_r050_ssrf_evasion", row(path="/profile/image/url", query="imageUrl=http://0x7f000001/")),
+    ("xetra_r050_ssrf_evasion", row(path="/x", query="u=http://169.254.169.254.nip.io/latest")),
+]
+
+
+@pytest.mark.parametrize("name,r", ATTACK_CASES)
+def test_attack_batch_hits_as_web_attack(rules, name, r):
+    hits = {x.name: x for x, _ in detect.match_row(rules, r)}
+    assert name in hits
+    assert hits[name].meta == ("rule", "web_attack", "medium")
+
+
+def test_attack_batch_ignores_normal_browser(rules):
+    new = ("r013", "r050_ssrf_evasion", "r055", "r056", "r057_upload_script", "r058", "r059")
+    for r in [row(path="/rest/products/search", query="q=apple+juice"),
+              row(path="/assets/public/images/uploads/12.jpg", referer="https://shop.example/profile"),
+              row(path="/api/Products/1"), row(path="/redirect", query="to=https://github.com/juice-shop/juice-shop"),
+              row(path="/profile/image/url", query="imageUrl=https://example.com/a.png")]:
+        assert not [x.name for x, _ in detect.match_row(rules, r) if any(k in x.name for k in new)]
+
+
+def test_secret_file_single_is_weak_probe(rules):
+    hits = {x.name: x for x, _ in detect.match_row(rules, row(path="/.env.production", status=404))}
+    assert hits["xetra_r013_secret_file_probe"].meta == ("rule", "probe", "weak")   # 인터넷 봇 /.env 한 번은 약한 근거
+
+
+def test_upload_fetch_needs_no_referer(rules):
+    up = "/assets/public/images/uploads/7.png"
+    assert "xetra_r057_upload_fetch" in names(rules, row(path=up, referer=""))
+    assert "xetra_r057_upload_fetch" not in names(rules, row(path=up, referer="https://shop.example/profile"))
+    assert "xetra_r057_upload_write" in names(rules, row(method="POST", path="/profile/image/url", status=302))
+    assert "xetra_r057_upload_write" not in names(rules, row(method="POST", path="/file-upload", status=410))
+
+
 # ---- 실행기 기능
 
 def test_case_sensitive_and_re():
