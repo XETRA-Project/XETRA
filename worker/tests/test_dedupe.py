@@ -101,3 +101,16 @@ def test_rules_without_dedupe_still_write_every_request():
     detect._detect_row(cur, detect.Rules([r], []), request("/backup-admin/x"))
     assert not any(s.startswith("SELECT id FROM detections") for s, _ in cur.calls)
     assert cur.ledger() == []
+
+
+def test_bait_mark_rule_with_matched_field_still_fills_ledger():
+    # 미끼 표시(bait_id)로 거는 룰도 matched_field: path면 장부에 주소가 남음 (룰 전환 뒤에도 사건 화면이 그대로)
+    r = detect.rc.from_dict({"name": "t_bait", "title": "T", "level": "medium",
+                             "xetra": {"signal": "공격 증거", "dedupe": "10m", "matched_field": "path"},
+                             "detection": {"selection": {"bait_id": "admin-1"}, "condition": "selection"}})
+    rules = detect.Rules([r], [])
+    for written, kept in ((False, NEW), (True, KEPT)):
+        cur = Cursor(written=written)
+        detect._detect_row(cur, rules, detect.rc.prepare(request("/backup-admin/zz9", status=403,
+                                                                 raw={"bait_id": "admin-1", "bait_event": "path_hit"})))
+        assert cur.ledger() == [{"detection_id": kept, "path": "/backup-admin/zz9", "time": NOW}]
