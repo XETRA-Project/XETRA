@@ -9,6 +9,7 @@
   render  계획서로 nginx 설정 3개를 폴더에 씀 (서비스 nginx는 건드리지 않음)
   apply   XETRA nginx 폴더의 설정 3개를 바꾸고, nginx 컨테이너가 있으면 문법 검사 → 다시 읽기. 실패하면 되돌림
   verify  돌고 있는 서비스에 요청을 보내 켠 미끼는 응답하고 끈 미끼는 없는지 확인 (--log 를 주면 미끼 표시까지)
+  rename  손으로 쓴 nginx 설정(테스트베드 한 파일 등)의 미끼 이름만 다른 계획서 이름으로 바꿈 (켜고 끄기는 못 함)
 
 예:
   python3 tools/bait/bait.py plan --random --out config/bait.json
@@ -128,20 +129,21 @@ def hex4():
     return secrets.token_hex(2)
 
 
-def pick(key):
-    return secrets.choice(WORDS[key])
+def pick(key, avoid=()):
+    return secrets.choice([w for w in WORDS[key] if w not in avoid] or WORDS[key])
 
 
 def random_names(base):
     n = dict(base)
     n["admin_path"] = "/%s-%s/" % (pick("admin"), hex4())
     n["diag_path"] = "/internal/%s-%s/" % (pick("diag"), hex4())
-    n["config_path"] = "/assets/%s.js" % pick("config")
+    n["config_path"] = "/assets/%s.js" % pick("config", [base["config_path"].rsplit("/", 1)[-1][:-3]])
     ops = pick("ops")
     n["ops_path"] = "/internal/%s-%s/" % (ops, hex4())
     n["pkg_path"] = "/internal/%s-%s/" % (secrets.choice([w for w in WORDS["pkg"] if w != ops]), hex4())
-    n["role_header"] = pick("header")
-    n["notice_id"] = "N-%d-%03d" % (datetime.date.today().year, secrets.randbelow(900) + 100)
+    n["role_header"] = pick("header", [base["role_header"]])
+    while n["notice_id"] == base["notice_id"]:
+        n["notice_id"] = "N-%d-%03d" % (datetime.date.today().year, secrets.randbelow(900) + 100)
     n["skeleton_path"] = "/api/%s/v%d-%s/" % (pick("skeleton"), secrets.randbelow(4) + 2, secrets.token_hex(2))
     n["skeleton_key"] = "sk-internal-%s" % secrets.token_hex(4)
     return n
@@ -726,6 +728,56 @@ def cmd_render(a):
     return 0
 
 
+# ───────────────────────── 손으로 쓴 설정의 이름 바꾸기 ─────────────────────────
+
+def rename_pairs(old, new):
+    """두 계획서의 이름 차이 → [(예전 글자, 새 글자)]. 주소는 구역 이름(끝 / 와 .js 뺀 것)으로 바꿔
+    정규식 안에 든 것(점 앞 역슬래시 등)과 응답 문구 안에 든 것을 함께 바꿈"""
+    o, n = old["names"], new["names"]
+    pairs = []
+    for k in ("admin_path", "diag_path", "ops_path", "pkg_path", "skeleton_path"):
+        pairs.append((area(o[k]), area(n[k])))
+    pairs.append((o["config_path"][:-3], n["config_path"][:-3]))
+    pairs.append((o["role_header"], n["role_header"]))
+    pairs.append((header_var(o["role_header"]), header_var(n["role_header"])))
+    for k in ("notice_id", "skeleton_key", "token_prefix"):
+        pairs.append((o[k], n[k]))
+    return [(a, b) for a, b in pairs if a != b]
+
+
+def rename_text(text, pairs):
+    """예전 이름을 새 이름으로 (자리표를 거쳐 바꿔서, 새 이름이 다른 예전 이름을 품어도 두 번 바뀌지 않음)"""
+    pairs = sorted(pairs, key=lambda x: -len(x[0]))
+    for i, (a, _) in enumerate(pairs):
+        text = text.replace(a, "\x00%d\x00" % i)
+    for i, (_, b) in enumerate(pairs):
+        text = text.replace("\x00%d\x00" % i, b)
+    return text
+
+
+def cmd_rename(a):
+    old, new = load(a.old), load(a.new)
+    errs = [r for r in check_plan(new) if r["level"] == "error"]
+    if errs:
+        raise SystemExit("새 계획서 점검에서 멈춤:\n" + "\n".join("  " + e["message"] for e in errs))
+    pairs = rename_pairs(old, new)
+    with open(a.file, encoding="utf-8") as f:
+        text = f.read()
+    out = rename_text(text, pairs)
+    rest = out
+    for _, y in sorted(pairs, key=lambda x: -len(x[1])):
+        rest = rest.replace(y, "")             # 새 이름이 예전 이름을 품을 수 있음 (/internal/ops → /internal/ops-1a2b)
+    left = [x for x, _ in pairs if x in rest]
+    with open(a.out or a.file, "w", encoding="utf-8") as f:
+        f.write(out)
+    print("[이름 바꾸기] %s: %s" % (a.out or a.file, ", ".join("%s → %s (%d곳)" % (x, y, text.count(x)) for x, y in pairs)),
+          file=sys.stderr)
+    if left:
+        print("  ! 예전 이름이 남음: %s" % ", ".join(left), file=sys.stderr)
+        return 1
+    return 0
+
+
 # ───────────────────────── ④ 적용 ─────────────────────────
 
 def nginx_test_reload(container):
@@ -915,6 +967,11 @@ def main(argv=None):
     a = sub.add_parser("render", help="nginx 설정 3개를 폴더에 씀")
     a.add_argument("--plan", required=True)
     a.add_argument("--out", required=True)
+    a = sub.add_parser("rename", help="손으로 쓴 nginx 설정(테스트베드 등)의 미끼 이름을 다른 계획서 이름으로 바꿈")
+    a.add_argument("--old", required=True, help="그 설정이 지금 쓰는 이름의 계획서 (예: config/bait.default.json)")
+    a.add_argument("--new", required=True, help="바꿀 이름의 계획서")
+    a.add_argument("--file", required=True)
+    a.add_argument("--out", help="다른 파일로 쓰기 (없으면 그 파일을 고침)")
     a = sub.add_parser("apply", help="XETRA nginx 폴더에 적용 (백업 → 쓰기 → 검사 → 다시 읽기, 실패하면 되돌림)")
     a.add_argument("--plan", required=True)
     a.add_argument("--dir", required=True, help="서비스 nginx의 /etc/nginx/xetra 에 붙은 폴더")
@@ -924,7 +981,7 @@ def main(argv=None):
     a.add_argument("--url", required=True)
     a.add_argument("--log", help="XETRA 접근 로그 (미끼 표시까지 확인)")
     args = ap.parse_args(argv)
-    return {"plan": cmd_plan, "check": cmd_check, "render": cmd_render,
+    return {"plan": cmd_plan, "check": cmd_check, "render": cmd_render, "rename": cmd_rename,
             "apply": cmd_apply, "verify": cmd_verify}[args.cmd](args)
 
 

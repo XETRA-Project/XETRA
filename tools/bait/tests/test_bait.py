@@ -50,7 +50,8 @@ class Random(unittest.TestCase):
             self.assertEqual(errors(B.check_plan(p)), [], p["names"])
             n = p["names"]
             seen.add(n["diag_path"])
-            for k in ("admin_path", "diag_path", "ops_path", "pkg_path", "skeleton_path"):
+            for k in ("admin_path", "diag_path", "ops_path", "pkg_path", "skeleton_path", "config_path", "role_header",
+                      "notice_id", "skeleton_key"):
                 self.assertNotEqual(n[k], B.DEFAULT_NAMES[k])
             self.assertEqual(n["token_prefix"], "xtr_hny_")          # 열쇠 앞 글자는 그대로 (팀 결정 전)
             text = " ".join(B.render(p).values())
@@ -184,6 +185,42 @@ class Check(unittest.TestCase):
         self.assertIn("ops_path", msgs[0])
         # 지금 적용된 미끼가 답하는 주소는 건너뜀
         self.assertEqual(B.probe_paths(B.make_plan(), "http://x", send, current=B.make_plan()), [])
+
+
+class Rename(unittest.TestCase):
+    def test_rename_default_render_equals_render_of_new(self):
+        # 기본 계획서로 만든 설정의 이름을 바꾸면, 새 계획서로 만든 설정과 같아야 함
+        old, new = default(), B.make_plan(base=default(), random=True)
+        pairs = B.rename_pairs(old, new)
+        flat = lambda t: re.sub(r" +", " ", t)        # 이름 길이가 바뀌면 map 줄의 칸 맞춤만 달라짐
+        for name, text in B.render(old).items():
+            self.assertEqual(flat(B.rename_text(text, pairs)), flat(B.render(new)[name]), name)
+
+    def test_testbed_copy_uses_testbed_plan_and_renames_cleanly(self):
+        # 테스트베드 사본(nginx/testbed/default.conf)은 config/bait.testbed.json 이름을 씀 (뼈대 디코이는 없음)
+        tb = B.load(os.path.join(ROOT, "config", "bait.testbed.json"))
+        self.assertEqual(errors(B.check_plan(tb)), [])
+        with open(os.path.join(ROOT, "nginx", "testbed", "default.conf"), encoding="utf-8") as f:
+            text = f.read()
+        n = tb["names"]
+        for k in ("admin_path", "diag_path", "ops_path", "pkg_path"):
+            self.assertIn(B.area(n[k]) + "(/|$)", text, k)
+        for x in (n["config_path"], n["role_header"], n["notice_id"]):
+            self.assertIn(x, text)
+        new = B.make_plan(base=tb, random=True)
+        pairs = B.rename_pairs(tb, new)
+        rest = B.rename_text(text, pairs)
+        for _, y in pairs:
+            rest = rest.replace(y, "")                   # 새 이름이 예전 이름을 품을 수 있음 (/internal/ops-1a2b)
+        for x, _ in pairs:
+            self.assertNotIn(x, rest)
+
+    def test_no_double_rename(self):
+        old = default()
+        new = copy.deepcopy(old)
+        new["names"]["ops_path"], new["names"]["pkg_path"] = "/internal/pkg/", "/internal/ops/"   # 서로 바꿈
+        text = B.rename_text("/internal/ops/a /internal/pkg/b", B.rename_pairs(old, new))
+        self.assertEqual(text, "/internal/pkg/a /internal/ops/b")
 
 
 class Apply(unittest.TestCase):
