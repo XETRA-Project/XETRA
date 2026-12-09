@@ -60,7 +60,10 @@ def test_real_detection_entry_point_persists_verified_evidence():
     assert params["linked_ip"] is None
     assert params["matched"].obj["issued_log_id"] == 7
     assert params["matched"].obj["elapsed_seconds"] == 5
-    assert evaluate([Evidence("decoy_verified", "reuse", "medium", "decoy")]).actor == "ai_agent"
+    # 2단계 판정 (2026-12-09): 디코이 검증만으로는 AI 의심, 공격 행동 근거가 같이 있어야 AI 에이전트
+    assert evaluate([Evidence("decoy_verified", "reuse", "medium", "decoy")]).actor == "ai_suspect"
+    assert evaluate([Evidence("decoy_verified", "reuse", "medium", "decoy"),
+                     Evidence("web_attack", "SQL 인젝션", "medium", "rule")]).actor == "ai_agent"
 
 
 @pytest.mark.parametrize("raw", [{}, {"bait_event": "token_reused"},

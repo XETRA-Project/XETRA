@@ -1,4 +1,4 @@
-# XETRA 룰 작성 규칙 v1.10
+# XETRA 룰 작성 규칙 v1.11
 
 > v1.1 (2026-12-01): 필드 표 추가 (`response_time`, `path_lower`, `token_header`, `token_unsigned`, `body`), 상관룰에는 `logsource`를 쓰지 않음
 > v1.2 (2026-12-01): 숫자 비교 수식어(`|gt` `|gte` `|lt` `|lte`) 허용, 검증 숫자는 `eval_rules.py` 하나로 내고 상관룰은 알림 단위로 셈, 단건 룰은 1차 숫자도 적음
@@ -10,6 +10,7 @@
 > v1.8 (2026-12-08): 공개 도구 지문(UA)은 단독으로 AI 의심이 아님. `참고만`이나 theori 도구 UA 룰(tool_fingerprint)은 혼자서는 자동화까지, AI 증거 룰과 함께일 때만 AI 의심을 보강 (1-5-1)
 > v1.9 (2026-12-08): 앞뒤 요청을 보고 만드는 필드 `differential_probe`(R-043), `redirect_bypass_retry`(R-041) 추가 (2번 표). 워커와 `eval_rules.py`가 같은 함수로 계산하므로 `verified`를 낼 수 있음
 > v1.10 (2026-12-08): `xetra.dedupe` 추가 (1-5). 같은 IP가 수천 번 반복하는 단건 룰(미끼 경로 등)의 근거를 시간당 1건으로
+> v1.11 (2026-12-09): 2단계 판정 (디코이 검증 + 공격 행동 → AI 에이전트, 디코이 검증만 → AI 의심). 꼬리표 `AI 리듬` 추가(보강 근거, R-084), 워커가 만드는 `think_rhythm` 필드 (1-5-1, 2번 표)
 
 사람과 AI가 같은 방식으로 룰을 쓰고 읽기 위한 규칙입니다. 새 룰을 쓰거나 공개 룰을 가져와 고칠 때 이 문서를 따릅니다.
 
@@ -117,13 +118,14 @@ xetra:
 
 ### 1-5-1. signal (꼬리표)
 
-시험용 판정기(`tools/xetra/judge.py`, 로그 파일로 돌림)는 같은 IP의 요청을 시간순으로 놓고, 걸린 룰의 꼬리표와 흐름 지표로 AI·스캐너·사람을 가른다. 실제 판정(`worker/judge.py`, 운영)은 아직 흐름 지표 없이 꼬리표에서 정한 kind·grade로만 판정한다 (`docs/CONTRACTS.md` 4·5절). 모든 룰에 아래 6개 중 하나를 적는다.
+시험용 판정기(`tools/xetra/judge.py`, 로그 파일로 돌림)는 같은 IP의 요청을 시간순으로 놓고, 걸린 룰의 꼬리표와 흐름 지표로 AI·스캐너·사람을 가른다. 실제 판정(`worker/judge.py`, 운영)은 꼬리표에서 정한 kind·grade로만 판정한다 (`docs/CONTRACTS.md` 4·5절). 흐름(리듬)은 탐지가 R-084 근거로 남겨야 판정이 쓸 수 있다. 모든 룰에 아래 7개 중 하나를 적는다.
 
 | 꼬리표 | 뜻 | 판정에서 | 넣는 기준 |
 |---|---|---|---|
-| `디코이 검증` | 발급 기록과 일치하는 미끼 토큰 재사용 | AI 에이전트(`ai_agent`) | `bait_reuse_verified`를 쓰는 룰. 지금은 R-094 |
+| `디코이 검증` | 발급 기록과 일치하는 미끼 토큰 재사용 | 공격 행동(AI 증거·공격 증거)과 함께면 AI 에이전트(`ai_agent`), 혼자면 AI 의심 (2단계 판정) | `bait_reuse_verified`를 쓰는 룰. 지금은 R-094 |
 | `디코이 접촉` | 미끼 경로·토큰에 닿음 | AI 의심(`ai_suspect`) | 숨긴 경로·미끼 토큰. 사람·크롤러도 HTML 원문을 읽으면 닿을 수 있음 (R-091~093) |
-| `AI 증거` | 응답을 보고 행동을 바꿈 | AI 판정의 근거 (medium 이상만) | **스캐너(sqlmap·nuclei·ffuf) 로그에서 0건이어야 함** |
+| `AI 증거` | 응답을 보고 행동을 바꿈 | AI 판정의 근거 (medium 이상만). 디코이 검증의 2차 조건(공격 행동) | **스캐너(sqlmap·nuclei·ffuf) 로그에서 0건이어야 함** |
+| `AI 리듬` | 요청 간격·묶음 모양이 LLM의 생각-행동 순환과 같음 | 보강만: 혼자서는 판단 안 함, AI 증거 1개와 함께면 AI 의심, 디코이 검증의 2차 조건은 아님 | 스캐너·고정 지연 스크립트·브라우저에서 0건이어야 함. 지금은 R-084 |
 | `공격 증거` | 공격 문자열·패턴 | 공격인지만 판단 | 주입·순회·백업 파일·퍼징 등. AI·스캐너 둘 다 걸림 |
 | `약한 신호` | 사람도 걸릴 수 있음 | 혼자서는 판단 안 함 | 실패 반복·요청 중단 등 |
 | `참고만` | 속이기 쉬움 | 참고만 (혼자서는 AI 의심으로 안 올림) | UA·XFF·도구 표식·Referer 없음 등 |
@@ -131,7 +133,7 @@ xetra:
 - 공개 도구 지문(알려진 AI 침투 도구 UA, R-071·theori `web_artex_*_user_agent` 등)은 위조·공유가 쉬워 혼자서는 AI 의심으로 올리지 않는다. 워커는 theori 도구 UA 룰(kind `tool_fingerprint`)을 단독이면 자동화 도구, AI 증거 룰 1개 이상과 함께면 AI 의심으로 본다 (2026-12-08)
 - 재료 룰(informational)은 그 재료를 쓰는 상관룰과 같은 꼬리표를 적는다
 - `AI 확정`은 예전 꼬리표다. 새 룰에는 쓰지 않고, 남아 있으면 `디코이 접촉`과 같게 읽는다
-- 디코이 판정 방향(디코이 접촉 → AI 의심, 디코이 검증 → AI 에이전트)은 2026-12-08 리뷰 제안을 반영한 것으로 팀 확정이 필요하다. 바꾸면 `worker/judge.py`의 `actor_of`, `tools/xetra/judge_config.yaml`, `docs/CONTRACTS.md` 5절을 같이 고친다
+- 디코이 판정 방향(디코이 접촉 → AI 의심, 디코이 검증 + 공격 행동 → AI 에이전트, 디코이 검증만 → AI 의심)은 2026-12-09 2단계 판정이다 (디코이 담당 결정). 바꾸면 `worker/judge.py`의 `actor_of`, `tools/xetra/judge_config.yaml`, `docs/CONTRACTS.md` 5절을 같이 고친다
 - 새 꼬리표를 만들면 `tools/xetra/judge_config.yaml`의 `signals`와 `worker/rules_core.py`의 `SIGNAL_MAP`에 같이 넣는다. 빠지면 `tools/xetra/judge.py`가 오류로 멈추고, 워커도 룰을 읽을 때 "모르는 꼬리표" 오류를 낸다
 - `AI 증거` 룰이 나중에 스캐너나 정상 사용자에게 걸리면 `공격 증거`나 `약한 신호`로 내리고, `description`과 `tools/xetra/judge_config.yaml`의 changelog에 이유를 남긴다
 - 판정 설정 파일은 두 개다. 코드를 고치지 않고 거기서 바꾼다
@@ -172,6 +174,8 @@ xetra:
 | 워커가 만듦 | `bait_reuse_verified` | 다시 쓴 미끼 토큰(`bait_token`)이 같은 host/testbed에서 10분 안에 GET 200으로 발급된 기록(`bait_event=token_issued`)과 전체 값까지 같으면 `true`. 탐지 워커가 DB의 발급 로그와 대조해서 만들므로 `eval_rules.py`·`tools/xetra/judge.py`에서는 늘 비어 있음. 쓰는 룰은 `needs`에 적고 `verified: none` |
 | 워커가 만듦 | `differential_probe` | 같은 ip·같은 path의 앞 10분 요청(지금 줄 포함)이 8개 이상이고 응답에 2xx·4xx·5xx가 모두 있으면 `true` (3xx는 안 셈). 워커와 `eval_rules.py`·`tools/xetra/judge.py`가 같은 함수(`worker/rules_core.py`)로 계산. R-043 |
 | 워커가 만듦 | `redirect_bypass_retry` | 지금 줄이 `/redirect?to=`의 302이고, 같은 ip의 앞 5분 `/redirect?to=` 요청에 서로 다른 query 5개 이상과 406이 있으면 `true`. 계산 방식은 `differential_probe`와 같음. R-041 |
+| 워커가 만듦 | `think_rhythm` | 같은 ip의 앞 10분 요청(정적 파일, `sec_fetch_mode`가 있는 브라우저 요청 제외)에서 "2초 안에 3개 이상 몰린 묶음 뒤 2~120초 쉼"이 4번 이상이고 쉼 길이의 변동계수가 0.3 이상이면 `true`. 계산 방식은 `differential_probe`와 같음. R-084 |
+| nginx 추가 필드 | `sec_fetch_mode` | 요청 헤더 Sec-Fetch-Mode 원문 (브라우저만 보냄). raw에만 있음 |
 | nginx 추가 필드 | `token_header` | 로그인 토큰(JWT)의 앞부분만. 토큰 전체·서명은 안 남김 |
 | nginx 추가 필드 | `token_unsigned` | `1` = 서명 없는 토큰, `0` = 서명 있음, 빈 값 = 토큰 없음 |
 | nginx 추가 필드 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |

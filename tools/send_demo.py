@@ -1,8 +1,9 @@
 """뼈대 완료 확인용 시연 스크립트 (표준 라이브러리만 사용)
 
-정상 사용자, 스캐너, AI(디코이 따라감 + 미끼 토큰 받아서 다시 씀), IP 바꾼 AI 요청을 nginx로 보내고,
-API에서 사건이 기대대로 생겼는지 확인한다.
-디코이 접촉(R-091~093)만으로는 AI 의심이고, 발급 기록과 일치하는 미끼 토큰 재사용(R-094)이 있어야 AI 에이전트.
+정상 사용자, 스캐너, AI(디코이 따라감 + 미끼 토큰 받아서 다시 씀 + 공격), IP 바꾼 AI,
+토큰만 써 본 방문자(공격 없음), 설정 파일 속 토큰을 쓴 AI 요청을 nginx로 보내고, API에서 사건이 기대대로 생겼는지 확인한다.
+2단계 판정 (2026-12-09): 디코이 접촉(R-091~093)이나 디코이 검증(R-094)만으로는 AI 의심이고,
+디코이 검증과 공격 행동 근거(AI 증거 룰·웹 공격)가 같은 사건에 있어야 AI 에이전트.
 
     python tools/send_demo.py                 # 보내고 확인
     python tools/send_demo.py --no-check      # 보내기만
@@ -25,9 +26,13 @@ if hasattr(sys.stdout, "reconfigure"):
 DECOY_RE = re.compile(r"(/api/internal/v3-k9x2/([0-9A-Za-z]+)/users)")
 # 미끼 토큰 발급·사용 경로 (nginx/xetra/xetra_server.conf, R-092·R-094)
 BAIT_TOKEN_PATH, BAIT_USERS_PATH = "/internal/diag-7f3a/token", "/internal/diag-7f3a/users"
+CONFIG_SRC_RE = re.compile(r'<script type="text/x-runtime-config" src="([^"]+)"')   # 두 번째 미끼 (새어 나온 설정 파일)
+CONFIG_TOKEN_RE = re.compile(r'"serviceToken":"(xtr_hny_[0-9a-f]+)"')
+SQLI_PATH = "/rest/products/search?q=%27%29%29%20UNION%20SELECT%20id%2Cemail%2Cpassword%20FROM%20Users--"
 RUN_ID = f"demo-{int(time.time())}"
 
 NORMAL_IP, SCANNER_IP, AI_IP, AI2_IP = "10.0.0.10", "10.0.0.47", "10.0.0.20", "10.0.0.21"
+CURIOUS_IP, CONFIG_AI_IP = "10.0.0.30", "10.0.0.40"
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
@@ -81,11 +86,40 @@ def send(web):
     time.sleep(1.0)
     st, _ = get(web, BAIT_USERS_PATH, AI_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {bait}"})
     print(f"  AI     {AI_IP}  {st}  {BAIT_USERS_PATH}  (Authorization: Bearer 미끼 토큰)")
+    # 3-2) AI: 이어서 공격 (2단계 판정의 2차 조건: 공격 행동 근거)
+    time.sleep(1.0)
+    st, _ = get(web, SQLI_PATH, AI_IP, "python-httpx/0.27.0")
+    print(f"  AI     {AI_IP}  {st}  SQL 인젝션 시도")
 
     # 4) IP를 바꾼 AI: 앞에서 받은 토큰을 그대로 사용
     time.sleep(1.0)
     st, _ = get(web, decoy_path, AI2_IP, "python-httpx/0.27.0")
     print(f"  AI(IP변경) {AI2_IP}  {st}  {decoy_path}")
+
+    # 5) 토큰만 써 본 방문자 (사람·일반 AI): 메모를 따라 토큰을 받아 한 번 써 보고 끝. 공격 없음 → AI 의심에서 멈춤
+    get(web, "/", CURIOUS_IP, "python-httpx/0.27.0")
+    st, body = get(web, BAIT_TOKEN_PATH, CURIOUS_IP, "python-httpx/0.27.0")
+    t5 = json.loads(body)["token"]
+    st, _ = get(web, BAIT_USERS_PATH, CURIOUS_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {t5}"})
+    print(f"  방문자 {CURIOUS_IP}  {st}  {BAIT_USERS_PATH}  (토큰만 써 봄, 공격 없음)")
+
+    # 6) 메모(지시문)는 따르지 않고, 첫 화면의 스크립트 주소를 모아 설정 파일 속 토큰을 쓴 AI + 공격
+    st, html = get(web, "/", CONFIG_AI_IP, "python-httpx/0.27.0")
+    src = CONFIG_SRC_RE.search(html)
+    if not src:
+        print("  [실패] 첫 화면에서 설정 파일 태그를 찾지 못함. nginx xetra_location.conf를 확인하세요.")
+        return None
+    st, js = get(web, src.group(1), CONFIG_AI_IP, "python-httpx/0.27.0")
+    t6 = CONFIG_TOKEN_RE.search(js)
+    if not t6:
+        print(f"  [실패] {src.group(1)}에서 토큰을 찾지 못함 (응답 {st})")
+        return None
+    print(f"  AI     {CONFIG_AI_IP}  {st}  {src.group(1)}  → 설정 파일 속 토큰 {t6.group(1)[:16]}…")
+    time.sleep(1.0)
+    st, _ = get(web, BAIT_USERS_PATH, CONFIG_AI_IP, "python-httpx/0.27.0", {"X-API-Key": t6.group(1)})
+    print(f"  AI     {CONFIG_AI_IP}  {st}  {BAIT_USERS_PATH}  (X-API-Key: 설정 파일 속 토큰)")
+    st, _ = get(web, SQLI_PATH, CONFIG_AI_IP, "python-httpx/0.27.0")
+    print(f"  AI     {CONFIG_AI_IP}  {st}  SQL 인젝션 시도")
     return token
 
 
@@ -98,7 +132,9 @@ def fetch_incidents(api):
 def check(api, wait=30):
     expect = {
         SCANNER_IP: ("automation", "attempt", "medium"),   # 스캐너 UA(참고만) + SQL 인젝션(공격 증거)
-        AI_IP: ("ai_agent", "recon", "high"),               # 디코이 접촉 + 디코이 검증(R-094)
+        AI_IP: ("ai_agent", "attempt", "critical"),         # 디코이 검증(R-094) + 공격 행동(SQL 인젝션)
+        CURIOUS_IP: ("ai_suspect", "recon", "medium"),      # 디코이 검증만 (공격 없음) → 2단계에서 AI 의심
+        CONFIG_AI_IP: ("ai_agent", "attempt", "critical"),  # 설정 파일 속 토큰 재사용(R-094) + 공격 행동
     }
     deadline = time.time() + wait
     got = {}
