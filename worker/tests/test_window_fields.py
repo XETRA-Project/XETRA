@@ -90,7 +90,9 @@ class Cursor:
         self._all, self._one = [], None
         if sql.startswith("SELECT status FROM logs"):          # window_fields: 같은 IP·경로 최근 응답 코드
             self._all = [(s,) for s in self.recent]
-        elif sql.startswith("SELECT id, time"):                 # _window: 상관룰용 최근 요청 (지금 줄만)
+        elif sql.startswith("SELECT id FROM logs"):             # _window: 상관룰용 최근 요청 id (지금 줄만)
+            self._all = [(self.db_row[0],)]
+        elif sql.startswith("SELECT id, time"):                 # _window: 처음 보는 줄의 내용
             self._all = [self.db_row]
         elif sql.startswith("SELECT 1 FROM detections"):        # _recent_alert
             self._one = (1,) if self.alerted else None
