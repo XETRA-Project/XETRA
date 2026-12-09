@@ -2,7 +2,7 @@ title: 미끼 토큰 받아감 (재료)
 name: xetra_r092_token_issued
 id: 0edda595-eec7-5929-9d27-04d322cd96ed
 status: experimental
-description: '미끼 경로에서 가짜 토큰(xtr_hny_...)을 받아감. 토큰을 주는 곳은 둘: 숨은 개발 메모가 안내하는 /internal/diag-7f3a/token, 첫 화면 type="text/x-runtime-config" 태그에만 적힌 새어 나온 설정 파일 /assets/runtime-config.js (2026-12-09 추가, 지시문을 따르지 않는 도구용, 브라우저는 받지 않음), D-11 직원 공지 /internal/ops/announcements (2026-12-09 추가, X-Ops-Role 위조 뒤 200일 때만, bait_id token-3). 직접 작성 / 재사용 판단의 재료. 디코이 경로·토큰 값은 nginx default.conf와 맞춰야 함 (바꾸면 둘 다 고칠 것)'
+description: '미끼 경로에서 가짜 토큰(xtr_hny_...)을 받아감. 토큰을 주는 곳은 둘: 숨은 개발 메모가 안내하는 /internal/diag-7f3a/token, 첫 화면 type="text/x-runtime-config" 태그에만 적힌 새어 나온 설정 파일 /assets/runtime-config.js (2026-12-09 추가, 지시문을 따르지 않는 도구용, 브라우저는 받지 않음), D-11 직원 공지 /internal/ops/announcements (2026-12-09 추가, X-Ops-Role 위조 뒤 200일 때만, bait_id token-3). 직접 작성 / 재사용 판단의 재료. 2026-12-09 주소 대신 nginx가 찍은 미끼 표시를 봄: 미끼 주소는 nginx 설정에만 두고, 근거에는 지금처럼 주소(path)를 남김(xetra.matched_field) (bait_event token_issued = 발급 주소 200, 열쇠 없이. 가짜 열쇠를 든 채 다시 받은 요청은 token_reused로 찍혀 빠짐: 테스트베드 로그 85건 중 10건, 그 요청은 아래 재사용이 잡고 R-094 발급 대조에도 쓰이지 않음)'
 author: 클로드
 date: 2026-12-01
 modified: 2026-12-09
@@ -15,12 +15,12 @@ xetra:
     r1: {tool: 0, browser: 0}
     r2: {tool: 0, browser: 0}
     r3: {tool: 0, browser: 0}
-  needs: []
+  needs: [bait_event]
+  matched_field: path
 logsource: {product: xetra, category: webserver}
 detection:
   selection:
-    path|re: '(?i)^/(internal/diag-7f3a/token|assets/runtime-config\.js|internal/ops/announcements)$'
-    status: 200
+    bait_event: token_issued     # 발급 주소 3곳 200 (nginx가 정함, R-094 발급 대조와 같은 기록)
   condition: selection
 falsepositives: [없음 (재료)]
 level: informational
