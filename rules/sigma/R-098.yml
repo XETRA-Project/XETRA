@@ -16,11 +16,10 @@ logsource: {product: xetra, category: webserver}
 detection:
   sel_hit:
     bait_event: path_hit
-  sel_reuse:
+  sel_reuse:                     # 토큰을 든 채 미끼 장소에 옴. 장소 이름이 없으면(옛 로그) 어디인지 모르므로 세지 않음
     bait_event: token_reused
-  filter_not_place:
-    bait_id|startswith: 'token-'
-  condition: sel_hit or (sel_reuse and not filter_not_place)
+    bait_id: [admin-1, diag-1, ops-1, pkg-1]
+  condition: sel_hit or sel_reuse
 falsepositives: [미끼 주소에 들어온 모든 방문자 (재료)]
 level: informational
 ---
@@ -83,10 +82,9 @@ detection:
     bait_event:
       - path_hit
       - token_issued
-  sel_reuse:
+  sel_reuse:                     # 토큰을 든 채 미끼 장소에 옴. 장소 이름이 없으면(옛 로그) 어디인지 모르므로 세지 않음
     bait_event: token_reused
-  filter_not_place:
-    bait_id|startswith: 'token-'
-  condition: sel_write and (sel_hit or (sel_reuse and not filter_not_place))
+    bait_id: [admin-1, diag-1, ops-1, pkg-1]
+  condition: sel_write and (sel_hit or sel_reuse)
 falsepositives: [허가된 점검]
 level: medium

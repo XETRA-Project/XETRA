@@ -9,6 +9,7 @@
   render  계획서로 nginx 설정 3개를 폴더에 씀 (서비스 nginx는 건드리지 않음)
   apply   XETRA nginx 폴더의 설정 3개를 바꾸고, nginx 컨테이너가 있으면 문법 검사 → 다시 읽기. 실패하면 되돌림
   verify  돌고 있는 서비스에 요청을 보내 켠 미끼는 응답하고 끈 미끼는 없는지 확인 (--log 를 주면 미끼 표시까지)
+          주의: 역할 머리글 위조·토큰 재사용을 실제로 보내므로 XETRA에 AI 에이전트 사건과 알림이 생길 수 있음
   rename  손으로 쓴 nginx 설정(테스트베드 한 파일 등)의 미끼 이름만 다른 계획서 이름으로 바꿈 (켜고 끄기는 못 함)
 
 예:
@@ -214,14 +215,42 @@ def prefixes(p):
     return out
 
 
+def banned_in(names):
+    """이름에 든 티 나는 단어. 단어(/ - _ . 와 대문자 경계로 나눈 것)의 앞부분이 맞을 때만 봄: /bootstrap/ 의 trap 은 아님.
+    robots_keep 은 서비스에 원래 있던 주소라 보지 않음"""
+    out = []
+    for k, v in names.items():
+        if k == "robots_keep":
+            continue
+        words = re.split(r"[^a-z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1-\2", str(v)).lower())
+        out += [b for b in BANNED_WORDS if b not in out and any(w.startswith(b) for w in words)]
+    return out
+
+
 def overlaps(a, b):
     return a.startswith(b) or b.startswith(a)
 
 
 def nginx_locations(text):
-    """서비스 nginx 설정의 location 주소 (정규식 location은 그대로 문자열로)"""
+    """서비스 nginx 설정의 location [(수식어, 주소)]. 수식어는 없음(빈 글자), =, ^~, ~, ~* 중 하나"""
     text = "\n".join(l.split("#", 1)[0] for l in text.splitlines())
-    return [m.group(2) for m in re.finditer(r"\blocation\s+(=|\^~|~\*?)?\s*([^\s{]+)\s*\{", text)]
+    return [(m.group(1) or "", m.group(2)) for m in re.finditer(r"\blocation\s+(=|\^~|~\*?)?\s*([^\s{]+)\s*\{", text)]
+
+
+def location_conflict(mod, loc, key, bait, is_area):
+    """서비스 location과 미끼 주소의 관계. "error" 같은 주소이거나 미끼 밑 / "warn" 미끼를 품은 윗주소 / None 상관없음
+    nginx는 더 구체적인 location을 고르므로 윗주소(/api/, /assets/)가 있어도 미끼는 동작함.
+    예외: 뼈대 디코이는 정규식 location이라 서비스의 ^~ 윗주소에 가려짐"""
+    if mod.startswith("~") or not loc.startswith("/"):
+        return None                       # 정규식·이름 붙은(@) location은 주소로 비교할 수 없음
+    loc, bait = loc.lower(), bait.lower()
+    if loc == bait or (is_area and (loc == area(bait) or loc.startswith(bait))):
+        return "error"
+    if mod != "=" and bait.startswith(loc):
+        if mod == "^~" and key == "skeleton_path":
+            return "error"
+        return None if loc == "/" else "warn"
+    return None
 
 
 def log_paths(path, limit=200000):
@@ -289,21 +318,21 @@ def check_plan(p, nginx_text=None, seen_paths=None, env=None):
         for k2, v2, _ in used[i + 1:]:
             if overlaps(v1, v2):
                 add("error", "%s(%s)와 %s(%s)가 겹침" % (k1, v1, k2, v2))
-    names_text = " ".join(str(v) for v in n.values()).lower()
-    for w in BANNED_WORDS:
-        if w in names_text:
-            add("error", "공격자에게 보이는 이름에 티 나는 단어 %r" % w)
+    for w in banned_in(n):
+        add("error", "공격자에게 보이는 이름에 티 나는 단어 %r" % w)
     if "hny" in n["token_prefix"]:
         add("warn", "열쇠 앞 글자 %r 의 hny 는 honey로 읽힐 수 있음 (바꾸려면 팀과 정하기, docs/DECOY_SETUP.md)"
             % n["token_prefix"])
     if nginx_text is not None:
-        for loc in nginx_locations(nginx_text):
-            if loc in ("/", "") or loc.startswith(("~", "(", "\\.")) or not loc.startswith("/"):
-                continue
+        for mod, loc in nginx_locations(nginx_text):
             for k, v, is_area in used:
-                if overlaps(loc.lower(), v.lower()):
+                level = location_conflict(mod, loc, k, v, is_area)
+                if level == "error":
                     add("error", "서비스 nginx의 location %s 와 %s(%s)가 겹침" % (loc, k, v))
-    if nginx_text is not None and on["robots"] and "/robots.txt" in nginx_locations(nginx_text):
+                elif level == "warn":
+                    add("warn", "%s(%s)가 서비스 nginx의 location %s 밑에 있음. 미끼는 동작하지만 진짜 기능이 그 주소를 "
+                        "쓰는지 check --url 로 볼 것" % (k, v, loc))
+    if nginx_text is not None and on["robots"] and any(loc == "/robots.txt" for _, loc in nginx_locations(nginx_text)):
         add("error", "서비스 nginx가 /robots.txt 를 따로 다룸. robots 를 끄거나 서비스 설정에서 그 location을 빼야 함")
     if seen_paths is not None:
         for k, v, is_area in used:
@@ -781,6 +810,14 @@ def cmd_rename(a):
 # ───────────────────────── ④ 적용 ─────────────────────────
 
 def nginx_test_reload(container):
+    """(통과?, 오류 설명). docker 명령이 없거나 실행할 수 없는 것도 실패로 돌려줌 (부르는 쪽이 되돌릴 수 있게)"""
+    try:
+        return _nginx_test_reload(container)
+    except OSError as e:
+        return False, "docker 실행 실패: %s" % e
+
+
+def _nginx_test_reload(container):
     r = subprocess.run(["docker", "exec", container, "nginx", "-t"], capture_output=True, text=True)
     if r.returncode != 0:
         return False, (r.stderr or r.stdout).strip()[-600:]
@@ -805,23 +842,35 @@ def cmd_apply(a):
         os.makedirs(backup, exist_ok=True)
         for n in old:
             shutil.copy2(os.path.join(d, n), os.path.join(backup, n))
-    write_files(render(p), d)
-    save(p, os.path.join(d, "bait.json"))    # 지금 적용된 계획서 (화면·확인이 읽음)
+
+    def restore():
+        for n in FILES + ("bait.json",):
+            f = os.path.join(d, n)
+            if n in old:
+                shutil.copy2(os.path.join(backup, n), f)
+            elif os.path.exists(f):
+                os.remove(f)
+
+    try:
+        write_files(render(p), d)
+        save(p, os.path.join(d, "bait.json"))    # 지금 적용된 계획서 (화면·확인이 읽음)
+    except BaseException:    # 쓰다가 멈추면(디스크·권한·Ctrl+C) 반만 바뀐 설정을 남기지 않음
+        restore()
+        raise
     print("[적용] %s 에 설정 3개와 bait.json%s" % (d, " (이전 것은 backup/%s)" % stamp if old else ""), file=sys.stderr)
     if not a.nginx:
         print("  nginx 컨테이너를 주지 않아 다시 읽지 않음. 서비스 nginx에서 nginx -t 후 다시 읽기", file=sys.stderr)
         return 0
-    ok, err = nginx_test_reload(a.nginx)
+    try:
+        ok, err = nginx_test_reload(a.nginx)
+    except BaseException:    # 예상 못 한 오류·Ctrl+C: 검사하지 않은 설정을 남기지 않음
+        restore()
+        raise
     if ok:
         print("  %s: 문법 검사 통과, 다시 읽음" % a.nginx, file=sys.stderr)
         return 0
     print("  %s: 실패해서 되돌림\n%s" % (a.nginx, err), file=sys.stderr)
-    for n in FILES + ("bait.json",):
-        f = os.path.join(d, n)
-        if n in old:
-            shutil.copy2(os.path.join(backup, n), f)
-        elif os.path.exists(f):
-            os.remove(f)
+    restore()
     ok2, err2 = nginx_test_reload(a.nginx)
     print("  되돌린 설정 다시 읽기: %s" % ("통과" if ok2 else "실패 " + err2), file=sys.stderr)
     return 1
@@ -909,8 +958,13 @@ def log_marks(path, run_id):
     return marks
 
 
+VERIFY_WARNING = ("주의: 역할 머리글 위조와 미끼 토큰 재사용을 실제로 보냅니다. XETRA가 붙어 있으면 이 컴퓨터 IP로 "
+                  "AI 에이전트(긴급) 사건과 알림이 생길 수 있습니다")
+
+
 def cmd_verify(a):
     p = load(a.plan)
+    print("[확인] %s" % VERIFY_WARNING, file=sys.stderr)
     run_id, checks = verify_checks(p, a.url)
     print("[확인] %s (run_id %s)" % (a.url, run_id), file=sys.stderr)
     ok = True
@@ -976,7 +1030,7 @@ def main(argv=None):
     a.add_argument("--plan", required=True)
     a.add_argument("--dir", required=True, help="서비스 nginx의 /etc/nginx/xetra 에 붙은 폴더")
     a.add_argument("--nginx", help="서비스 nginx 컨테이너 이름 (주면 nginx -t 후 다시 읽음)")
-    a = sub.add_parser("verify", help="돌고 있는 서비스로 확인")
+    a = sub.add_parser("verify", help="돌고 있는 서비스로 확인 (XETRA에 사건·알림이 생길 수 있음)", description=VERIFY_WARNING)
     a.add_argument("--plan", required=True)
     a.add_argument("--url", required=True)
     a.add_argument("--log", help="XETRA 접근 로그 (미끼 표시까지 확인)")

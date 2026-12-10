@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -142,6 +143,17 @@ class Check(unittest.TestCase):
         p["names"]["admin_path"] = "/honeypot-admin/"
         self.assertTrue(any("honey" in m for m in errors(B.check_plan(p))))
 
+    def test_banned_words_by_word(self):
+        for k, v, word in [("admin_path", "/my-honeypots/", "honey"), ("diag_path", "/internal/trap-1a2b/", "trap"),
+                           ("role_header", "X-MyDecoy-Role", "decoy"), ("token_prefix", "xetra_", "xetra")]:
+            p = B.make_plan()
+            p["names"][k] = v
+            self.assertTrue(any(repr(word) in m for m in errors(B.check_plan(p))), v)
+        p = B.make_plan()                           # 단어 안에 우연히 든 글자, 서비스에 원래 있던 주소는 막지 않음
+        p["names"]["admin_path"] = "/bootstrap/"
+        p["names"]["robots_keep"] = ["/bootstrap/", "/mirror/"]
+        self.assertEqual(errors(B.check_plan(p)), [])
+
     def test_overlap_between_baits(self):
         p = B.make_plan()
         p["names"]["pkg_path"] = "/internal/ops/pkg/"
@@ -150,11 +162,37 @@ class Check(unittest.TestCase):
         self.assertEqual(errors(B.check_plan(p)), [])
 
     def test_service_nginx_locations(self):
-        conf = "server { location /internal/ { proxy_pass http://app; }  # location /backup-admin/ {\n location = /robots.txt { } }"
+        conf = "server { location /internal/ops/real/ { proxy_pass http://app; }  # location /backup-admin/ {\n location = /robots.txt { } }"
         msgs = errors(B.check_plan(B.make_plan(), nginx_text=conf))
-        self.assertTrue(any("/internal/" in m for m in msgs))
+        self.assertTrue(any("/internal/ops/real/" in m for m in msgs))
         self.assertTrue(any("robots.txt" in m for m in msgs))
         self.assertFalse(any("location /backup-admin" in m for m in msgs))   # 주석은 안 봄
+
+    def test_parent_locations_do_not_stop(self):
+        # 윗주소는 nginx가 더 구체적인 미끼를 고르므로 막지 않음 (확인만). 무작위 이름도 늘 이 밑에서 뽑힘
+        conf = "location / { }\nlocation /api/ { }\nlocation /assets/ { }\nlocation /internal/ { }\nlocation = /api/ { }"
+        for p in [B.make_plan()] + [B.make_plan(random=True) for _ in range(20)]:
+            probs = B.check_plan(p, nginx_text=conf)
+            self.assertEqual(errors(probs), [])
+            warns = [r["message"] for r in probs if r["level"] == "warn"]
+            for loc in ("/api/", "/assets/", "/internal/"):
+                self.assertTrue(any("location %s " % loc in m for m in warns), loc)
+            self.assertFalse(any("location / " in m for m in warns))
+
+    def test_same_or_deeper_locations_stop(self):
+        for conf in ("location /backup-admin { }", "location /backup-admin/ { }", "location = /Backup-Admin/login { }",
+                     "location ^~ /internal/pkg/simple/ { }", "location = /assets/runtime-config.js { }",
+                     "location /assets/runtime-config.js { }", "location /api/internal/v3-k9x2/x/ { }"):
+            self.assertTrue(any("겹침" in m for m in errors(B.check_plan(B.make_plan(), nginx_text=conf))), conf)
+        for conf in ("location /backup-admin-2/ { }", "location /backup/ { }", "location ~ ^/internal/ops/ { }",
+                     "location @app { }"):
+            self.assertEqual(errors(B.check_plan(B.make_plan(), nginx_text=conf)), [], conf)
+
+    def test_priority_parent_hides_skeleton(self):
+        # 뼈대 디코이는 정규식 location이라 서비스의 ^~ 윗주소가 이김 → 막음. 뼈대를 끄면 괜찮음
+        for conf in ("location ^~ /api/ { }", "location ^~ / { }"):
+            self.assertTrue(any("skeleton_path" in m for m in errors(B.check_plan(B.make_plan(), nginx_text=conf))), conf)
+            self.assertEqual(errors(B.check_plan(B.make_plan(off=["skeleton"]), nginx_text=conf)), [], conf)
 
     def test_existing_log_paths_warn(self):
         probs = B.check_plan(B.make_plan(), seen_paths={"/internal/diag-7f3a/status", "/rest/products"})
@@ -223,6 +261,22 @@ class Rename(unittest.TestCase):
         self.assertEqual(text, "/internal/pkg/a /internal/ops/b")
 
 
+class Verify(unittest.TestCase):
+    def test_warns_before_sending(self):
+        import contextlib
+        import io
+        err = io.StringIO()
+
+        def send(*_):
+            self.assertIn("사건과 알림", err.getvalue())    # 요청을 보내기 전에 이미 알림
+            return "run", []
+        with tempfile.TemporaryDirectory() as d:
+            plan = os.path.join(d, "plan.json")
+            B.save(B.make_plan(), plan)
+            with mock.patch.object(B, "verify_checks", send), contextlib.redirect_stderr(err):
+                self.assertEqual(B.main(["verify", "--plan", plan, "--url", "http://x"]), 0)
+
+
 class Apply(unittest.TestCase):
     def test_apply_without_nginx_writes_and_backs_up(self):
         with tempfile.TemporaryDirectory() as d:
@@ -238,6 +292,62 @@ class Apply(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(live)), ["b", "backup", "bait.json"] + sorted(B.FILES))
             self.assertEqual(len(os.listdir(os.path.join(live, "backup"))), 1)
             self.assertEqual(oct(os.stat(os.path.join(live, "bait.json")).st_mode & 0o777), "0o600")
+
+    def _apply_over_old(self, d, patch):
+        """기본 계획서를 적용해 둔 폴더에 무작위 계획서를 nginx와 함께 적용. (처음 파일들, 나중 파일들, 결과) """
+        plan, live = os.path.join(d, "plan.json"), os.path.join(d, "live")
+        B.save(B.make_plan(), plan)
+        B.main(["apply", "--plan", plan, "--dir", live])
+
+        def snap():
+            return {n: open(os.path.join(live, n), encoding="utf-8").read() for n in B.FILES + ("bait.json",)}
+        before = snap()
+        B.save(B.make_plan(random=True), plan)
+        with patch:
+            try:
+                result = B.main(["apply", "--plan", plan, "--dir", live, "--nginx", "web"])
+            except BaseException as e:
+                result = type(e)
+        return before, snap(), result
+
+    def test_apply_rolls_back_when_docker_is_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            before, after, result = self._apply_over_old(
+                d, mock.patch.object(B.subprocess, "run", side_effect=FileNotFoundError("docker")))
+            self.assertEqual(result, 1)
+            self.assertEqual(before, after)
+
+    def test_apply_rolls_back_when_nginx_test_fails(self):
+        bad = mock.Mock(returncode=1, stderr="syntax error", stdout="")
+        with tempfile.TemporaryDirectory() as d:
+            before, after, result = self._apply_over_old(d, mock.patch.object(B.subprocess, "run", return_value=bad))
+            self.assertEqual(result, 1)
+            self.assertEqual(before, after)
+
+    def test_apply_rolls_back_on_unexpected_error(self):
+        for e in (RuntimeError, KeyboardInterrupt):
+            with tempfile.TemporaryDirectory() as d:
+                before, after, result = self._apply_over_old(d, mock.patch.object(B.subprocess, "run", side_effect=e))
+                self.assertIs(result, e)
+                self.assertEqual(before, after)
+
+    def test_apply_rolls_back_when_write_stops_halfway(self):
+        def half(files, d):
+            with open(os.path.join(d, B.FILES[0]), "w") as f:
+                f.write("half")
+            raise OSError("disk full")
+        with tempfile.TemporaryDirectory() as d:
+            before, after, result = self._apply_over_old(d, mock.patch.object(B, "write_files", half))
+            self.assertIs(result, OSError)
+            self.assertEqual(before, after)
+
+    def test_first_apply_failure_leaves_no_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            plan, live = os.path.join(d, "plan.json"), os.path.join(d, "live")
+            B.save(B.make_plan(), plan)
+            with mock.patch.object(B.subprocess, "run", side_effect=FileNotFoundError("docker")):
+                self.assertEqual(B.main(["apply", "--plan", plan, "--dir", live, "--nginx", "web"]), 1)
+            self.assertEqual(os.listdir(live), [])
 
     def test_apply_refuses_bad_plan(self):
         with tempfile.TemporaryDirectory() as d:
