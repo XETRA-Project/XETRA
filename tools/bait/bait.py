@@ -887,6 +887,9 @@ location ^~ %s {
 location = %susers {
     default_type application/json;
     add_header Cache-Control "no-store" always;
+    if ($xetra_used_bait_token = 0) {
+        return 401 '{"error":"service token required"}';
+    }
     return 200 '{"users":[{"id":"synthetic-1","role":"diagnostic"}]}';
 }
 location ^~ %s {
