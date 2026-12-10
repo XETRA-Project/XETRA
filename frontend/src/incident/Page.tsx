@@ -97,7 +97,7 @@ export default function IncidentPage({ id }: { id: number }) {
           <div className="sum__head">
             <SevChip sev={inc.severity} />
             <h2 id="sum-title">{isAi(inc.actor) && <AiTag />}{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}</h2>
-            {inc.isolated && <IsolatedBadge />}
+            {inc.isolated && <IsolatedBadge n={inc.shadow_hits} total={inc.hits} />}
             <span className={`status st-${inc.status}`}>{STATUS_NAME[inc.status]}</span>
             {inc.closed && <span className="status">닫힘 {fmtTime(inc.closed_at)}</span>}
           </div>

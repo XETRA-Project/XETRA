@@ -26,6 +26,7 @@
 .legacy .row > span {overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
 .legacy .c-who {font-weight: 600;}
 .legacy .c-who .num {display: inline-block; min-width: var(--num-w, 0); margin-right: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted);}   /* 사건 번호: 대시보드 열린 사건과 같은 자리(심각도 뒤) */
+.legacy .c-who .iso {display: block; width: fit-content; margin: 3px 0 0 calc(var(--num-w, 0px) + 8px);}   /* 복제 서버 N건 유도: 칸이 좁아 말줄임에 가려지지 않게 아랫줄, 사건 번호 뒤에 맞춤 */
 .legacy .c-target {font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;}
 .legacy .c-st {display: flex; gap: 6px; justify-content: flex-end;}
 /* 사건 목록의 검색·필터·정렬 막대 (docs/DASHBOARD.md 5-2절) */
