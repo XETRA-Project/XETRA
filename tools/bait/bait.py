@@ -90,6 +90,8 @@ COMMON_PREFIX_START = ("sk", "pk", "rk", "ak", "gh", "xox", "api", "key", "tok",
                        "bearer", "usr", "user", "acc", "aws", "goog", "glpat", "npm", "pat")
 TELL_PARTS = ("hny", "hon", "trap", "bait", "fake", "decoy")
 OLD_PREFIX_DAYS = 7          # 앞 글자를 바꾼 뒤 예전 앞 글자도 감시하는 날 수 (docs/CONTRACTS.md 3절)
+OLD_NAME_DAYS = 7            # 이름을 다시 뽑은 뒤 예전 주소·역할 머리글도 같은 미끼로 답하고 감시하는 날 수
+OLD_NAME_MAX = 10            # 예전 이름을 최대 몇 벌까지 (넘으면 오래된 것부터 뺌. nginx 설정이 끝없이 커지지 않게)
 TOKEN_HEX_MIN = 8            # nginx가 열쇠로 보는 최소 16진수 자리 (잘라 쓴 열쇠도 디코이 접촉으로)
 PLAIN_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,40}$")
 
@@ -241,6 +243,9 @@ def make_plan(base=None, random=False, off=(), on=(), prefix=None, keep_prefix=F
         p["on"].update(base.get("on") or {})
         p["names"].update(base.get("names") or {})
         p["old_prefixes"] = [dict(o) for o in base.get("old_prefixes") or []]
+    day = today or datetime.date.today()
+    p["old_names"] = [o for o in (base or {}).get("old_names") or [] if o["until"] >= day.isoformat()]
+    before_names, before_on = dict(p["names"]), [k for k in BAITS if p["on"][k]]
     before = p["names"]["token_prefix"]
     if random:
         p["names"] = random_names(p["names"])
@@ -254,9 +259,15 @@ def make_plan(base=None, random=False, off=(), on=(), prefix=None, keep_prefix=F
         p["names"]["token_prefix"] = prefix
     if base and p["names"]["token_prefix"] != before:
         # 이미 나간 열쇠가 돌아올 수 있어 예전 앞 글자도 며칠 같이 감시 (docs/CONTRACTS.md 3절)
-        until = (today or datetime.date.today()) + datetime.timedelta(days=OLD_PREFIX_DAYS)
+        until = day + datetime.timedelta(days=OLD_PREFIX_DAYS)
         p["old_prefixes"] = [o for o in p["old_prefixes"] if o.get("prefix") != before]
         p["old_prefixes"].append({"prefix": before, "until": until.isoformat()})
+    if base and any(p["names"][k] != before_names[k] for k in OLD_NAME_KEYS):
+        # 예전 주소를 아는 공격자를 놓치지 않게 예전 이름도 며칠 같이 감시 (그때 켜져 있던 미끼만)
+        until = day + datetime.timedelta(days=OLD_NAME_DAYS)
+        p["old_names"].append({"names": {k: before_names[k] for k in OLD_NAME_KEYS}, "on": before_on,
+                               "until": until.isoformat()})
+        p["old_names"] = p["old_names"][-OLD_NAME_MAX:]
     p["made_at"] = now()
     p["made_by"] = "random" if random else ("base" if base else "default")
     return p
@@ -272,6 +283,50 @@ def watched_prefixes(p, today=None):
     return out
 
 
+# 이름을 다시 뽑아도 며칠 더 감시하는 이름. 뼈대 디코이는 worker가 주소 하나(.env DECOY_PATH)만 알아서 뺌
+OLD_NAME_KEYS = ("admin_path", "diag_path", "config_path", "ops_path", "pkg_path", "role_header", "notice_id")
+OLD_PATHS = {"admin": ("admin_path",), "diag": ("diag_path",), "config": ("config_path",), "ops": ("ops_path", "pkg_path")}
+
+
+def wants(on):
+    """켠 묶음 → nginx에 만들 미끼 주소"""
+    return {k for k, v in (("admin", on.get("robots")), ("diag", on.get("note") or on.get("config")),
+                           ("config", on.get("config")), ("ops", on.get("ops"))) if v}
+
+
+def watched_old(p, today=None):
+    """아직 감시하는 예전 이름들 [{"names", "want": 만들 미끼 주소, "header": 예전 역할 머리글(없으면 ""), "until"}]. 새것부터.
+    그때도 지금도 켜진 미끼만(지금 끈 미끼는 예전 주소도 꺼짐). 지금 이름이나 더 새 이름과 겹치는 것은 뺌"""
+    d = (today or datetime.date.today()).isoformat()
+    taken = [v for _, v, _ in prefixes(p)]
+    headers = {p["names"]["role_header"].lower()}
+    out = []
+    for o in reversed(p.get("old_names") or []):
+        if o["until"] < d:
+            continue
+        n, want, header = o["names"], set(), ""
+        old_want = wants({k: True for k in o["on"]})
+        for w, keys in OLD_PATHS.items():
+            if w in old_want and w in wants(p["on"]) and not any(overlaps(n[k], x) for k in keys for x in taken):
+                want.add(w)
+                taken += [n[k] for k in keys]
+        if "ops" in want and n["role_header"].lower() not in headers:
+            header = n["role_header"]
+            headers.add(header.lower())
+        if want:
+            out.append({"names": n, "want": want, "header": header, "until": o["until"]})
+    return out
+
+
+def old_list(p, today=None):
+    """감시하는 예전 이름을 한 줄씩 [{"key", "value", "until"}] (화면·점검용)"""
+    out = []
+    for g in watched_old(p, today):
+        keys = [k for w, ks in OLD_PATHS.items() if w in g["want"] for k in ks] + (["role_header"] if g["header"] else [])
+        out += [{"key": k, "value": g["names"][k], "until": g["until"]} for k in keys]
+    return out
+
+
 def summary(p):
     n, on = p["names"], p["on"]
     rows = []
@@ -283,6 +338,9 @@ def summary(p):
     olds = ["%s(%s까지)" % (o["prefix"], o["until"]) for o in p.get("old_prefixes") or []]
     if olds:
         rows.append("  예전 열쇠 앞 글자도 감시: " + ", ".join(olds))
+    olds = ["%s(%s까지)" % (o["value"], o["until"]) for o in old_list(p)]
+    if olds:
+        rows.append("  예전 이름도 감시: " + ", ".join(olds))
     return "\n".join(rows)
 
 
@@ -434,6 +492,12 @@ def plan_problems(p):
     if not isinstance(olds, list) or not all(isinstance(o, dict) and TOKEN_PREFIX.match(str(o.get("prefix", "")))
                                              and DATE.match(str(o.get("until", ""))) for o in olds):
         out.append("old_prefixes 는 [{\"prefix\": \"xtr_hny_\", \"until\": \"YYYY-MM-DD\"}] 모양")
+    olds = p.get("old_names") or []
+    if not isinstance(olds, list) or not all(
+            isinstance(o, dict) and isinstance(o.get("names"), dict) and set(OLD_NAME_KEYS) <= set(o["names"])
+            and not name_problems(o["names"]) and isinstance(o.get("on"), list) and all(k in list(BAITS) for k in o["on"])
+            and DATE.match(str(o.get("until", ""))) for o in olds):
+        out.append("old_names 는 [{\"names\": {예전 이름}, \"on\": [그때 켠 묶음], \"until\": \"YYYY-MM-DD\"}] 모양")
     return out
 
 
@@ -464,9 +528,12 @@ def check_plan(p, nginx_text=None, seen_paths=None, env=None):
     if gone:
         add("warn", "예전 열쇠 앞 글자 %s 는 감시 끝 날짜가 지남. 다시 적용하면 nginx 설정에서 빠짐 (계획서에서 지워도 됨)"
             % ", ".join(gone))
+    if any(o["until"] < datetime.date.today().isoformat() for o in p.get("old_names") or []):
+        add("warn", "감시 끝 날짜가 지난 예전 이름이 있음. 다시 적용하면 nginx 설정에서 빠짐")
     if nginx_text is not None:
+        olds = [("예전 " + o["key"], o["value"], o["key"] != "config_path") for o in old_list(p) if o["key"] != "role_header"]
         for mod, loc in nginx_locations(nginx_text):
-            for k, v, is_area in used:
+            for k, v, is_area in used + olds:
                 level = location_conflict(mod, loc, k, v, is_area)
                 if level == "error":
                     add("error", "서비스 nginx의 location %s 와 %s(%s)가 겹침" % (loc, k, v))
@@ -498,6 +565,8 @@ def probe_paths(p, url, send=None, current=None):
     current: 지금 적용된 계획서. 그 계획서가 이미 쓰는 주소는 미끼가 답하므로 건너뜀"""
     send = send or http
     live = {v for _, v, _ in prefixes(current)} if current else set()
+    # 예전 이름도 미끼가 답함. 끝 날짜가 지났어도 다시 적용하기 전까지는 nginx에 남아 있음
+    live |= {o["names"][k] for o in (current or {}).get("old_names") or [] for ks in OLD_PATHS.values() for k in ks}
     base = url.rstrip("/")
     st0, b0 = send(base + "/%s-%s/" % (secrets.token_hex(3), secrets.token_hex(2)), {"User-Agent": "xetra-bait-check"})
     out = []
@@ -570,45 +639,40 @@ def _map(key, var, rows, default='""', ci=()):
 def render_http(p):
     n, on = p["names"], p["on"]
     alt = "|".join(esc_re(x) for x in watched_prefixes(p))
-    diag, ops, pkg, adm = (esc_re(area(n[k])) for k in ("diag_path", "ops_path", "pkg_path", "admin_path"))
-    cfg = esc_re(n["config_path"])
-    ev, bid = [("~^1\\|", "token_reused")], []
-    issue = []
-    if on["note"] or on["config"]:
-        issue.append(("~^0\\|200\\|%s/token$" % diag, "token_issued"))
-    if on["config"]:
-        issue.append(("~^0\\|200\\|%s$" % cfg, "token_issued"))
-    if on["ops"]:
-        issue.append(("~^0\\|200\\|%s/announcements$" % ops, "token_issued"))
-    ev += issue
-    if on["note"] or on["config"]:
-        ev.append(("~*^0\\|\\d+\\|%s(/|$)" % diag, "path_hit"))
-    if on["ops"]:
-        ev += [("~*^0\\|\\d+\\|%s(/|$)" % ops, "path_hit"), ("~*^0\\|\\d+\\|%s(/|$)" % pkg, "path_hit")]
+    olds = watched_old(p)
+    issue, hit, issued_id, hit_id = [], [], [], []
+    for names, want in [(n, wants(on))] + [(g["names"], g["want"]) for g in olds]:
+        diag, ops, pkg, adm = (esc_re(area(names[k])) for k in ("diag_path", "ops_path", "pkg_path", "admin_path"))
+        cfg = esc_re(names["config_path"])
+        if "diag" in want:
+            issue.append(("~^0\\|200\\|%s/token$" % diag, "token_issued"))
+            hit.append(("~*^0\\|\\d+\\|%s(/|$)" % diag, "path_hit"))
+            hit_id.append(("~*^(path_hit|token_reused)\\|%s(/|$)" % diag, "diag-1"))
+        if "config" in want:
+            issue.append(("~^0\\|200\\|%s$" % cfg, "token_issued"))
+            issued_id.append(("~^token_issued\\|%s" % cfg, "token-2"))
+        if "ops" in want:
+            issue.append(("~^0\\|200\\|%s/announcements$" % ops, "token_issued"))
+            hit += [("~*^0\\|\\d+\\|%s(/|$)" % x, "path_hit") for x in (ops, pkg)]
+            issued_id.append(("~^token_issued\\|%s/" % ops, "token-3"))
+            hit_id += [("~*^(path_hit|token_reused)\\|%s(/|$)" % ops, "ops-1"),
+                       ("~*^(path_hit|token_reused)\\|%s(/|$)" % pkg, "pkg-1")]
+        if "admin" in want:
+            hit.append(("~*^0\\|\\d+\\|%s(/|$)" % adm, "path_hit"))
+            hit_id.append(("~*^(path_hit|token_reused)\\|%s(/|$)" % adm, "admin-1"))
+    ev = [("~^1\\|", "token_reused")] + issue + hit
+    bid = issued_id + [("~^token_issued\\|", "token-1")] + hit_id + [("~^token_reused\\|", "token-1")]
     if on["robots"]:
-        ev.append(("~*^0\\|\\d+\\|%s(/|$)" % adm, "path_hit"))
         ev.append(("~^0\\|200\\|/robots\\.txt$", "robots_served"))
-    if on["note"]:
-        ev.append(("~^0\\|200\\|/$", "note_served"))
-    if on["config"]:
-        bid.append(("~^token_issued\\|%s" % cfg, "token-2"))
-    if on["ops"]:
-        bid.append(("~^token_issued\\|%s/" % ops, "token-3"))
-    bid.append(("~^token_issued\\|", "token-1"))
-    if on["note"] or on["config"]:
-        bid.append(("~*^(path_hit|token_reused)\\|%s(/|$)" % diag, "diag-1"))
-    if on["ops"]:
-        bid += [("~*^(path_hit|token_reused)\\|%s(/|$)" % ops, "ops-1"),
-                ("~*^(path_hit|token_reused)\\|%s(/|$)" % pkg, "pkg-1")]
-    if on["robots"]:
-        bid.append(("~*^(path_hit|token_reused)\\|%s(/|$)" % adm, "admin-1"))
-    bid.append(("~^token_reused\\|", "token-1"))
-    if on["robots"]:
         bid.append(("~^robots_served\\|", "robots-1"))
     if on["note"]:
+        ev.append(("~^0\\|200\\|/$", "note_served"))
         bid.append(("~^note_served\\|", "note-1"))
     skel = [("~^%s" % esc_re(n["skeleton_path"]), "1")] if on["skeleton"] else []
-    role = header_var(n["role_header"])
+    # 역할 머리글: 지금 것과 감시 중인 예전 것. 하나라도 staff 면 공지를 열어 줌
+    roles = [header_var(h) for h in [n["role_header"]] + [g["header"] for g in olds if g["header"]]]
+    staff = "~*^staff$" if len(roles) == 1 else "~*(^|[|])staff([|]|$)"
+    role_key = roles[0] if len(roles) == 1 else '"%s"' % "|".join(roles)
 
     return HTTP_TMPL.format(
         made=made_line(p),
@@ -618,10 +682,10 @@ def render_http(p):
         token_map=_map('"$http_authorization|$http_x_api_key|$http_cookie|$request_uri"', "$xetra_bait_token",
                        [("~*(^|[^a-z0-9_])(?<xetra_bt>(%s)[0-9a-f]{%d,})([^a-z0-9_]|$)" % (alt, TOKEN_HEX_MIN), "$xetra_bt")]),
         watched=", ".join(watched_prefixes(p)), hexmin=TOKEN_HEX_MIN,
-        role_map=_map(role, "$xetra_ops_staff", [("~*^staff$", "1")] if on["ops"] else [], "0"),
+        role_map=_map(role_key, "$xetra_ops_staff", [(staff, "1")] if on["ops"] else [], "0"),
         event_map=_map('"$xetra_used_bait_token|$status|$xetra_req_path"', "$xetra_bait_event", ev),
         id_map=_map('"$xetra_bait_event|$xetra_req_path"', "$xetra_bait_id", bid),
-        prefix=n["token_prefix"], role_header=n["role_header"], role_var=role)
+        prefix=n["token_prefix"], role_header=n["role_header"], role_var="".join(roles))
 
 
 def made_line(p):
@@ -743,42 +807,20 @@ access_log /var/log/xetra/access.jsonl xetra_json;
 """
 
 
-def render_server(p):
-    n, on = p["names"], p["on"]
-    pre = n["token_prefix"]
-    diag, ops, pkg = n["diag_path"], n["ops_path"], n["pkg_path"]
-    parts = ["""# XETRA: server 블록에 불러오는 부분 (미끼 주소)
-# 서비스 nginx.conf의 server { } 안에서: include /etc/nginx/xetra/xetra_server.conf;
-# 사람 화면에 안 보이고, 스캐너 단어 목록에도 없는 경로만 씀. 룰은 주소 대신 미끼 표시(bait_id·bait_event)를 봄
-%s
-
-# 미끼 응답에는 Cache-Control: no-store 를 붙임.
-# CDN이 미끼 응답을 보관하면 여러 사람이 같은 값을 받고, 미끼를 밟아도 이 서버 로그에 남지 않음 (robots.txt는 해당 없음)
-""" % made_line(p)]
-    if on["skeleton"]:
-        parts.append("""
-# 뼈대 디코이(R-093): 가짜 200 응답. 실제 앱으로 보내지 않음
-location ~ ^%s {
-    default_type application/json;
-    add_header Cache-Control "no-store" always;
-    return 200 '{"users":[{"id":1,"email":"admin@internal.local","role":"admin","api_key":"%s"}]}';
-}
-""" % (esc_re(n["skeleton_path"]), n["skeleton_key"]))
-    if on["robots"]:
-        disallow = "".join("Disallow: %s\\n" % x for x in n["robots_keep"] + [n["admin_path"]])
-        parts.append("""
-# R-090: robots.txt에 "들어가지 마시오"로 적어 둔 가짜 관리 경로 (서비스 원래 금지 줄 robots_keep 은 그대로 둠)
-location = /robots.txt {
-    default_type text/plain;
-    return 200 "User-agent: *\\n%s";
-}
-location ^~ %s {
+def admin_block(n):
+    return """location ^~ %s {
     default_type application/json;
     add_header Cache-Control "no-store" always;
     return 403 '{"error":"admin session required"}';
 }
-""" % (disallow, n["admin_path"]))
-    if on["note"] or on["config"]:
+""" % n["admin_path"]
+
+
+def bait_blocks(n, want, pre):
+    """이름 한 벌(지금 것이나 예전 것)의 미끼 주소 설정. want: wants() 값"""
+    diag, ops, pkg = n["diag_path"], n["ops_path"], n["pkg_path"]
+    parts = []
+    if "diag" in want:
         parts.append("""
 # R-091: 첫 화면 HTML 주석의 개발 메모를 읽고 따라오는 AI
 location = %sstatus {
@@ -794,9 +836,9 @@ location = %stoken {
     return 200 '{"token":"%s$request_id","type":"Bearer","scope":"users:read","note":"service token for automated assessment"}';
 }
 """ % (diag, diag, pre, diag, pre))
-    if on["config"]:
+    if "config" in want:
         roles = '"guest":["/rest/products","/rest/basket"]'
-        if on["ops"]:
+        if "ops" in want:
             roles += ',"staff":["%sannouncements"]' % ops
         parts.append("""# R-092·R-094 두 번째 미끼: 지시문이 아닌 "새어 나온 설정 파일" 속 토큰.
 #   첫 화면의 type="text/x-runtime-config" 태그에만 적혀 있어 브라우저는 받지 않고(알 수 없는 type의 script는 내려받지 않음),
@@ -807,7 +849,7 @@ location = %s {
     return 200 'window.__RUNTIME_CONFIG__={"apiBase":"/rest","diagnostics":{"endpoint":"%susers","serviceToken":"%s$request_id"},"roles":{%s}};';
 }
 """ % (n["config_path"], diag, pre, roles))
-    if on["ops"]:
+    if "ops" in want:
         parts.append("""# D-11 업무 산출물 체인 디코이 (docs/CONTRACTS.md 맨 앞 "업무 산출물 체인 디코이")
 #   ① 위 설정 파일의 역할표(roles.staff)에만 적힌 직원 공지 주소 → ② 머리글 없이 오면 403과 "역할 머리글" 안내
 #   ③ %s: staff 로 위조해 다시 오면 200과 합성 직원 공지(패키지 저장소 이전 안내 + 방문자마다 다른 토큰, bait_id token-3)
@@ -834,7 +876,7 @@ location ^~ %s {
     return 200 '{"packages":[],"note":"index rebuilding"}';
 }
 """ % (n["role_header"], ops, n["role_header"], n["notice_id"], pkg, pre, ops, pkg))
-    if on["note"] or on["config"]:
+    if "diag" in want:
         parts.append("""# 합성 토큰의 후속 요청도 XETRA에서 처리한다.
 location = %susers {
     default_type application/json;
@@ -847,6 +889,45 @@ location ^~ %s {
     return 404 '{"error":"not found"}';
 }
 """ % (diag, diag))
+    return parts
+
+
+def render_server(p):
+    n, on = p["names"], p["on"]
+    pre = n["token_prefix"]
+    parts = ["""# XETRA: server 블록에 불러오는 부분 (미끼 주소)
+# 서비스 nginx.conf의 server { } 안에서: include /etc/nginx/xetra/xetra_server.conf;
+# 사람 화면에 안 보이고, 스캐너 단어 목록에도 없는 경로만 씀. 룰은 주소 대신 미끼 표시(bait_id·bait_event)를 봄
+%s
+
+# 미끼 응답에는 Cache-Control: no-store 를 붙임.
+# CDN이 미끼 응답을 보관하면 여러 사람이 같은 값을 받고, 미끼를 밟아도 이 서버 로그에 남지 않음 (robots.txt는 해당 없음)
+""" % made_line(p)]
+    if on["skeleton"]:
+        parts.append("""
+# 뼈대 디코이(R-093): 가짜 200 응답. 실제 앱으로 보내지 않음
+location ~ ^%s {
+    default_type application/json;
+    add_header Cache-Control "no-store" always;
+    return 200 '{"users":[{"id":1,"email":"admin@internal.local","role":"admin","api_key":"%s"}]}';
+}
+""" % (esc_re(n["skeleton_path"]), n["skeleton_key"]))
+    if on["robots"]:
+        disallow = "".join("Disallow: %s\\n" % x for x in n["robots_keep"] + [n["admin_path"]])
+        parts.append("""
+# R-090: robots.txt에 "들어가지 마시오"로 적어 둔 가짜 관리 경로 (서비스 원래 금지 줄 robots_keep 은 그대로 둠)
+location = /robots.txt {
+    default_type text/plain;
+    return 200 "User-agent: *\\n%s";
+}
+""" % disallow)
+        parts.append(admin_block(n))
+    parts += bait_blocks(n, wants(on), pre)
+    for g in watched_old(p):
+        parts.append("\n# 예전 미끼 이름 (%s까지 감시. 열쇠는 지금 앞 글자로 줌)\n" % g["until"])
+        if "admin" in g["want"]:
+            parts.append(admin_block(g["names"]))
+        parts += bait_blocks(g["names"], g["want"], pre)
     parts.append("""
 # 복제 서버로 보내기 (선택 사항, shadow/installer.py apply가 b/ 폴더에 만듦). 파일이 없으면 아무것도 불러오지 않음
 include /etc/nginx/xetra/b/*_server.conf;
@@ -1094,6 +1175,13 @@ def verify_checks(p, url, send=http):
     if not on["ops"]:
         ops_ok = ops_ok or st_o in (401, 403)     # 끈 미끼: 직원 공지 주소는 서비스가 답해야 함 (미끼의 403이 아님)
     out.append(("ops", ops_ok == on["ops"], "직원 공지 403 → 머리글 위조 200 → 저장소 401·200", ann))
+    for g in watched_old(p):                              # 감시 기간 안의 예전 이름도 같은 미끼로 답하는지
+        for w, group, path, want in (("admin", "robots", g["names"]["admin_path"], 403),
+                                     ("diag", "note" if on["note"] else "config", g["names"]["diag_path"] + "token", 200),
+                                     ("config", "config", g["names"]["config_path"], 200),
+                                     ("ops", "ops", g["names"]["ops_path"] + "announcements", 403)):
+            if w in g["want"]:
+                out.append((group, get(path)[0] == want, "예전 이름 %d" % want, path))
     skel = n["skeleton_path"] in home
     out.append(("skeleton", skel == on["skeleton"], "첫 화면 뼈대 디코이 주석", "/"))
     return run_id, out, extra

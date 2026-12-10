@@ -186,7 +186,7 @@ export default function Decoys() {
         <div className="apply-bar">
           <label className={`rename${locked ? " is-off" : ""}`}>
             <input type="checkbox" checked={rename} disabled={locked} onChange={(e) => { setRename(e.target.checked); setResult(null); }} />
-            <span><b>이름 다시 뽑기</b><span className="muted">주소·역할 머리글·공지 번호를 새로 정함</span></span>
+            <span><b>이름 다시 뽑기</b><span className="muted">주소·역할 머리글·공지 번호를 새로 정함 · 예전 것도 7일 감시</span></span>
           </label>
           <span className="spacer" />
           <button type="button" className="btn" disabled={!dirty || locked} onClick={() => { setDraft(current); setRename(false); setResult(null); }}>
@@ -223,6 +223,9 @@ export default function Decoys() {
                     {n.key === "token_prefix" && cfg.old_prefixes.map((o) => (
                       <span key={o.prefix} className="keep">예전 앞 글자 <code>{o.prefix}</code>도 {o.until}까지 감시 (이미 나간 열쇠)</span>
                     ))}
+                    {cfg.old_names.filter((o) => o.key === n.key).map((o) => (
+                      <span key={o.value} className="keep">예전 이름 <code>{o.value}</code>도 {o.until}까지 감시</span>
+                    ))}
                     {n.keep && <span className="keep">이름 다시 뽑기: {n.keep}</span>}
                   </td>
                   <td>{n.groups.length === 0 ? "가짜 열쇠 전부" : n.groups.map((g) => GROUPS[g].title).join(", ")}{!used && <span className="muted"> · 꺼짐</span>}</td>
@@ -241,9 +244,9 @@ export default function Decoys() {
           <ul className="cf-list">
             {d.on.length > 0 && <li><b>켬</b>{d.on.join(", ")}</li>}
             {d.off.length > 0 && <li><b>끔</b>{d.off.join(", ")}</li>}
-            {rename && <li><b>이름 다시 뽑기</b>주소·역할 머리글·공지 번호가 바뀜. 뼈대 디코이와 열쇠 앞 글자는 그대로</li>}
+            {rename && <li><b>이름 다시 뽑기</b>주소·역할 머리글·공지 번호가 바뀜. 예전 주소와 머리글도 7일 동안 똑같이 답하고 감시함. 뼈대 디코이와 열쇠 앞 글자는 그대로</li>}
           </ul>
-          <p>nginx 설정을 바꾸고 다시 읽습니다. 끈 미끼의 주소는 서비스가 답하고, 이미 나간 미끼 주소와 열쇠는 그대로 남습니다. 실패하면 이전 설정으로 되돌립니다.</p>
+          <p>nginx 설정을 바꾸고 다시 읽습니다. 끈 미끼의 주소(예전 주소 포함)는 서비스가 답합니다. 이미 나간 열쇠는 미끼를 꺼도 계속 감시합니다. 실패하면 이전 설정으로 되돌립니다.</p>
         </div>
         <div className="cf-actions">
           <button type="button" className="btn" onClick={() => dialog.current?.close()} autoFocus>취소</button>

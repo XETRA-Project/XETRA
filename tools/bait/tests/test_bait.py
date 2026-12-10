@@ -265,6 +265,7 @@ class Rename(unittest.TestCase):
     def test_rename_default_render_equals_render_of_new(self):
         # 기본 계획서로 만든 설정의 이름을 바꾸면, 새 계획서로 만든 설정과 같아야 함
         old, new = default(), B.make_plan(base=default(), random=True)
+        new["old_names"] = []                          # 예전 이름 감시도 같음
         new["old_prefixes"] = []                       # rename 은 이름만 바꿈 (예전 앞 글자 감시 줄은 따로)
         pairs = B.rename_pairs(old, new)
         flat = lambda t: re.sub(r" +", " ", t)        # 이름 길이가 바뀌면 map 줄의 칸 맞춤만 달라짐
@@ -296,6 +297,113 @@ class Rename(unittest.TestCase):
         new["names"]["ops_path"], new["names"]["pkg_path"] = "/internal/pkg/", "/internal/ops/"   # 서로 바꿈
         text = B.rename_text("/internal/ops/a /internal/pkg/b", B.rename_pairs(old, new))
         self.assertEqual(text, "/internal/pkg/a /internal/ops/b")
+
+
+class OldNames(unittest.TestCase):
+    """이름을 다시 뽑아도 예전 주소·역할 머리글을 7일 동안 같은 미끼로 감시"""
+
+    def setUp(self):
+        import datetime as dt
+        self.day = dt.date.today()
+        self.week = dt.timedelta(days=7)
+        self.base = B.make_plan()
+        self.n = self.base["names"]
+
+    def renamed(self, base=None, **kw):
+        return B.make_plan(base=base or self.base, random=True, keep_prefix=True, **kw)
+
+    def locations(self, p):
+        return re.findall(r"^location (?:= |\^~ |~ )?(\S+) \{", B.render(p)["xetra_server.conf"], re.M)
+
+    def ids(self, p, key):
+        """bait_id 표에서 값 → 이름 (nginx 처럼 위에서부터 먼저 맞는 것)"""
+        block = B.render(p)["xetra_http.conf"].split("map " + key, 1)[1].split("\n}", 1)[0]
+        return [(re.compile(m[2], re.I if m[1] else 0), m[3]) for m in re.finditer(r'"~(\*?)(.*)"\s+(\S+);', block)]
+
+    def first(self, table, text):
+        return next((v for rx, v in table if rx.search(text)), "")
+
+    def test_old_paths_answer_and_mark_the_same(self):
+        p = self.renamed()
+        self.assertEqual(errors(B.check_plan(p)), [])
+        self.assertEqual([o["until"] for o in p["old_names"]], [(self.day + self.week).isoformat()])
+        server = B.render(p)["xetra_server.conf"]
+        for x in (self.n["admin_path"], self.n["diag_path"], self.n["diag_path"] + "token", self.n["config_path"],
+                  self.n["ops_path"] + "announcements", self.n["pkg_path"]):
+            self.assertIn(x, self.locations(p))
+        ev = self.ids(p, '"$xetra_used_bait_token|$status|$xetra_req_path"')
+        bid = self.ids(p, '"$xetra_bait_event|$xetra_req_path"')
+        cases = [(403, "admin_path", "", "path_hit", "admin-1"), (200, "diag_path", "token", "token_issued", "token-1"),
+                 (200, "diag_path", "status", "path_hit", "diag-1"), (200, "config_path", "", "token_issued", "token-2"),
+                 (403, "ops_path", "announcements", "path_hit", "ops-1"),
+                 (200, "ops_path", "announcements", "token_issued", "token-3"), (401, "pkg_path", "simple/", "path_hit", "pkg-1")]
+        for names in (p["names"], self.n):              # 새 이름과 예전 이름의 표시가 같아야 룰이 그대로 맞음
+            for status, key, rest, event, bait in cases:
+                path = names[key] + rest
+                self.assertEqual(self.first(ev, "0|%d|%s" % (status, path)), event, path)
+                self.assertEqual(self.first(bid, "%s|%s" % (event, path)), bait, path)
+            self.assertEqual(self.first(ev, "1|200|" + names["pkg_path"]), "token_reused")
+            self.assertEqual(self.first(bid, "token_reused|" + names["pkg_path"]), "pkg-1")
+        # 새 방문자에게는 예전 이름을 알려 주지 않음
+        robots = server.split("location = /robots.txt")[1].split("}")[0]
+        self.assertNotIn(self.n["admin_path"], robots)
+        self.assertNotIn(self.n["diag_path"], B.render(p)["xetra_location.conf"])
+
+    def test_old_role_header(self):
+        p = self.renamed()
+        new, old = B.header_var(p["names"]["role_header"]), B.header_var(self.n["role_header"])
+        http = B.render(p)["xetra_http.conf"]
+        self.assertIn('map "%s|%s" $xetra_ops_staff' % (new, old), http)
+        self.assertIn('"ops_role":"%s%s"' % (new, old), http)      # 둘 다 안 보내면 빈 값 (R-095)
+        rx = re.compile(r"(^|[|])staff([|]|$)", re.I)
+        self.assertIn('"~*' + rx.pattern + '"', http)
+        for v, ok in (("staff|", 1), ("|Staff", 1), ("staff|staff", 1), ("|", 0), ("staffx|", 0), ("guest|user", 0)):
+            self.assertEqual(bool(rx.search(v)), bool(ok), v)
+
+    def test_expires(self):
+        p = self.renamed(today=self.day - self.week)
+        self.assertIn(self.n["admin_path"], self.locations(p))          # 마지막 날까지
+        p = self.renamed(today=self.day - self.week - (self.week / 7))
+        self.assertNotIn(self.n["admin_path"], self.locations(p))
+        self.assertTrue(any("예전 이름" in r["message"] for r in B.check_plan(p)))
+        self.assertEqual(B.make_plan(base=p)["old_names"], [])          # 다음 계획서에서 지워짐
+
+    def test_turning_off_stops_old_paths_too(self):
+        p = B.make_plan(base=self.renamed(), off=["robots", "ops"])
+        self.assertNotIn(self.n["admin_path"], self.locations(p))
+        self.assertNotIn(self.n["pkg_path"], self.locations(p))
+        self.assertNotIn(B.header_var(self.n["role_header"]), B.render(p)["xetra_http.conf"])
+        self.assertIn(self.n["diag_path"], self.locations(p))
+        # 예전에 꺼져 있던 미끼는 켜도 예전 주소가 생기지 않음
+        off = B.make_plan(off=["robots"])
+        self.assertNotIn(self.n["admin_path"], self.locations(B.make_plan(base=off, random=True, on=["robots"])))
+
+    def test_many_renames_never_repeat_a_location(self):
+        # 설정 파일 이름과 머리글은 후보가 몇 개뿐이라 예전 것과 다시 겹침. 같은 location 이 둘이면 nginx 가 시작하지 않음
+        p = self.base
+        for _ in range(40):
+            p = self.renamed(p)
+            self.assertEqual(errors(B.check_plan(p)), [])
+            locs = self.locations(p)
+            self.assertEqual(len(locs), len(set(locs)))
+            role = re.search(r'"ops_role":"(.*?)"', B.render(p)["xetra_http.conf"]).group(1).split("$")[1:]
+            self.assertEqual(len(role), len(set(role)))
+        self.assertEqual(len(p["old_names"]), B.OLD_NAME_MAX)
+        self.assertLess(sum(len(x) for x in B.render(p).values()), 200000)
+
+    def test_damaged_old_names(self):
+        for bad in ("x", [{}], [{"names": {}, "on": [], "until": "2026-12-17"}], [{"names": self.n, "on": [[]], "until": "2026-12-17"}],
+                    [{"names": {**self.n, "admin_path": "/x/ { }"}, "on": [], "until": "2026-12-17"}]):
+            p = B.make_plan()
+            p["old_names"] = bad
+            self.assertTrue(errors(B.check_plan(p)), bad)
+
+    def test_probe_skips_old_bait_paths(self):
+        p = self.renamed()
+        q = copy.deepcopy(p)
+        q["names"]["config_path"] = self.n["config_path"]       # 예전 이름이 다시 뽑힘 → 지금 미끼가 200으로 답함
+        send = lambda u, h: (200, "bait") if u.endswith(".js") else (404, "")
+        self.assertEqual(B.probe_paths(q, "http://x", send=send, current=p), [])
 
 
 class Damaged(unittest.TestCase):

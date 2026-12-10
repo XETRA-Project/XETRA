@@ -128,6 +128,7 @@ def _view(conn, history=None):
         # 아직 감시 중인 예전 열쇠 앞 글자 (끝 날짜가 안 지난 것). 이 기능이 없는 도구·계획서면 빈 목록
         "old_prefixes": [{"prefix": o.get("prefix"), "until": o.get("until")} for o in p.get("old_prefixes") or []
                          if isinstance(o, dict) and str(o.get("until", "")) >= datetime.date.today().isoformat()],
+        "old_names": b.old_list(p) if p else [],     # 아직 감시하는 예전 주소·역할 머리글
         "history": _history(conn) if history is None else history,
     }
 

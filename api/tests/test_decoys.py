@@ -260,3 +260,14 @@ def test_pending_waits_while_plan_is_damaged(app):
     with open(app.path(), "w") as f:
         f.write("{")
     assert app.get().json()["history"][0]["pending"] is True
+
+
+def test_rename_keeps_watching_old_names(app):
+    old = app.plan()["names"]
+    g = app.post(rename=True).json()["config"]
+    watched = {o["key"]: o["value"] for o in g["old_names"]}
+    assert watched["admin_path"] == old["admin_path"] and watched["role_header"] == old["role_header"]
+    assert old["admin_path"] in app.files()["xetra_server.conf"]
+    app.post(robots=False)
+    assert old["admin_path"] not in app.files()["xetra_server.conf"]
+    assert app.plan()["names"]["token_prefix"] == old["token_prefix"]
