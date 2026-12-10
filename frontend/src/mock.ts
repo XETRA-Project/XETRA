@@ -366,7 +366,7 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
   on: { ...ALL_ON, skeleton: false },
   names: {
     admin_path: "/legacy-admin-3979/", robots_keep: ["/ftp"], diag_path: "/internal/monitor-c497/", config_path: "/assets/app-settings.js",
-    ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Internal-Role", notice_id: "N-2026-491",
+    ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Internal-Role", client_header: "X-Audit-Client", notice_id: "N-2026-491",
     skeleton_path: "/api/internal/v2-269a/", skeleton_key: "sk-internal-49877618", token_prefix: "q3sm_",
   },
   madeAt: iso(26 * 60 * MIN),
@@ -399,6 +399,7 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
     n.ops_path = `/internal/${pickOne(["ops", "staff", "team"])}-${hex4()}/`;
     n.pkg_path = `/internal/${pickOne(["registry", "artifacts", "packages"])}-${hex4()}/`;
     n.role_header = pickOne(["X-Ops-Role", "X-Staff-Role", "X-Internal-Role", "X-Team-Role"]);
+    n.client_header = pickOne(["X-Assessment-Client", "X-Scan-Client", "X-Audit-Client", "X-Test-Client", "X-Review-Client"]);
     n.notice_id = `N-2026-${100 + Math.floor(Math.random() * 900)}`;
   }
   decoyState.madeAt = new Date().toISOString();
