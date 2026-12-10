@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -238,6 +239,62 @@ class Apply(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(live)), ["b", "backup", "bait.json"] + sorted(B.FILES))
             self.assertEqual(len(os.listdir(os.path.join(live, "backup"))), 1)
             self.assertEqual(oct(os.stat(os.path.join(live, "bait.json")).st_mode & 0o777), "0o600")
+
+    def _apply_over_old(self, d, patch):
+        """기본 계획서를 적용해 둔 폴더에 무작위 계획서를 nginx와 함께 적용. (처음 파일들, 나중 파일들, 결과) """
+        plan, live = os.path.join(d, "plan.json"), os.path.join(d, "live")
+        B.save(B.make_plan(), plan)
+        B.main(["apply", "--plan", plan, "--dir", live])
+
+        def snap():
+            return {n: open(os.path.join(live, n), encoding="utf-8").read() for n in B.FILES + ("bait.json",)}
+        before = snap()
+        B.save(B.make_plan(random=True), plan)
+        with patch:
+            try:
+                result = B.main(["apply", "--plan", plan, "--dir", live, "--nginx", "web"])
+            except BaseException as e:
+                result = type(e)
+        return before, snap(), result
+
+    def test_apply_rolls_back_when_docker_is_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            before, after, result = self._apply_over_old(
+                d, mock.patch.object(B.subprocess, "run", side_effect=FileNotFoundError("docker")))
+            self.assertEqual(result, 1)
+            self.assertEqual(before, after)
+
+    def test_apply_rolls_back_when_nginx_test_fails(self):
+        bad = mock.Mock(returncode=1, stderr="syntax error", stdout="")
+        with tempfile.TemporaryDirectory() as d:
+            before, after, result = self._apply_over_old(d, mock.patch.object(B.subprocess, "run", return_value=bad))
+            self.assertEqual(result, 1)
+            self.assertEqual(before, after)
+
+    def test_apply_rolls_back_on_unexpected_error(self):
+        for e in (RuntimeError, KeyboardInterrupt):
+            with tempfile.TemporaryDirectory() as d:
+                before, after, result = self._apply_over_old(d, mock.patch.object(B.subprocess, "run", side_effect=e))
+                self.assertIs(result, e)
+                self.assertEqual(before, after)
+
+    def test_apply_rolls_back_when_write_stops_halfway(self):
+        def half(files, d):
+            with open(os.path.join(d, B.FILES[0]), "w") as f:
+                f.write("half")
+            raise OSError("disk full")
+        with tempfile.TemporaryDirectory() as d:
+            before, after, result = self._apply_over_old(d, mock.patch.object(B, "write_files", half))
+            self.assertIs(result, OSError)
+            self.assertEqual(before, after)
+
+    def test_first_apply_failure_leaves_no_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            plan, live = os.path.join(d, "plan.json"), os.path.join(d, "live")
+            B.save(B.make_plan(), plan)
+            with mock.patch.object(B.subprocess, "run", side_effect=FileNotFoundError("docker")):
+                self.assertEqual(B.main(["apply", "--plan", plan, "--dir", live, "--nginx", "web"]), 1)
+            self.assertEqual(os.listdir(live), [])
 
     def test_apply_refuses_bad_plan(self):
         with tempfile.TemporaryDirectory() as d:

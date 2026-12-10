@@ -781,6 +781,14 @@ def cmd_rename(a):
 # ───────────────────────── ④ 적용 ─────────────────────────
 
 def nginx_test_reload(container):
+    """(통과?, 오류 설명). docker 명령이 없거나 실행할 수 없는 것도 실패로 돌려줌 (부르는 쪽이 되돌릴 수 있게)"""
+    try:
+        return _nginx_test_reload(container)
+    except OSError as e:
+        return False, "docker 실행 실패: %s" % e
+
+
+def _nginx_test_reload(container):
     r = subprocess.run(["docker", "exec", container, "nginx", "-t"], capture_output=True, text=True)
     if r.returncode != 0:
         return False, (r.stderr or r.stdout).strip()[-600:]
@@ -805,23 +813,35 @@ def cmd_apply(a):
         os.makedirs(backup, exist_ok=True)
         for n in old:
             shutil.copy2(os.path.join(d, n), os.path.join(backup, n))
-    write_files(render(p), d)
-    save(p, os.path.join(d, "bait.json"))    # 지금 적용된 계획서 (화면·확인이 읽음)
+
+    def restore():
+        for n in FILES + ("bait.json",):
+            f = os.path.join(d, n)
+            if n in old:
+                shutil.copy2(os.path.join(backup, n), f)
+            elif os.path.exists(f):
+                os.remove(f)
+
+    try:
+        write_files(render(p), d)
+        save(p, os.path.join(d, "bait.json"))    # 지금 적용된 계획서 (화면·확인이 읽음)
+    except BaseException:    # 쓰다가 멈추면(디스크·권한·Ctrl+C) 반만 바뀐 설정을 남기지 않음
+        restore()
+        raise
     print("[적용] %s 에 설정 3개와 bait.json%s" % (d, " (이전 것은 backup/%s)" % stamp if old else ""), file=sys.stderr)
     if not a.nginx:
         print("  nginx 컨테이너를 주지 않아 다시 읽지 않음. 서비스 nginx에서 nginx -t 후 다시 읽기", file=sys.stderr)
         return 0
-    ok, err = nginx_test_reload(a.nginx)
+    try:
+        ok, err = nginx_test_reload(a.nginx)
+    except BaseException:    # 예상 못 한 오류·Ctrl+C: 검사하지 않은 설정을 남기지 않음
+        restore()
+        raise
     if ok:
         print("  %s: 문법 검사 통과, 다시 읽음" % a.nginx, file=sys.stderr)
         return 0
     print("  %s: 실패해서 되돌림\n%s" % (a.nginx, err), file=sys.stderr)
-    for n in FILES + ("bait.json",):
-        f = os.path.join(d, n)
-        if n in old:
-            shutil.copy2(os.path.join(backup, n), f)
-        elif os.path.exists(f):
-            os.remove(f)
+    restore()
     ok2, err2 = nginx_test_reload(a.nginx)
     print("  되돌린 설정 다시 읽기: %s" % ("통과" if ok2 else "실패 " + err2), file=sys.stderr)
     return 1
