@@ -10,6 +10,8 @@ API는 docker 권한이 없음. nginx 다시 읽기는 nginx 컨테이너 안의
 화면에서 바꾸기는 기본으로 꺼져 있음. 켜려면 XETRA_BAIT_CONTROL=1, 미끼 설정 폴더(XETRA_NGINX_DIR)를 쓸 수 있게,
 감시 스크립트와 주고받는 폴더(XETRA_CTL_DIR)가 있어야 함. 저장소의 nginx/xetra/ 는 바꾸지 않음.
 """
+import datetime
+import inspect
 import json
 import os
 import shutil
@@ -37,7 +39,8 @@ CTL_DIR = os.environ.get("XETRA_CTL_DIR", "/run/xetra-ctl")             # nginx 
 CONTROL = os.environ.get("XETRA_BAIT_CONTROL", "") == "1"
 SERVICE_URL = os.environ.get("XETRA_SERVICE_URL", "")                   # 적용 전 미리 요청해 겹침 점검 (bait.py check --url)
 RELOAD_WAIT = float(os.environ.get("XETRA_RELOAD_WAIT", "15"))
-# 이름을 다시 뽑아도 그대로 두는 것: 뼈대 디코이(.env DECOY_PATH와 같아야 함), 열쇠 앞 글자(계약 값), robots 원래 금지 줄
+# 이름을 다시 뽑아도 그대로 두는 것: 뼈대 디코이(.env DECOY_PATH와 같아야 함), robots 원래 금지 줄,
+# 열쇠 앞 글자(바꾸면 이미 나간 열쇠를 예전 앞 글자로 며칠 더 감시해야 해서 명령으로만 바꿈, docs/DECOY_SETUP.md)
 KEEP_ON_RENAME = ("skeleton_path", "skeleton_key", "token_prefix", "robots_keep")
 
 router = APIRouter()
@@ -95,6 +98,9 @@ def _view(conn):
         "made_by": p.get("made_by") if source == "applied" else None,
         "groups": [{"key": k, "on": bool((p.get("on") or {}).get(k))} for k in b.BAITS],
         "names": names,
+        # 아직 감시 중인 예전 열쇠 앞 글자 (끝 날짜가 안 지난 것). 이 기능이 없는 도구·계획서면 빈 목록
+        "old_prefixes": [{"prefix": o.get("prefix"), "until": o.get("until")} for o in p.get("old_prefixes") or []
+                         if isinstance(o, dict) and str(o.get("until", "")) >= datetime.date.today().isoformat()],
         "history": _history(conn),
     }
 
@@ -175,11 +181,15 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
         before = {k: bool((cur_plan.get("on") or {}).get(k)) for k in b.BAITS}
         if before == body.on and not body.rename:
             raise HTTPException(400, "바뀐 것이 없습니다")
+        # 열쇠 앞 글자까지 무작위로 뽑는 도구(keep_prefix 가 있는 판)에는 앞 글자를 그대로 두라고 알림
+        keep = {"keep_prefix": True} if "keep_prefix" in inspect.signature(b.make_plan).parameters else {}
         p = b.make_plan(cur_plan, random=body.rename,
-                        off=[k for k, v in body.on.items() if not v], on=[k for k, v in body.on.items() if v])
+                        off=[k for k, v in body.on.items() if not v], on=[k for k, v in body.on.items() if v], **keep)
         if body.rename:
             for k in KEEP_ON_RENAME:
                 p["names"][k] = cur_plan["names"][k]
+        if "old_prefixes" in p:     # 지금 앞 글자가 "예전 앞 글자"로 남지 않게
+            p["old_prefixes"] = [o for o in p["old_prefixes"] if o.get("prefix") != p["names"]["token_prefix"]]
         p["made_by"] = "dashboard"
         probs = b.check_plan(p)
         if SERVICE_URL and body.rename and not any(r["level"] == "error" for r in probs):

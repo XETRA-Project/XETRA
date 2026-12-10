@@ -366,7 +366,7 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
   names: {
     admin_path: "/legacy-admin-3979/", robots_keep: ["/ftp"], diag_path: "/internal/monitor-c497/", config_path: "/assets/app-settings.js",
     ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Internal-Role", notice_id: "N-2026-491",
-    skeleton_path: "/api/internal/v2-269a/", skeleton_key: "sk-internal-49877618", token_prefix: "xtr_hny_",
+    skeleton_path: "/api/internal/v2-269a/", skeleton_key: "sk-internal-49877618", token_prefix: "q3sm_",
   },
   madeAt: iso(26 * 60 * MIN),
   history: [
@@ -380,7 +380,7 @@ export function mockDecoyConfig(): DecoyConfig {
   return {
     control: true, control_note: "", source: "applied", made_at: decoyState.madeAt, made_by: "dashboard",
     groups: (Object.keys(ALL_ON) as DecoyGroupKey[]).map((key) => ({ key, on: decoyState.on[key] })),
-    names: { ...decoyState.names }, history: decoyState.history.map((h) => ({ ...h })),
+    names: { ...decoyState.names }, old_prefixes: [{ prefix: "xtr_hny_", until: "2026-12-17" }], history: decoyState.history.map((h) => ({ ...h })),
   };
 }
 

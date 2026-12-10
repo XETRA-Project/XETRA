@@ -194,6 +194,7 @@ export interface DecoyConfig {
   made_by: string | null;
   groups: { key: DecoyGroupKey; on: boolean }[];
   names: Record<string, string | string[]>;
+  old_prefixes: { prefix: string; until: string }[];   // 아직 감시 중인 예전 열쇠 앞 글자
   history: DecoyChange[];
 }
 export interface DecoyApplyResult { ok: boolean; warnings: string[]; config: DecoyConfig }

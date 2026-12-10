@@ -37,7 +37,7 @@ const NAMES: { key: string; label: string; groups: DecoyGroupKey[]; keep?: strin
   { key: "notice_id", label: "공지 번호", groups: ["ops"] },
   { key: "skeleton_path", label: "뼈대 디코이 주소", groups: ["skeleton"], keep: ".env의 DECOY_PATH와 같아야 해서 그대로" },
   { key: "skeleton_key", label: "뼈대 가짜 키", groups: ["skeleton"], keep: "그대로" },
-  { key: "token_prefix", label: "열쇠 앞 글자", groups: [], keep: "계약 값이라 그대로" },
+  { key: "token_prefix", label: "열쇠 앞 글자", groups: [], keep: "그대로. 바꾸면 이미 나간 열쇠를 며칠 더 감시해야 해서 명령으로만 바꿈" },
 ];
 
 // 12-10 14:02 (기록은 며칠에 걸치므로 날짜까지)
@@ -196,7 +196,13 @@ export default function Decoys() {
               return (
                 <tr key={n.key} className={used ? undefined : "unused"}>
                   <th scope="row">{n.label}</th>
-                  <td><code>{nameText(cfg.names[n.key])}</code>{n.keep && <span className="keep">이름 다시 뽑기: {n.keep}</span>}</td>
+                  <td>
+                    <code>{nameText(cfg.names[n.key])}</code>
+                    {n.key === "token_prefix" && cfg.old_prefixes.map((o) => (
+                      <span key={o.prefix} className="keep">예전 앞 글자 <code>{o.prefix}</code>도 {o.until}까지 감시 (이미 나간 열쇠)</span>
+                    ))}
+                    {n.keep && <span className="keep">이름 다시 뽑기: {n.keep}</span>}
+                  </td>
                   <td>{n.groups.length === 0 ? "가짜 열쇠 전부" : n.groups.map((g) => GROUPS[g].title).join(", ")}{!used && <span className="muted"> · 꺼짐</span>}</td>
                 </tr>
               );
