@@ -258,10 +258,10 @@ function HistoryRow({ h }: { h: DecoyChange }) {
   const d = diffText(h.on_before, h.on_after);
   const parts = [d.on.length ? `켬: ${d.on.join(", ")}` : "", d.off.length ? `끔: ${d.off.join(", ")}` : "", h.renamed ? "이름 다시 뽑음" : ""].filter(Boolean);
   return (
-    <li className={h.ok ? undefined : "fail"}>
+    <li className={h.ok || h.pending ? undefined : "fail"}>
       <span className="h-when">{when(h.changed_at)}</span>
-      <span className={`h-ok${h.ok ? "" : " bad"}`}><Icon name={h.ok ? "check" : "alert"} size={15} />{h.ok ? "적용" : "실패"}</span>
-      <span className="h-what">{parts.join(" · ") || "변경 없음"}{h.message && <span className="h-msg">{h.message}</span>}</span>
+      <span className={`h-ok${h.pending ? " wait" : h.ok ? "" : " bad"}`}><Icon name={h.ok ? "check" : "alert"} size={15} />{h.pending ? "진행 중" : h.ok ? "적용" : "실패"}</span>
+      <span className="h-what">{parts.join(" · ") || "변경 없음"}{h.message && !h.pending && <span className="h-msg">{h.message}</span>}</span>
       <span className="h-who muted">{h.client}</span>
     </li>
   );

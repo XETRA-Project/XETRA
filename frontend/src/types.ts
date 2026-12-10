@@ -184,6 +184,7 @@ export interface DecoyChange {
   on_after: Record<DecoyGroupKey, boolean>;
   renamed: boolean;
   ok: boolean;
+  pending: boolean;              // 진행 중 (아직 결과를 모름)
   message: string;
 }
 export interface DecoyConfig {

@@ -19,19 +19,43 @@ sys.path.insert(0, os.path.join(ROOT, "api"))
 
 
 class FakeDB:
-    """decoy_changes 흉내"""
+    """decoy_changes·decoy_pending 흉내. fail: 이 글자가 든 SQL은 실패, fail_once: 한 번만"""
     def __init__(self):
-        self.rows, self.last = [], []
+        self.rows, self.pending, self.last, self.fail, self.fail_once = [], {}, [], None, None
 
     def cursor(self):
         return self
 
     def execute(self, sql, args=()):
+        if self.fail and self.fail in sql:
+            raise RuntimeError("db down")
+        if self.fail_once and self.fail_once in sql:
+            self.fail_once = None
+            raise RuntimeError("connection lost")
+        if "INSERT INTO decoy_pending" in sql:
+            client, before, after, renamed, key = args
+            i = len(self.rows) + 1
+            self.rows.append({"id": i, "client": client, "on_before": json.loads(before), "on_after": json.loads(after),
+                              "renamed": renamed, "ok": False, "message": "진행 중"})
+            self.pending[i] = key
+            self.last = [{"change_id": i}]
+            return
+        if "DELETE FROM decoy_pending" in sql:
+            i, ok, message = args
+            if self.pending.pop(i, None):
+                self.rows[i - 1].update(ok=ok, message=message)
+            return
+        if "SELECT change_id, change_key" in sql:
+            self.last = [{"change_id": i, "change_key": k} for i, k in self.pending.items()]
+            return
         if "INSERT INTO decoy_changes" in sql:
             client, before, after, renamed, ok, message = args
             self.rows.append({"id": len(self.rows) + 1, "client": client, "on_before": json.loads(before),
                               "on_after": json.loads(after), "renamed": renamed, "ok": ok, "message": message})
-        self.last = self.rows[::-1]
+        self.last = [{**r, "pending": r["id"] in self.pending} for r in self.rows[::-1]]
+
+    def fetchone(self):
+        return dict(self.last[0])
 
     def fetchall(self):
         return [dict(r) for r in self.last]
@@ -134,3 +158,105 @@ def test_failed_reload_restores(app):
     before, app.status = app.files(), ("testfail", "bad")
     assert app.post(rename=True).status_code == 502
     assert app.files() == before
+
+
+# ── 바꾼 기록: 적용 전에 "진행 중"으로 남기고, 끝나면 결과를 적음
+
+def row(i=-1):
+    r = DB[0].rows[i]
+    return r["ok"], r["message"], r["id"] in DB[0].pending
+
+
+def test_history_of_success_and_failure(app):
+    assert app.post(robots=False).status_code == 200
+    assert row() == (True, "", False)
+    app.status = ("testfail", "syntax")
+    assert app.post().status_code == 502
+    ok, msg, pending = row()
+    assert not ok and "syntax" in msg and not pending
+
+
+def test_record_is_pending_while_applying(app, monkeypatch):
+    seen = []
+    monkeypatch.setattr(D, "_reload", lambda: seen.append(row()) or ("ok", ""))
+    app.post(robots=False)
+    assert seen == [(False, "진행 중", True)]
+
+
+def test_no_change_without_record(app):
+    before, DB[0].fail = app.files(), "INSERT INTO decoy_pending"
+    assert app.post(robots=False).status_code == 503
+    assert app.files() == before and app.reloads == 0
+
+
+def test_connection_lost_after_apply_uses_new_connection(app):
+    DB[0].fail_once = "DELETE FROM decoy_pending"
+    r = app.post(robots=False)
+    assert r.status_code == 200 and r.json()["warnings"] == []
+    assert row() == (True, "", False)
+
+
+def test_db_down_after_apply_is_filled_in_later(app, monkeypatch):
+    def reload():
+        DB[0].fail = "decoy_"         # nginx가 다시 읽는 사이에 DB가 죽음
+        return app.reload()
+    monkeypatch.setattr(D, "_reload", reload)
+    r = app.post(robots=False)
+    assert r.status_code == 200 and "진행 중" in r.json()["warnings"][0]     # 적용됐으므로 실패라고 답하지 않음
+    assert app.plan()["on"]["robots"] is False
+    monkeypatch.setattr(D, "_reload", app.reload)
+    DB[0].fail = None
+    assert row() == (False, "진행 중", True)
+    h = app.get().json()["history"]
+    assert len(h) == 1 and h[0]["ok"] and not h[0]["pending"]
+    n = app.reloads
+    app.get()
+    assert app.reloads == n            # 정리가 끝났으면 다시 읽기를 또 부탁하지 않음
+
+
+@pytest.mark.parametrize("stop", ["write_files", "save"])
+def test_api_killed_while_applying(app, monkeypatch, stop):
+    """설정을 쓰는 중에 API가 통째로 꺼짐 (되돌리기도 못 함) → 다시 켜진 뒤 bait.json 기준으로 맞춤"""
+    before, real = app.files(), getattr(B, stop)
+
+    def die(*a):
+        if stop == "save":            # 설정 3개는 새것, bait.json 은 아직 예전 것
+            raise SystemExit
+        with open(app.path(B.FILES[0]), "w") as f:
+            f.write("half")
+        raise SystemExit
+    monkeypatch.setattr(B, stop, die)
+    monkeypatch.setattr(B, "copy_file", lambda *a: None)
+    try:
+        app.post(rename=True)
+    except BaseException:
+        pass
+    monkeypatch.setattr(B, stop, real)
+    assert app.files() != before and row() == (False, "진행 중", True)
+    h = app.get().json()["history"]
+    assert not h[0]["ok"] and not h[0]["pending"] and "반영되지 않음" in h[0]["message"]
+    assert app.files() == before and app.reloads == 1
+
+
+def test_api_killed_after_writing(app, monkeypatch):
+    """bait.json 까지 쓴 뒤 꺼짐 → 적용된 것으로 채움"""
+    def die():
+        raise SystemExit
+    monkeypatch.setattr(D, "_reload", die)
+    monkeypatch.setattr(B, "copy_file", lambda *a: None)
+    try:
+        app.post(robots=False)
+    except BaseException:
+        pass
+    monkeypatch.setattr(D, "_reload", app.reload)
+    assert app.post(robots=False).status_code == 400       # 다음 적용 전에도 정리함 (이미 꺼져 있어 바뀐 것 없음)
+    ok, msg, pending = row(0)
+    assert ok and not pending and app.reloads == 1
+
+
+def test_pending_waits_while_plan_is_damaged(app):
+    app.post(robots=False)
+    DB[0].pending[1] = "x"
+    with open(app.path(), "w") as f:
+        f.write("{")
+    assert app.get().json()["history"][0]["pending"] is True

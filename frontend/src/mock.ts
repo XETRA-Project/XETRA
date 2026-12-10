@@ -370,8 +370,8 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
   },
   madeAt: iso(26 * 60 * MIN),
   history: [
-    { id: 2, changed_at: iso(26 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, skeleton: false }, renamed: true, ok: true, message: "" },
-    { id: 1, changed_at: iso(27 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, robots: false, skeleton: false }, renamed: false, ok: false,
+    { id: 2, changed_at: iso(26 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, skeleton: false }, renamed: true, ok: true, pending: false, message: "" },
+    { id: 1, changed_at: iso(27 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, robots: false, skeleton: false }, renamed: false, ok: false, pending: false,
       message: "nginx에 적용하지 못해 이전 설정으로 되돌렸습니다: nginx: [emerg] unknown directive \"retrun\"" },
   ],
 };
@@ -400,7 +400,7 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
   }
   decoyState.madeAt = new Date().toISOString();
   decoyState.history.unshift({ id: decoyState.history.length + 1, changed_at: decoyState.madeAt, client: "10.0.0.12",
-    on_before: before, on_after: { ...on }, renamed: rename, ok: true, message: "" });
+    on_before: before, on_after: { ...on }, renamed: rename, ok: true, pending: false, message: "" });
   return { ok: true, warnings: [], config: mockDecoyConfig() };
 }
 
