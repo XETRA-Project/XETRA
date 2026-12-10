@@ -81,3 +81,11 @@ xetra_r092_honeytoken_reuse,R-092,미끼 토큰을 다시 씀,디코이 접촉,�
 xetra_r092_token_issued,R-092,미끼 토큰 받아감 (재료),디코이 접촉,단일,informational,experimental,클로드,bait_event,0,0,0,0,R-092.yml
 xetra_r092_token_then_reuse,R-092,토큰 받고 바로 사용,디코이 접촉,상관,low,experimental,클로드,used_bait_token,0,0,0,0,R-092.yml
 xetra_r094_verified_bait_reuse,R-094,발급 기록과 일치하는 미끼 토큰 재사용,디코이 검증,단일,medium,experimental,anseonghwan,bait_reuse_verified,,,,,R-094.yml
+xetra_r096_denied,R-096,"접근 거부 (미끼 토큰 없음, 재료)",AI 증거,단일,informational,experimental,SDW-2000,bait_event,,,,,R-096.yml
+xetra_r096_token_retry,R-096,미끼 토큰을 넣은 요청 (재료),AI 증거,단일,informational,experimental,SDW-2000,"bait_event, bait_id",,,,,R-096.yml
+xetra_r096_denied_then_token,R-096,거절 직후 미끼 토큰을 넣어 재시도,AI 증거,상관,high,experimental,SDW-2000,"bait_event, bait_id",,,,,R-096.yml
+xetra_r097_token_offbait,R-097,미끼 밖 주소에 미끼 토큰 (재료),공격 증거,단일,informational,experimental,SDW-2000,"bait_event, bait_id",,,,,R-097.yml
+xetra_r097_token_spray,R-097,미끼 토큰을 진짜 주소 여러 곳에 넣음,공격 증거,상관,medium,experimental,SDW-2000,"bait_event, bait_id",,,,,R-097.yml
+xetra_r098_bait_area,R-098,미끼 구역 요청 (재료),공격 증거,단일,informational,experimental,SDW-2000,"bait_event, bait_id",,,,,R-098.yml
+xetra_r098_bait_write,R-098,미끼 주소에 변경 요청,공격 증거,단일,medium,experimental,SDW-2000,"bait_event, bait_id",,,,,R-098.yml
+xetra_r098_bait_sweep,R-098,미끼 구역 안을 뒤짐,공격 증거,상관,medium,experimental,SDW-2000,"bait_event, bait_id",,,,,R-098.yml

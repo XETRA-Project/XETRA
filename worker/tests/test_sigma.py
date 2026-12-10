@@ -257,7 +257,7 @@ def test_bait_rules_need_marks(rules):
 def test_bait_rules_keep_path_as_evidence(rules):
     # 근거에는 지금처럼 주소를 남김: 미끼 주소 장부(decoy_hits)·사건 API·화면의 미끼 표시가 matched.field = path를 봄
     by_name = {r.name: r for r in rules.singles}
-    assert {r.name for r in rules.singles if r.matched_field} == set(BAIT_RULES) - {"xetra_r091_root_page"}
+    assert {r.name for r in rules.singles if r.matched_field} == (set(BAIT_RULES) - {"xetra_r091_root_page"}) | {"xetra_r098_bait_write"}
     hit = rc.prepare(row(path="/internal/pkg/simple/", status=401, raw={"bait_event": "path_hit", "bait_id": "pkg-1"}))
     assert by_name["xetra_r095_ops_path"].match(hit) == {"field": "path", "value": "/internal/pkg/simple/"}
     root = rc.prepare(row(raw={"bait_event": "note_served", "bait_id": "note-1"}))

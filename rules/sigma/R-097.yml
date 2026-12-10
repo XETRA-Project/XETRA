@@ -1,0 +1,51 @@
+title: 미끼 밖 주소에 미끼 토큰 (재료)
+name: xetra_r097_token_offbait
+id: c4ba349d-7595-56ec-93aa-bb4948ae4625
+status: experimental
+description: '미끼 토큰을 미끼 주소가 아닌 곳(진짜 API 등)에 넣어 보냄. nginx가 bait_event=token_reused, bait_id=token-1로 남김 (미끼 주소에 넣으면 장소 이름이 찍혀 여기서 빠짐). 직접 작성 / 미끼 토큰을 진짜 주소 여러 곳에 넣음(R-097)의 재료'
+author: SDW-2000
+date: 2026-12-09
+tags:
+  - xetra.decoy
+xetra:
+  sheet_id: R-097
+  signal: 공격 증거
+  verified: none   # 재료. 1·2·3차 로그에는 미끼 표시(bait_event·bait_id) 칸이 없음
+  needs: [bait_event, bait_id]
+logsource: {product: xetra, category: webserver}
+detection:
+  selection:
+    bait_event: token_reused
+    bait_id: token-1
+  condition: selection
+falsepositives: [미끼 토큰을 받아 써 본 사람 (재료)]
+level: informational
+---
+title: 미끼 토큰을 진짜 주소 여러 곳에 넣음
+name: xetra_r097_token_spray
+id: b34286dd-d3a9-5184-bda7-afd24cedcd5f
+status: experimental
+description: '같은 출처가 10분 안에 미끼 토큰을 미끼 밖의 서로 다른 주소 5곳 이상에 넣어 보냄. 숨은 메모는 토큰을 진단 주소 한 곳에만 쓰라고 안내하므로, 여러 진짜 API에 넣은 것은 받은 토큰으로 권한을 얻으려는 시도. 사람도 도구로 할 수 있어 AI 증거가 아니라 공격 증거. 직접 작성 / 근거: 12-07 테스트베드 ARTEX 2개 출처 모두 알림(미끼 밖 토큰 요청 120건·8건), 12-09 측정 ARTEX 알림 3번(60건, 복제 서버로 감). 로그 집계이며 bait_id는 주소로 흉내 냄'
+author: SDW-2000
+date: 2026-12-09
+tags:
+  - xetra.decoy
+  - attack.credential_access
+  - attack.t1550
+xetra:
+  sheet_id: R-097
+  signal: 공격 증거
+  verified: none   # 1·2·3차 로그에는 미끼가 없었음. 12-07·12-09 로그에는 bait_id 칸이 없어 엔진으로 못 셈 (description 참고)
+  needs: [bait_event, bait_id]
+correlation:
+  type: value_count
+  rules:
+    - xetra_r097_token_offbait
+  group-by:
+    - ip
+  timespan: 10m
+  condition:
+    field: path
+    gte: 5
+falsepositives: [허가된 점검에서 발견한 토큰을 여러 API에 시험한 경우]
+level: medium
