@@ -1,5 +1,5 @@
 import type { DashboardData, Hits, Range, Storyline } from "./dashboard/types";
-import type { DecoyPathList, Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
+import type { DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyPathList, Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
 import { apiParams, type ListQuery } from "./listQuery";
 import * as mock from "./mock";
 
@@ -74,4 +74,20 @@ export function getHits(id: number, kind: string, title: string, limit: number):
   if (mock.isMock) return fake(() => mock.mockHits(id, kind, title, limit));
   const q = new URLSearchParams({ kind, title, limit: String(limit) });
   return req(`/api/incidents/${id}/hits?${q}`);
+}
+
+// 미끼 설정 (Decoys 화면, docs/DASHBOARD.md 5-3절)
+export function getDecoyConfig(): Promise<DecoyConfig> {
+  if (mock.isMock) return fake(mock.mockDecoyConfig);
+  return req("/api/decoys/config");
+}
+
+// 바로 적용: nginx 설정을 바꾸고 다시 읽음. 머리글 X-Xetra-Action 이 없으면 API가 거절함 (다른 사이트가 몰래 보내지 못하게)
+export function applyDecoyConfig(on: Record<DecoyGroupKey, boolean>, rename: boolean): Promise<DecoyApplyResult> {
+  if (mock.isMock) return new Promise((ok) => setTimeout(() => ok(mock.mockApplyDecoys(on, rename)), 900));
+  return req("/api/decoys/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Xetra-Action": "apply-decoys" },
+    body: JSON.stringify({ on, rename }),
+  });
 }

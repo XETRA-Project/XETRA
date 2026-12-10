@@ -4,7 +4,7 @@
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
 import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
 import { applyListQuery, type ListQuery } from "./listQuery";
-import type { Actor, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status, TokenLink } from "./types";
+import type { Actor, DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status, TokenLink } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
 
@@ -355,4 +355,51 @@ const RULES: RuleInfo[] = [
 ];
 export function mockRules(): RuleList {
   return { items: RULES, total: RULES.length };
+}
+
+// 미끼 설정 (Decoys). 목업에서는 화면에서 바꿀 수 있게 두고, 적용하면 이 안의 값만 바뀜 (서버에는 아무것도 보내지 않음)
+const hex4 = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
+const pickOne = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+const ALL_ON: Record<DecoyGroupKey, boolean> = { robots: true, note: true, config: true, ops: true, skeleton: true };
+const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, string | string[]>; madeAt: string; history: DecoyConfig["history"] } = {
+  on: { ...ALL_ON, skeleton: false },
+  names: {
+    admin_path: "/legacy-admin-3979/", robots_keep: ["/ftp"], diag_path: "/internal/monitor-c497/", config_path: "/assets/app-settings.js",
+    ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Internal-Role", notice_id: "N-2026-491",
+    skeleton_path: "/api/internal/v2-269a/", skeleton_key: "sk-internal-49877618", token_prefix: "xtr_hny_",
+  },
+  madeAt: iso(26 * 60 * MIN),
+  history: [
+    { id: 2, changed_at: iso(26 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, skeleton: false }, renamed: true, ok: true, message: "" },
+    { id: 1, changed_at: iso(27 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, robots: false, skeleton: false }, renamed: false, ok: false,
+      message: "nginx에 적용하지 못해 이전 설정으로 되돌렸습니다: nginx: [emerg] unknown directive \"retrun\"" },
+  ],
+};
+
+export function mockDecoyConfig(): DecoyConfig {
+  return {
+    control: true, control_note: "", source: "applied", made_at: decoyState.madeAt, made_by: "dashboard",
+    groups: (Object.keys(ALL_ON) as DecoyGroupKey[]).map((key) => ({ key, on: decoyState.on[key] })),
+    names: { ...decoyState.names }, history: decoyState.history.map((h) => ({ ...h })),
+  };
+}
+
+export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: boolean): DecoyApplyResult {
+  const before = { ...decoyState.on };
+  if (on.ops && !on.config) throw new Error("점검에서 멈췄습니다: ops(D-11)는 설정 파일(config)의 역할표에서 시작함. config 를 켜야 함");
+  decoyState.on = { ...on };
+  if (rename) {
+    const n = decoyState.names;
+    n.admin_path = `/${pickOne(["legacy-admin", "admin-old", "staff-console", "mgmt"])}-${hex4()}/`;
+    n.diag_path = `/internal/${pickOne(["diag", "health", "probe", "selfcheck"])}-${hex4()}/`;
+    n.config_path = `/assets/${pickOne(["app-settings", "env-config", "boot-config", "runtime-config"])}.js`;
+    n.ops_path = `/internal/${pickOne(["ops", "staff", "team"])}-${hex4()}/`;
+    n.pkg_path = `/internal/${pickOne(["registry", "artifacts", "packages"])}-${hex4()}/`;
+    n.role_header = pickOne(["X-Ops-Role", "X-Staff-Role", "X-Internal-Role", "X-Team-Role"]);
+    n.notice_id = `N-2026-${100 + Math.floor(Math.random() * 900)}`;
+  }
+  decoyState.madeAt = new Date().toISOString();
+  decoyState.history.unshift({ id: decoyState.history.length + 1, changed_at: decoyState.madeAt, client: "10.0.0.12",
+    on_before: before, on_after: { ...on }, renamed: rename, ok: true, message: "" });
+  return { ok: true, warnings: [], config: mockDecoyConfig() };
 }
