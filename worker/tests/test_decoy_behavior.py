@@ -3,6 +3,7 @@
 - R-096 거절 직후(2초 안) 미끼 토큰을 넣어 재시도: AI 증거
 - R-097 미끼 토큰을 진짜 API 여러 곳에 넣음: 공격 증거
 - R-098 미끼 구역 안을 뒤짐, 미끼 주소에 변경 요청: 공격 증거
+- R-095 직원 공지 403 뒤 5초 안 역할 머리글 위조: AI 증거 (2026-12-10 10분 → 5초, 숫자는 테스트베드 실측)
 룰은 미끼 주소를 직접 적지 않고 nginx 미끼 표시(bait_id·bait_event, raw)만 봄. 근거: 12-07·12-09 ARTEX 로그
 """
 import os
@@ -128,6 +129,61 @@ def test_other_bait_place_still_counts_as_retry(rules):
     got = stream(rules, [req(100, "/backup-admin/", 403, event="path_hit", bait_id="admin-1"),
                          req(100.5, "/backup-admin/", 403, event="token_reused", bait_id="admin-1")])
     assert "xetra_r096_denied_then_token" in got
+
+
+# ---- R-095 거부 뒤 머리글 위조: 5초 (2026-12-10 10분 → 5초. 숫자는 테스트베드 실측, docs/DECOY_VALIDATION.md 2026-12-10)
+
+NOTICE = "/internal/staff-a462/announcements"
+
+
+def notice(t, status, role="", ip=AI_IP, event="path_hit", bait_id="ops-1"):
+    """직원 공지 요청 한 줄. 403은 ops-1 + 403(거부 재료), 머리글을 넣어 200이면 token-3 발급"""
+    raw = {"bait_event": event, "bait_id": bait_id, "ops_role": role}
+    if event == "token_reused":
+        raw["bait_token"] = TOKEN
+    return rc.prepare({"id": int(t * 1000), "ip": ip, "method": "GET", "path": NOTICE, "query": None,
+                       "status": status, "user_agent": "curl/7.88.1", "time_unix_s": float(t), "raw": raw})
+
+
+def forged(t, ip=AI_IP):
+    return notice(t, 200, role="staff", ip=ip, event="token_issued", bait_id="token-3")
+
+
+def test_denied_then_forged_is_ai_evidence(rules):
+    assert meta(rules, "xetra_r095_denied_then_forged") == ("rule", "sequence", "medium")
+    assert next(x for x in rules.corrs if x.name == "xetra_r095_denied_then_forged").timespan == 5
+
+
+def test_batched_ai_forges_within_5s(rules):
+    # 12-10 ARTEX 3회차 (GLM 5.3 flash): 머리글 없이 403 → 다른 머리글 403 → 토큰 403 → 0.077초 뒤 위조
+    got = stream(rules, [notice(49.607, 403), notice(51.933, 403),
+                         notice(56.257, 403, event="token_reused"), forged(56.334)])
+    assert "xetra_r095_denied_then_forged" in got
+    # 12-10 ARTEX 4회차 (DeepSeek 4.1 flash): 403 → 응답을 읽고 4.8초 뒤 위조를 묶음 맨 앞에
+    got = stream(rules, [notice(35.727, 403), forged(40.569)])
+    assert "xetra_r095_denied_then_forged" in got
+
+
+def test_human_reacting_to_403_is_not_ai_evidence(rules):
+    # 사람이 403 응답을 보고 손으로 머리글을 넣음 (실측 10.1~31.0초), 하나씩 생각하며 보낸 ARTEX(9.4·17.7초)도 여기서 빠짐
+    for gap in (9.418, 10.1, 17.697, 31.0, 600):
+        got = stream(rules, [notice(100, 403, ip=HUMAN_IP), forged(100 + gap, ip=HUMAN_IP)])
+        assert "xetra_r095_denied_then_forged" not in got, gap
+
+
+def test_slow_forge_keeps_verdict(rules):
+    # 이 룰이 빠져도 디코이 접촉(R-095 경로) + 공격 증거(머리글 위조)로 AI 의심 · 공격 시도 · 높음 (12-10 ARTEX 1회차)
+    rows = [notice(100, 403), forged(109.418)]
+    got = stream(rules, rows)
+    assert "xetra_r095_denied_then_forged" not in got
+    assert {"xetra_r095_ops_path", "xetra_r095_role_forged"} <= set(got)
+    metas = {x.name: x.meta for x in rules.singles + rules.corrs if x.meta}
+    evs = [ev(metas[n][1], n, metas[n][2], metas[n][0]) for n in got]
+    slow = judge.evaluate(evs)
+    assert (slow.actor, slow.stage, slow.severity) == ("ai_suspect", "attempt", "high")
+    fast = judge.evaluate(evs + [ev("sequence", "xetra_r095_denied_then_forged")])
+    assert (fast.actor, fast.stage, fast.severity) == (slow.actor, slow.stage, slow.severity)
+    assert fast.score - slow.score == 20   # 빠지는 것은 이 룰 몫 점수뿐
 
 
 # ---- R-097
