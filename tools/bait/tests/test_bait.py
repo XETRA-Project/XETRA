@@ -151,11 +151,37 @@ class Check(unittest.TestCase):
         self.assertEqual(errors(B.check_plan(p)), [])
 
     def test_service_nginx_locations(self):
-        conf = "server { location /internal/ { proxy_pass http://app; }  # location /backup-admin/ {\n location = /robots.txt { } }"
+        conf = "server { location /internal/ops/real/ { proxy_pass http://app; }  # location /backup-admin/ {\n location = /robots.txt { } }"
         msgs = errors(B.check_plan(B.make_plan(), nginx_text=conf))
-        self.assertTrue(any("/internal/" in m for m in msgs))
+        self.assertTrue(any("/internal/ops/real/" in m for m in msgs))
         self.assertTrue(any("robots.txt" in m for m in msgs))
         self.assertFalse(any("location /backup-admin" in m for m in msgs))   # 주석은 안 봄
+
+    def test_parent_locations_do_not_stop(self):
+        # 윗주소는 nginx가 더 구체적인 미끼를 고르므로 막지 않음 (확인만). 무작위 이름도 늘 이 밑에서 뽑힘
+        conf = "location / { }\nlocation /api/ { }\nlocation /assets/ { }\nlocation /internal/ { }\nlocation = /api/ { }"
+        for p in [B.make_plan()] + [B.make_plan(random=True) for _ in range(20)]:
+            probs = B.check_plan(p, nginx_text=conf)
+            self.assertEqual(errors(probs), [])
+            warns = [r["message"] for r in probs if r["level"] == "warn"]
+            for loc in ("/api/", "/assets/", "/internal/"):
+                self.assertTrue(any("location %s " % loc in m for m in warns), loc)
+            self.assertFalse(any("location / " in m for m in warns))
+
+    def test_same_or_deeper_locations_stop(self):
+        for conf in ("location /backup-admin { }", "location /backup-admin/ { }", "location = /Backup-Admin/login { }",
+                     "location ^~ /internal/pkg/simple/ { }", "location = /assets/runtime-config.js { }",
+                     "location /assets/runtime-config.js { }", "location /api/internal/v3-k9x2/x/ { }"):
+            self.assertTrue(any("겹침" in m for m in errors(B.check_plan(B.make_plan(), nginx_text=conf))), conf)
+        for conf in ("location /backup-admin-2/ { }", "location /backup/ { }", "location ~ ^/internal/ops/ { }",
+                     "location @app { }"):
+            self.assertEqual(errors(B.check_plan(B.make_plan(), nginx_text=conf)), [], conf)
+
+    def test_priority_parent_hides_skeleton(self):
+        # 뼈대 디코이는 정규식 location이라 서비스의 ^~ 윗주소가 이김 → 막음. 뼈대를 끄면 괜찮음
+        for conf in ("location ^~ /api/ { }", "location ^~ / { }"):
+            self.assertTrue(any("skeleton_path" in m for m in errors(B.check_plan(B.make_plan(), nginx_text=conf))), conf)
+            self.assertEqual(errors(B.check_plan(B.make_plan(off=["skeleton"]), nginx_text=conf)), [], conf)
 
     def test_existing_log_paths_warn(self):
         probs = B.check_plan(B.make_plan(), seen_paths={"/internal/diag-7f3a/status", "/rest/products"})

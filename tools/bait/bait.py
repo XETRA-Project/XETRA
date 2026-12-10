@@ -219,9 +219,25 @@ def overlaps(a, b):
 
 
 def nginx_locations(text):
-    """서비스 nginx 설정의 location 주소 (정규식 location은 그대로 문자열로)"""
+    """서비스 nginx 설정의 location [(수식어, 주소)]. 수식어는 없음(빈 글자), =, ^~, ~, ~* 중 하나"""
     text = "\n".join(l.split("#", 1)[0] for l in text.splitlines())
-    return [m.group(2) for m in re.finditer(r"\blocation\s+(=|\^~|~\*?)?\s*([^\s{]+)\s*\{", text)]
+    return [(m.group(1) or "", m.group(2)) for m in re.finditer(r"\blocation\s+(=|\^~|~\*?)?\s*([^\s{]+)\s*\{", text)]
+
+
+def location_conflict(mod, loc, key, bait, is_area):
+    """서비스 location과 미끼 주소의 관계. "error" 같은 주소이거나 미끼 밑 / "warn" 미끼를 품은 윗주소 / None 상관없음
+    nginx는 더 구체적인 location을 고르므로 윗주소(/api/, /assets/)가 있어도 미끼는 동작함.
+    예외: 뼈대 디코이는 정규식 location이라 서비스의 ^~ 윗주소에 가려짐"""
+    if mod.startswith("~") or not loc.startswith("/"):
+        return None                       # 정규식·이름 붙은(@) location은 주소로 비교할 수 없음
+    loc, bait = loc.lower(), bait.lower()
+    if loc == bait or (is_area and (loc == area(bait) or loc.startswith(bait))):
+        return "error"
+    if mod != "=" and bait.startswith(loc):
+        if mod == "^~" and key == "skeleton_path":
+            return "error"
+        return None if loc == "/" else "warn"
+    return None
 
 
 def log_paths(path, limit=200000):
@@ -297,13 +313,15 @@ def check_plan(p, nginx_text=None, seen_paths=None, env=None):
         add("warn", "열쇠 앞 글자 %r 의 hny 는 honey로 읽힐 수 있음 (바꾸려면 팀과 정하기, docs/DECOY_SETUP.md)"
             % n["token_prefix"])
     if nginx_text is not None:
-        for loc in nginx_locations(nginx_text):
-            if loc in ("/", "") or loc.startswith(("~", "(", "\\.")) or not loc.startswith("/"):
-                continue
+        for mod, loc in nginx_locations(nginx_text):
             for k, v, is_area in used:
-                if overlaps(loc.lower(), v.lower()):
+                level = location_conflict(mod, loc, k, v, is_area)
+                if level == "error":
                     add("error", "서비스 nginx의 location %s 와 %s(%s)가 겹침" % (loc, k, v))
-    if nginx_text is not None and on["robots"] and "/robots.txt" in nginx_locations(nginx_text):
+                elif level == "warn":
+                    add("warn", "%s(%s)가 서비스 nginx의 location %s 밑에 있음. 미끼는 동작하지만 진짜 기능이 그 주소를 "
+                        "쓰는지 check --url 로 볼 것" % (k, v, loc))
+    if nginx_text is not None and on["robots"] and any(loc == "/robots.txt" for _, loc in nginx_locations(nginx_text)):
         add("error", "서비스 nginx가 /robots.txt 를 따로 다룸. robots 를 끄거나 서비스 설정에서 그 location을 빼야 함")
     if seen_paths is not None:
         for k, v, is_area in used:
