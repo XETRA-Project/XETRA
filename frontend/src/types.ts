@@ -189,7 +189,8 @@ export interface DecoyChange {
 export interface DecoyConfig {
   control: boolean;              // 화면에서 바꿀 수 있나
   control_note: string;          // 못 하면 이유
-  source: "applied" | "default"; // 적용된 계획서 / 찾지 못해 저장소 기본값
+  source: "applied" | "default" | "damaged"; // 적용된 계획서 / 찾지 못해 저장소 기본값 / 손상됨(groups·names 가 빔)
+  plan_problem: string;          // 손상된 이유 (아니면 빈 글자)
   made_at: string | null;
   made_by: string | null;
   groups: { key: DecoyGroupKey; on: boolean }[];

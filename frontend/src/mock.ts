@@ -378,7 +378,7 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
 
 export function mockDecoyConfig(): DecoyConfig {
   return {
-    control: true, control_note: "", source: "applied", made_at: decoyState.madeAt, made_by: "dashboard",
+    control: true, control_note: "", plan_problem: "", source: "applied", made_at: decoyState.madeAt, made_by: "dashboard",
     groups: (Object.keys(ALL_ON) as DecoyGroupKey[]).map((key) => ({ key, on: decoyState.on[key] })),
     names: { ...decoyState.names }, old_prefixes: [{ prefix: "xtr_hny_", until: "2026-12-17" }], history: decoyState.history.map((h) => ({ ...h })),
   };

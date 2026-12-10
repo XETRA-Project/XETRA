@@ -54,13 +54,32 @@ def _tool():
 
 
 def _current():
-    """(지금 적용된 계획서, 출처). 화면에서 적용한 적이 없으면 저장소 기본값(nginx/xetra/ 와 같은 값)"""
+    """(지금 적용된 계획서, 출처, 손상된 이유)
+    출처: applied / default (적용한 적이 없어 저장소 기본값 nginx/xetra/ 와 같은 값) / damaged (계획서가 있는데 쓸 수 없음).
+    damaged 면 계획서는 None: 기본 이름으로 대신하면 쓰던 이름과 열쇠 앞 글자를 모두 덮어쓰게 됨"""
     b = _tool()
-    f = os.path.join(NGINX_DIR, "bait.json")
     try:
-        return b.load(f), "applied"
-    except (OSError, ValueError):
-        return b.make_plan(), "default"
+        return b.load_plan(os.path.join(NGINX_DIR, "bait.json")), "applied", ""
+    except FileNotFoundError:
+        return b.make_plan(), "default", ""
+    except b.PlanError as e:
+        return None, "damaged", "계획서 손상: bait.json %s.%s" % (str(e)[:300], _healthy_backup())
+
+
+def _healthy_backup() -> str:
+    """되살릴 수 있는 가장 최근 백업 안내"""
+    d = os.path.join(NGINX_DIR, "backup")
+    try:
+        stamps = sorted(os.listdir(d), reverse=True)
+    except OSError:
+        stamps = []
+    for s in stamps:
+        try:
+            B.load_plan(os.path.join(d, s, "bait.json"))
+        except (OSError, ValueError):
+            continue
+        return " backup/%s/bait.json 으로 되살릴 수 있음 (docs/DECOY_SETUP.md 8절)" % s
+    return " 쓸 수 있는 백업이 없음 (docs/DECOY_SETUP.md 8절)"
 
 
 def control_state() -> tuple[bool, str]:
@@ -74,6 +93,9 @@ def control_state() -> tuple[bool, str]:
     # 미끼 설정 도구(apply)로 한 번 만든 폴더만 바꿈. 저장소의 nginx/xetra/ 에는 bait.json 이 없어서 바뀌지 않음
     if not os.path.exists(os.path.join(NGINX_DIR, "bait.json")):
         return False, "미끼 설정 폴더에 적용된 계획서(bait.json)가 없음. tools/bait/bait.py apply 로 만든 폴더만 화면에서 바꿈"
+    _, source, why = _current()
+    if source == "damaged":
+        return False, why
     if not os.path.isdir(CTL_DIR) or not os.access(CTL_DIR, os.W_OK):
         return False, "nginx 다시 읽기 감시와 주고받는 폴더가 없음"
     return True, ""
@@ -88,15 +110,17 @@ def _history(conn, limit=20):
 
 def _view(conn):
     b = _tool()
-    p, source = _current()
+    p, source, problem = _current()
     ok, why = control_state()
+    p = p or {}
     names = {k: v for k, v in (p.get("names") or {}).items()}
     return {
         "control": ok, "control_note": why, "source": source,
+        "plan_problem": problem,     # 계획서 손상 이유 (source 가 damaged 일 때. 이때 groups·names 는 비어 있음)
         # 기본값을 보여 줄 때는 적용한 적이 없으므로 시각을 비움 (make_plan 이 지금 시각을 넣음)
         "made_at": p.get("made_at") if source == "applied" else None,
         "made_by": p.get("made_by") if source == "applied" else None,
-        "groups": [{"key": k, "on": bool((p.get("on") or {}).get(k))} for k in b.BAITS],
+        "groups": [{"key": k, "on": bool((p.get("on") or {}).get(k))} for k in b.BAITS] if p else [],
         "names": names,
         # 아직 감시 중인 예전 열쇠 앞 글자 (끝 날짜가 안 지난 것). 이 기능이 없는 도구·계획서면 빈 목록
         "old_prefixes": [{"prefix": o.get("prefix"), "until": o.get("until")} for o in p.get("old_prefixes") or []
@@ -168,6 +192,9 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
     # 다른 사이트가 브라우저로 몰래 보내지 못하게: 직접 붙인 머리글이 있어야 함 (단순 요청으로는 못 붙임)
     if x_xetra_action != "apply-decoys":
         raise HTTPException(400, "X-Xetra-Action 머리글이 필요합니다")
+    _, source, problem = _current()
+    if source == "damaged":
+        raise HTTPException(409, problem)
     ok, why = control_state()
     if not ok:
         raise HTTPException(403, "화면에서 미끼를 바꿀 수 없습니다: " + why)
@@ -177,7 +204,9 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
     if not _lock.acquire(blocking=False):
         raise HTTPException(409, "다른 적용이 진행 중입니다. 잠시 뒤 다시 시도해 주세요")
     try:
-        cur_plan, _ = _current()
+        cur_plan, source, problem = _current()
+        if source != "applied":      # 확인한 뒤 잠깐 사이에 손상되거나 없어짐
+            raise HTTPException(409, problem or "적용된 계획서(bait.json)가 없습니다")
         before = {k: bool((cur_plan.get("on") or {}).get(k)) for k in b.BAITS}
         if before == body.on and not body.rename:
             raise HTTPException(400, "바뀐 것이 없습니다")
@@ -217,7 +246,7 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
             for n in names:
                 f = os.path.join(NGINX_DIR, n)
                 if n in old:
-                    shutil.copy2(os.path.join(backup, n), f)
+                    b.copy_file(os.path.join(backup, n), f)
                 elif os.path.exists(f):
                     os.remove(f)
 
@@ -333,7 +362,7 @@ def _status(cur, rng: str) -> dict:
                 ("reused", reused_from("ops")), ("verified", verified_from("ops"))],
         "skeleton": [("decoy_hit", bid_ips("decoy"))],
     }
-    plan, _ = _current() if B is not None else ({}, None)
+    plan, _, _ = _current() if B is not None else ({}, None, "")
     on = (plan or {}).get("on") or {}
     chains = [{"key": g, "on": bool(on.get(g, True)),
                "steps": [{"key": k, "sources": len(s)} for k, s in st]} for g, st in steps.items()]

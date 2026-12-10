@@ -298,6 +298,49 @@ class Rename(unittest.TestCase):
         self.assertEqual(text, "/internal/pkg/a /internal/ops/b")
 
 
+class Damaged(unittest.TestCase):
+    """손상된 계획서를 기본 이름으로 대신하지 않음"""
+
+    def test_load_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "bait.json")
+            good = B.make_plan(random=True)
+            B.save(good, f)
+            self.assertEqual(B.load_plan(f), good)
+            self.assertRaises(FileNotFoundError, B.load_plan, os.path.join(d, "none.json"))
+            for mk in (lambda p: p.pop("names"), lambda p: p.pop("on"), lambda p: p["names"].pop("diag_path"),
+                       lambda p: p["on"].pop("ops"), lambda p: p.pop("kind"), lambda p: p.update(version=99),
+                       lambda p: p["names"].update(admin_path=3), lambda p: p.update(names=[]),
+                       lambda p: p.update(old_prefixes="x")):
+                p = copy.deepcopy(good)
+                mk(p)
+                B.save(p, f)
+                self.assertRaises(B.PlanError, B.load_plan, f)
+            for text in ("", "{broken", "{}", "[]", "null", '"x"', json.dumps(good)[:200]):
+                with open(f, "w", encoding="utf-8") as h:
+                    h.write(text)
+                self.assertRaises(B.PlanError, B.load_plan, f)
+
+    def test_plan_refuses_damaged_base(self):
+        with tempfile.TemporaryDirectory() as d:
+            f, out = os.path.join(d, "bait.json"), os.path.join(d, "out.json")
+            with open(f, "w") as h:
+                h.write("{}")
+            self.assertRaises(SystemExit, B.main, ["plan", "--base", f, "--off", "ops", "--out", out])
+            self.assertFalse(os.path.exists(out))
+
+    def test_stopped_write_keeps_old_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "bait.json")
+            B.save(B.make_plan(), f)
+            before = B.load(f)
+            for where in ("fsync", "replace"):
+                with mock.patch.object(B.os, where, side_effect=OSError("disk full")):
+                    self.assertRaises(OSError, B.save, B.make_plan(random=True), f)
+                self.assertEqual(B.load(f), before)
+                self.assertEqual(os.listdir(d), ["bait.json"])
+
+
 class Verify(unittest.TestCase):
     def test_warns_before_sending(self):
         import contextlib

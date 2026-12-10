@@ -105,15 +105,72 @@ def load(path):
         return json.load(f)
 
 
+class PlanError(ValueError):
+    """계획서를 읽을 수 없거나 필요한 값이 빠짐 (손상)"""
+
+
+def load_plan(path):
+    """계획서를 읽고 모양까지 확인. 손상됐으면 PlanError (기본값으로 대신하지 않음). 파일이 없으면 FileNotFoundError"""
+    try:
+        p = load(path)
+    except FileNotFoundError:
+        raise
+    except (OSError, ValueError) as e:
+        raise PlanError("읽지 못함 (%s)" % e) from e
+    bad = plan_problems(p)
+    if bad:
+        raise PlanError(" / ".join(bad))
+    return p
+
+
+def _replace(tmp, path):
+    """다 쓴 임시 파일로 한 번에 바꿈. 있던 파일의 주인과 권한은 그대로 (API 컨테이너는 root로 씀)"""
+    if os.path.exists(path):
+        st = os.stat(path)
+        os.chmod(tmp, st.st_mode & 0o777)
+        if hasattr(os, "chown"):
+            try:
+                os.chown(tmp, st.st_uid, st.st_gid)
+            except OSError:
+                pass
+    os.replace(tmp, path)
+
+
+def write_atomic(path, text, mode=0o666):
+    """임시 파일에 다 쓴 뒤 바꿈: 쓰다가 멈춰도(꺼짐·디스크 가득) 원래 파일이 반만 남지 않음"""
+    path = os.path.realpath(path)
+    tmp = path + ".tmp"
+    try:
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        _replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
+def copy_file(src, dst):
+    """백업을 되돌릴 때: 복사도 다 끝난 뒤 한 번에 바꿈"""
+    tmp = dst + ".tmp"
+    try:
+        shutil.copy2(src, tmp)
+        _replace(tmp, dst)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
 def save(obj, path):
     text = json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
     if path in (None, "-"):
         sys.stdout.write(text)
         return
     # 무작위 이름은 설치마다의 비밀이라 주인만 읽게(600)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
+    write_atomic(path, text, 0o600)
 
 
 def esc_re(s):
@@ -230,7 +287,10 @@ def summary(p):
 
 
 def cmd_plan(a):
-    base = load(a.base) if a.base else None
+    try:
+        base = load_plan(a.base) if a.base else None
+    except PlanError as e:      # 빠진 값을 기본 이름으로 채우면 쓰던 미끼 이름이 모두 바뀜
+        raise SystemExit("--base 계획서 손상: %s" % e)
     off = [x for x in (a.off or "").split(",") if x]
     on = [x for x in (a.on or "").split(",") if x]
     bad = [x for x in off + on if x not in BAITS]
@@ -336,41 +396,58 @@ def prefix_in_log(path, prefix, limit=500000):
     return n
 
 
+NAME_FORMATS = [
+    (("admin_path", "diag_path", "ops_path", "pkg_path", "skeleton_path"), PREFIX_PATH,
+     "소문자·숫자·- . _ 로 된 /…/ 주소여야 함"),
+    (("config_path",), FILE_PATH, "/…/이름.js"),
+    (("role_header",), HEADER, "X-로 시작하는 머리글 이름"),
+    (("token_prefix",), TOKEN_PREFIX, "소문자로 시작하고 _로 끝남"),
+    (("notice_id", "skeleton_key"), PLAIN_VALUE, "영문·숫자·-·_"),
+]
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def name_problems(n, where=""):
+    """있는 이름의 형식만 봄 (빠진 것은 부르는 쪽이)"""
+    return ["%s%s 형식: %s (%r)" % (where, k, desc, n[k]) for keys, rx, desc in NAME_FORMATS for k in keys
+            if k in n and not (isinstance(n[k], str) and rx.match(n[k]))]
+
+
+def plan_problems(p):
+    """계획서의 모양 문제 (빠진 값, 형식). 하나라도 있으면 손상된 것으로 보고 쓰지 않음"""
+    if not isinstance(p, dict) or p.get("kind") != "xetra-bait-plan":
+        return ["미끼 계획서가 아님 (kind)"]
+    if p.get("version") != VERSION:
+        return ["모르는 계획서 버전 (%r, 이 도구는 %d)" % (p.get("version"), VERSION)]
+    n, on = p.get("names"), p.get("on")
+    if not isinstance(n, dict) or not isinstance(on, dict):
+        return ["names·on 이 없음"]
+    out = ["on.%s 는 true/false" % k for k in BAITS if not isinstance(on.get(k), bool)]
+    out += ["names.%s 가 없음" % k for k in DEFAULT_NAMES if k not in n]
+    if out:
+        return out
+    out = name_problems(n)
+    if not isinstance(n["robots_keep"], list) or not all(isinstance(x, str) and PREFIX_PATH.match(x.rstrip("/") + "/")
+                                                          for x in n["robots_keep"]):
+        out.append("robots_keep 은 서비스 robots.txt에 원래 있던 금지 주소 목록")
+    olds = p.get("old_prefixes") or []
+    if not isinstance(olds, list) or not all(isinstance(o, dict) and TOKEN_PREFIX.match(str(o.get("prefix", "")))
+                                             and DATE.match(str(o.get("until", ""))) for o in olds):
+        out.append("old_prefixes 는 [{\"prefix\": \"xtr_hny_\", \"until\": \"YYYY-MM-DD\"}] 모양")
+    return out
+
+
 def check_plan(p, nginx_text=None, seen_paths=None, env=None):
     out = []
 
     def add(level, msg):
         out.append({"level": level, "message": msg})
 
-    if p.get("kind") != "xetra-bait-plan":
-        add("error", "미끼 계획서가 아님 (kind)")
-        return out
-    n, on = p.get("names") or {}, p.get("on") or {}
-    for k in BAITS:
-        if not isinstance(on.get(k), bool):
-            add("error", "on.%s 는 true/false" % k)
-    for k in DEFAULT_NAMES:
-        if k not in n:
-            add("error", "names.%s 가 없음" % k)
+    for msg in plan_problems(p):
+        add("error", msg)
     if out:
         return out
-    for k in ("admin_path", "diag_path", "ops_path", "pkg_path", "skeleton_path"):
-        if not PREFIX_PATH.match(n[k]):
-            add("error", "%s 형식: 소문자·숫자·- . _ 로 된 /…/ 주소여야 함 (%r)" % (k, n[k]))
-    if not FILE_PATH.match(n["config_path"]):
-        add("error", "config_path 형식: /…/이름.js (%r)" % n["config_path"])
-    if not HEADER.match(n["role_header"]):
-        add("error", "role_header 형식: X-로 시작하는 머리글 이름 (%r)" % n["role_header"])
-    if not TOKEN_PREFIX.match(n["token_prefix"]):
-        add("error", "token_prefix 형식: 소문자로 시작하고 _로 끝남 (%r)" % n["token_prefix"])
-    for k in ("notice_id", "skeleton_key"):
-        if not PLAIN_VALUE.match(n[k]):
-            add("error", "%s 형식: 영문·숫자·-·_ (%r)" % (k, n[k]))
-    if not isinstance(n["robots_keep"], list) or not all(isinstance(x, str) and PREFIX_PATH.match(x.rstrip("/") + "/")
-                                                          for x in n["robots_keep"]):
-        add("error", "robots_keep 은 서비스 robots.txt에 원래 있던 금지 주소 목록")
-    if any(r["level"] == "error" for r in out):
-        return out
+    n, on = p["names"], p["on"]
 
     if on["ops"] and not on["config"]:
         add("error", "ops(D-11)는 설정 파일(config)의 역할표에서 시작함. config 를 켜야 함")
@@ -383,15 +460,10 @@ def check_plan(p, nginx_text=None, seen_paths=None, env=None):
         add("error", "공격자에게 보이는 이름에 티 나는 단어 %r" % w)
     for msg in prefix_problems(n["token_prefix"]):
         add("error", "열쇠 앞 글자 %r: %s. plan --random 으로 새로 뽑을 것" % (n["token_prefix"], msg))
-    olds = p.get("old_prefixes") or []
-    if not isinstance(olds, list) or not all(isinstance(o, dict) and TOKEN_PREFIX.match(str(o.get("prefix", "")))
-                                             and re.match(r"^\d{4}-\d{2}-\d{2}$", str(o.get("until", ""))) for o in olds):
-        add("error", "old_prefixes 는 [{\"prefix\": \"xtr_hny_\", \"until\": \"YYYY-MM-DD\"}] 모양")
-    else:
-        gone = [o["prefix"] for o in olds if o["prefix"] not in watched_prefixes(p)]
-        if gone:
-            add("warn", "예전 열쇠 앞 글자 %s 는 감시 끝 날짜가 지남. 다시 적용하면 nginx 설정에서 빠짐 (계획서에서 지워도 됨)"
-                % ", ".join(gone))
+    gone = [o["prefix"] for o in p.get("old_prefixes") or [] if o["prefix"] not in watched_prefixes(p)]
+    if gone:
+        add("warn", "예전 열쇠 앞 글자 %s 는 감시 끝 날짜가 지남. 다시 적용하면 nginx 설정에서 빠짐 (계획서에서 지워도 됨)"
+            % ", ".join(gone))
     if nginx_text is not None:
         for mod, loc in nginx_locations(nginx_text):
             for k, v, is_area in used:
@@ -820,8 +892,7 @@ include /etc/nginx/xetra/b/*_location.conf;
 def write_files(files, d):
     os.makedirs(d, exist_ok=True)
     for name, text in files.items():
-        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
-            f.write(text)
+        write_atomic(os.path.join(d, name), text)
 
 
 def cmd_render(a):
@@ -924,7 +995,7 @@ def cmd_apply(a):
         for n in FILES + ("bait.json",):
             f = os.path.join(d, n)
             if n in old:
-                shutil.copy2(os.path.join(backup, n), f)
+                copy_file(os.path.join(backup, n), f)
             elif os.path.exists(f):
                 os.remove(f)
 

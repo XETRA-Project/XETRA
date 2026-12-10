@@ -109,6 +109,28 @@ export default function Decoys() {
     }
   };
 
+  const history = (
+    <section className="card" aria-labelledby="hist-title">
+      <header>
+        <h2 id="hist-title">바꾼 기록</h2>
+        <span className="muted">화면에서 바꾼 것만 · 최근 20건</span>
+      </header>
+      {cfg.history.length === 0 ? <p className="empty">아직 화면에서 바꾼 적이 없습니다.</p> : (
+        <ol className="hist">{cfg.history.map((h) => <HistoryRow key={h.id} h={h} />)}</ol>
+      )}
+    </section>
+  );
+  // 계획서(bait.json)가 손상되면 지금 무엇이 켜져 있고 이름이 무엇인지 알 수 없으므로 보여 주지 않음
+  if (cfg.source === "damaged") {
+    return (
+      <div className="dash decoys">
+        {head}
+        <p className="banner" role="alert"><Icon name="alert" size={18} />{cfg.plan_problem}. 되살리기 전에는 화면에서 바꿀 수 없습니다.</p>
+        {history}
+      </div>
+    );
+  }
+
   const d = diffText(current, draft);
   return (
     <div className="dash decoys">
@@ -211,15 +233,7 @@ export default function Decoys() {
         </table>
       </section>
 
-      <section className="card" aria-labelledby="hist-title">
-        <header>
-          <h2 id="hist-title">바꾼 기록</h2>
-          <span className="muted">화면에서 바꾼 것만 · 최근 20건</span>
-        </header>
-        {cfg.history.length === 0 ? <p className="empty">아직 화면에서 바꾼 적이 없습니다.</p> : (
-          <ol className="hist">{cfg.history.map((h) => <HistoryRow key={h.id} h={h} />)}</ol>
-        )}
-      </section>
+      {history}
 
       <dialog ref={dialog} className="confirm" aria-labelledby="cf-title" aria-describedby="cf-desc">
         <h2 id="cf-title">미끼 설정을 바로 적용할까요?</h2>
