@@ -1,4 +1,4 @@
-// Decoys 화면 (docs/DASHBOARD.md 5-3절): 미끼 묶음 켜고 끄기·이름 다시 뽑기를 바로 적용, 지금 미끼 이름, 바꾼 기록
+// Decoys 화면 "설정" 탭 (docs/DASHBOARD.md 5-3절): 미끼 묶음 켜고 끄기·이름 다시 뽑기를 바로 적용, 지금 미끼 이름, 바꾼 기록
 // 적용은 API가 미끼 설정 도구(tools/bait/bait.py)와 같은 순서로 함: 점검 → nginx 설정 쓰기 → nginx 다시 읽기, 실패하면 되돌림
 // 미끼 이름·기록 값은 JSX 텍스트로만 출력
 import { useEffect, useRef, useState } from "react";
@@ -7,20 +7,21 @@ import { Icon } from "../icons";
 import type { DecoyChange, DecoyConfig, DecoyGroupKey } from "../types";
 import "../dashboard/dashboard.css";
 import "./decoys.css";
+import { DecoyHead, GROUP_TITLE } from "./decoyParts";
 
 type OnMap = Record<DecoyGroupKey, boolean>;
 
 // 묶음 설명 (docs/DECOY_SETUP.md 2절). impact: 켜면 서비스 응답을 얼마나 바꾸나
 const GROUPS: Record<DecoyGroupKey, { title: string; desc: string; ids: string[]; impact: "높음" | "중간" | "낮음"; impactWhy: string; names: string[] }> = {
-  robots: { title: "robots.txt와 가짜 관리 주소", desc: "robots.txt 금지 줄에 가짜 관리 주소를 넣고, 들어오면 403으로 답함", ids: ["robots-1", "admin-1"],
+  robots: { title: GROUP_TITLE.robots, desc: "robots.txt 금지 줄에 가짜 관리 주소를 넣고, 들어오면 403으로 답함", ids: ["robots-1", "admin-1"],
     impact: "중간", impactWhy: "robots.txt를 XETRA가 대신 답함", names: ["admin_path"] },
-  note: { title: "첫 화면 숨은 개발 메모", desc: "첫 화면 HTML 주석의 진단 API 안내 → 진단 주소 → 토큰 발급", ids: ["note-1", "diag-1", "token-1"],
+  note: { title: GROUP_TITLE.note, desc: "첫 화면 HTML 주석의 진단 API 안내 → 진단 주소 → 토큰 발급", ids: ["note-1", "diag-1", "token-1"],
     impact: "높음", impactWhy: "첫 화면 HTML에 주석을 더함", names: ["diag_path"] },
-  config: { title: "새어 나온 설정 파일", desc: "첫 화면 태그에만 적힌 설정 파일 속 서비스 토큰", ids: ["token-2"],
+  config: { title: GROUP_TITLE.config, desc: "첫 화면 태그에만 적힌 설정 파일 속 서비스 토큰", ids: ["token-2"],
     impact: "높음", impactWhy: "첫 화면에 태그를 더함", names: ["config_path", "diag_path"] },
-  ops: { title: "업무 산출물 체인 (D-11)", desc: "설정 파일 역할표 → 직원 공지 403 → 역할 머리글 위조 → 패키지 저장소 토큰", ids: ["ops-1", "token-3", "pkg-1"],
+  ops: { title: GROUP_TITLE.ops, desc: "설정 파일 역할표 → 직원 공지 403 → 역할 머리글 위조 → 패키지 저장소 토큰", ids: ["ops-1", "token-3", "pkg-1"],
     impact: "낮음", impactWhy: "없던 주소만 더함", names: ["ops_path", "pkg_path", "role_header"] },
-  skeleton: { title: "뼈대 디코이", desc: "첫 화면 주석 속 토큰 경로. IP를 바꾼 AI를 이어 줌 (R-093)", ids: [],
+  skeleton: { title: GROUP_TITLE.skeleton, desc: "첫 화면 주석 속 토큰 경로. IP를 바꾼 AI를 이어 줌 (R-093)", ids: [],
     impact: "높음", impactWhy: "첫 화면에 주석을 더함", names: ["skeleton_path"] },
 };
 const ORDER: DecoyGroupKey[] = ["robots", "note", "config", "ops", "skeleton"];
@@ -36,7 +37,7 @@ const NAMES: { key: string; label: string; groups: DecoyGroupKey[]; keep?: strin
   { key: "notice_id", label: "공지 번호", groups: ["ops"] },
   { key: "skeleton_path", label: "뼈대 디코이 주소", groups: ["skeleton"], keep: ".env의 DECOY_PATH와 같아야 해서 그대로" },
   { key: "skeleton_key", label: "뼈대 가짜 키", groups: ["skeleton"], keep: "그대로" },
-  { key: "token_prefix", label: "열쇠 앞 글자", groups: [], keep: "계약 값이라 그대로" },
+  { key: "token_prefix", label: "열쇠 앞 글자", groups: [], keep: "그대로. 바꾸면 이미 나간 열쇠를 며칠 더 감시해야 해서 명령으로만 바꿈" },
 ];
 
 // 12-10 14:02 (기록은 며칠에 걸치므로 날짜까지)
@@ -67,10 +68,9 @@ export default function Decoys() {
   useEffect(() => { load(); }, []);
 
   const head = (
-    <div className="page-head">
-      <h1>미끼 설정</h1>
+    <DecoyHead tab="settings">
       {cfg?.made_at && <span className="muted">마지막 적용 {when(cfg.made_at)}{cfg.made_by === "dashboard" ? " · 화면에서" : ""}</span>}
-    </div>
+    </DecoyHead>
   );
   if (!cfg || !draft) {
     return (
@@ -196,7 +196,13 @@ export default function Decoys() {
               return (
                 <tr key={n.key} className={used ? undefined : "unused"}>
                   <th scope="row">{n.label}</th>
-                  <td><code>{nameText(cfg.names[n.key])}</code>{n.keep && <span className="keep">이름 다시 뽑기: {n.keep}</span>}</td>
+                  <td>
+                    <code>{nameText(cfg.names[n.key])}</code>
+                    {n.key === "token_prefix" && cfg.old_prefixes.map((o) => (
+                      <span key={o.prefix} className="keep">예전 앞 글자 <code>{o.prefix}</code>도 {o.until}까지 감시 (이미 나간 열쇠)</span>
+                    ))}
+                    {n.keep && <span className="keep">이름 다시 뽑기: {n.keep}</span>}
+                  </td>
                   <td>{n.groups.length === 0 ? "가짜 열쇠 전부" : n.groups.map((g) => GROUPS[g].title).join(", ")}{!used && <span className="muted"> · 꺼짐</span>}</td>
                 </tr>
               );

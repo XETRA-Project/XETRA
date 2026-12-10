@@ -1,0 +1,207 @@
+// Decoys 화면 "현황" 탭 (docs/DASHBOARD.md 5-3절): 기간 안에 미끼에 닿은 출처, 미끼 줄기별 단계, 미끼별, 걸린 출처
+// 5초마다 다시 부름. IP·미끼 이름은 JSX 텍스트로만 출력
+import { useEffect, useRef, useState } from "react";
+import { getDecoyStatus } from "../api";
+import { Icon } from "../icons";
+import { ACTOR_NAME } from "../labels";
+import { RANGE_NAME, SevChip, ago, ko } from "../dashboard/parts";
+import type { Range } from "../dashboard/types";
+import type { Actor, DecoyGroupKey, DecoyLevel, DecoyStatus as Status, DecoyStepKey } from "../types";
+import "../dashboard/dashboard.css";
+import "./decoys.css";
+import { DecoyHead, GROUP_TITLE } from "./decoyParts";
+
+const REFRESH_MS = 5000;
+const RANGES: Range[] = ["15m", "1h", "24h", "7d"];
+const RANGE_KEY = "xetra-decoy-range";
+function readRange(): Range {
+  try { const v = localStorage.getItem(RANGE_KEY); return RANGES.includes(v as Range) ? (v as Range) : "24h"; } catch { return "24h"; }
+}
+
+// 단계 이름. 열쇠 받는 단계는 줄기마다 받는 곳이 달라 따로 씀
+const STEP_NAME: Record<DecoyStepKey, string> = {
+  robots_served: "robots.txt 받음", admin_hit: "가짜 관리 주소에 들어옴",
+  note_served: "숨은 메모가 든 첫 화면 받음", diag_hit: "메모 속 진단 주소에 들어옴",
+  issued: "열쇠 받아 감", reused: "열쇠를 다시 씀", verified: "디코이 검증",
+  ops_hit: "직원 공지 주소에 들어옴", decoy_hit: "뼈대 디코이 경로에 들어옴",
+};
+const ISSUED_NAME: Partial<Record<DecoyGroupKey, string>> = {
+  note: "진단 주소에서 열쇠 받음", config: "설정 파일 속 열쇠 받음", ops: "역할 머리글을 위조해 열쇠 받음",
+};
+const STEP_NOTE: Partial<Record<DecoyStepKey, string>> = {
+  note_served: "첫 화면을 연 출처 전부 (사람 포함)",
+  robots_served: "robots.txt를 받은 출처 전부 (검색 로봇 포함)",
+  verified: "발급 기록과 같은 열쇠 · AI 증거",
+};
+const LEVEL_NAME: Record<DecoyLevel, string> = { verified: "디코이 검증", reused: "열쇠 다시 씀", issued: "열쇠 받음", hit: "미끼 주소" };
+const ACTOR_ORDER: (Actor | "none")[] = ["ai_agent", "ai_suspect", "automation", "observe", "none"];
+const actorName = (a: Actor | "none") => (a === "none" ? "사건 없음" : ACTOR_NAME[a]);
+
+export default function DecoyStatus() {
+  const [range, setRange] = useState<Range>(readRange);
+  const [data, setData] = useState<Status | null>(null);
+  const [error, setError] = useState("");
+  const seq = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      const my = ++seq.current;
+      getDecoyStatus(range)
+        .then((d) => { if (alive && my === seq.current) { setData(d); setError(""); } })
+        .catch((e) => { if (alive && my === seq.current) setError(String(e.message ?? e)); });
+    };
+    load();
+    const t = setInterval(load, REFRESH_MS);
+    return () => { alive = false; clearInterval(t); };
+  }, [range]);
+
+  const pick = (r: Range) => { setRange(r); try { localStorage.setItem(RANGE_KEY, r); } catch { /* 저장 못 해도 화면은 바뀜 */ } };
+  const stale = data && data.range !== range;
+
+  return (
+    <div className="dash decoys">
+      <DecoyHead tab="status">
+        <span className="spacer" />
+        <span className={`live${error ? " stale" : ""}`}><i aria-hidden="true" />{error ? "연결 끊김" : "실시간"}</span>
+        <div className="pills" role="group" aria-label="기간">
+          {RANGES.map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => pick(r)}>{RANGE_NAME[r]}</button>)}
+        </div>
+      </DecoyHead>
+
+      {error && <p className="banner" role="alert"><Icon name="alert" size={18} />API에 연결할 수 없습니다({error}). 5초마다 다시 시도합니다.</p>}
+
+      {!data ? (
+        <>
+          <div className="kpis">{[0, 1, 2, 3].map((k) => <div key={k} className="skeleton" />)}</div>
+          <div className="skeleton" style={{ minHeight: 320 }} aria-label="불러오는 중" />
+        </>
+      ) : (
+        <div className={`dash${stale ? " is-stale" : ""}`} aria-busy={!!stale}>
+          <Kpis s={data.summary} range={data.range} />
+          <Chains data={data} />
+          <BaitTable data={data} />
+          <Sources data={data} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Kpis({ s, range }: { s: Status["summary"]; range: Range }) {
+  const when = `최근 ${RANGE_NAME[range]}`;
+  const cards = [
+    { tone: "neutral", name: "미끼에 들어온 출처", value: s.touched, cap: "첫 화면·robots.txt만 받은 출처는 뺌" },
+    { tone: "warn", name: "열쇠를 받아 간 출처", value: s.took, cap: "메모·설정 파일·직원 공지에서" },
+    { tone: "warn", name: "열쇠를 다시 쓴 출처", value: s.reused, cap: "가짜 열쇠를 들고 요청함" },
+    { tone: "crit", name: "디코이 검증", value: s.verified, cap: "발급 기록과 같은 열쇠 · AI 증거" },
+  ];
+  return (
+    <section className="kpis" aria-label={`미끼 현황 숫자 (${when})`}>
+      {cards.map((c) => (
+        <article key={c.name} className="card kpi" data-tone={c.tone}>
+          <h2>{c.name}</h2>
+          <p className="num">{ko(c.value)}</p>
+          <p className="cap">{c.cap}</p>
+          <p className="delta"><Icon name="clock" size={14} />{when} · 출처(IP) 수</p>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+// 미끼 줄기별 단계: 줄마다 출처 수. 막대 길이는 그 줄기 안에서 가장 큰 단계 기준(한 색, 크기만 뜻함). 숫자는 글자로 직접 씀
+function Chains({ data }: { data: Status }) {
+  return (
+    <section className="card" aria-labelledby="chains-title">
+      <header>
+        <h2 id="chains-title">미끼별 따라온 단계</h2>
+        <span className="muted">단계마다 그 일을 한 출처(IP) 수 · 열쇠는 받은 출처와 다시 쓴 출처가 다를 수 있음 (IP를 바꾸거나 넘겨받음)</span>
+      </header>
+      <div className="chains">
+        {data.chains.map((c) => {
+          const max = Math.max(1, ...c.steps.map((s) => s.sources));
+          const empty = c.steps.every((s) => s.sources === 0);
+          return (
+            <section key={c.key} className={`chain${c.on ? "" : " is-off"}`} aria-labelledby={`ch-${c.key}`}>
+              <header>
+                <h3 id={`ch-${c.key}`}>{GROUP_TITLE[c.key]}</h3>
+                <span className={`state${c.on ? " on" : ""}`}>{c.on ? "켜짐" : "꺼짐"}</span>
+                {!c.on && <span className="muted">이 기간에 남은 기록만</span>}
+              </header>
+              {empty ? <p className="chain-empty">이 기간에 아무도 오지 않았습니다.</p> : (
+                <ol className="steps">
+                  {c.steps.map((s, i) => (
+                    <li key={`${s.key}-${i}`} className={s.key === "verified" ? "is-verified" : undefined}>
+                      <span className="s-name">{s.key === "issued" ? ISSUED_NAME[c.key] ?? STEP_NAME.issued : STEP_NAME[s.key]}
+                        {STEP_NOTE[s.key] && <span className="s-note">{STEP_NOTE[s.key]}</span>}
+                      </span>
+                      <span className="s-bar" aria-hidden="true"><i style={{ width: `${s.sources ? Math.max(2, (s.sources / max) * 100) : 0}%` }} /></span>
+                      <span className="s-num">{ko(s.sources)}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function BaitTable({ data }: { data: Status }) {
+  return (
+    <section className="card" aria-labelledby="baits-title">
+      <header>
+        <h2 id="baits-title">미끼별 기록</h2>
+        <span className="muted">로그의 미끼 표시(bait_id)마다 · 한 번도 안 걸린 미끼도 보임</span>
+      </header>
+      <div className="table-wrap">
+        <table className="names baits">
+          <thead><tr><th scope="col">미끼</th><th scope="col" className="r">걸린 횟수</th><th scope="col" className="r">출처</th><th scope="col">마지막</th><th scope="col">걸린 출처의 판정</th></tr></thead>
+          <tbody>
+            {data.baits.map((b) => {
+              const actors = ACTOR_ORDER.filter((a) => b.actors[a]).map((a) => `${actorName(a)} ${b.actors[a]}`);
+              return (
+                <tr key={b.bait_id} className={b.hits ? undefined : "unused"}>
+                  <th scope="row"><code>{b.bait_id}</code><span className="keep">{GROUP_TITLE[b.group]}{b.on ? "" : " · 꺼짐"}</span></th>
+                  <td className="r">{ko(b.hits)}</td>
+                  <td className="r">{ko(b.sources)}</td>
+                  <td>{b.last_seen ? ago(b.last_seen, data.now) : <span className="muted">한 번도 안 걸림</span>}</td>
+                  <td>{b.passive ? <span className="muted">받기만 함 (누구나 받는 응답)</span> : actors.length ? actors.join(" · ") : <span className="muted">-</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function Sources({ data }: { data: Status }) {
+  const { items, total } = data.sources;
+  return (
+    <section className="card" aria-labelledby="src-title">
+      <header>
+        <h2 id="src-title">걸린 출처</h2>
+        <span className="muted">어디까지 따라왔는지 깊은 순 · 같으면 최근 순{total > items.length ? ` · ${ko(total)}곳 중 ${items.length}곳` : ""}</span>
+      </header>
+      {items.length === 0 ? <p className="empty">이 기간에 미끼에 들어온 출처가 없습니다.</p> : (
+        <ul className="srcs">
+          {items.map((s) => (
+            <li key={s.ip}>
+              <span className="src-ip">{s.ip}</span>
+              <span className={`lvl lvl-${s.level}`}>{LEVEL_NAME[s.level]}</span>
+              <span className="src-baits">{s.baits.map((b) => <code key={b}>{b}</code>)}</span>
+              <span className="src-verdict">{s.incident ? <><SevChip sev={s.incident.severity} />{ACTOR_NAME[s.incident.actor]}</> : <span className="muted">사건 없음</span>}</span>
+              <span className="src-when muted">{s.last_seen ? ago(s.last_seen, data.now) : ""}</span>
+              {s.incident ? <a className="src-open" href={`#/incidents/${s.incident.id}`}>사건 #{s.incident.id}<Icon name="chevronRight" size={14} /></a> : <span />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

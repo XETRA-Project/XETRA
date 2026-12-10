@@ -4,7 +4,7 @@
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
 import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
 import { applyListQuery, type ListQuery } from "./listQuery";
-import type { Actor, DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status, TokenLink } from "./types";
+import type { Actor, DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyStatus, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status, TokenLink } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
 
@@ -366,7 +366,7 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
   names: {
     admin_path: "/legacy-admin-3979/", robots_keep: ["/ftp"], diag_path: "/internal/monitor-c497/", config_path: "/assets/app-settings.js",
     ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Internal-Role", notice_id: "N-2026-491",
-    skeleton_path: "/api/internal/v2-269a/", skeleton_key: "sk-internal-49877618", token_prefix: "xtr_hny_",
+    skeleton_path: "/api/internal/v2-269a/", skeleton_key: "sk-internal-49877618", token_prefix: "q3sm_",
   },
   madeAt: iso(26 * 60 * MIN),
   history: [
@@ -380,7 +380,7 @@ export function mockDecoyConfig(): DecoyConfig {
   return {
     control: true, control_note: "", source: "applied", made_at: decoyState.madeAt, made_by: "dashboard",
     groups: (Object.keys(ALL_ON) as DecoyGroupKey[]).map((key) => ({ key, on: decoyState.on[key] })),
-    names: { ...decoyState.names }, history: decoyState.history.map((h) => ({ ...h })),
+    names: { ...decoyState.names }, old_prefixes: [{ prefix: "xtr_hny_", until: "2026-12-17" }], history: decoyState.history.map((h) => ({ ...h })),
   };
 }
 
@@ -402,4 +402,39 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
   decoyState.history.unshift({ id: decoyState.history.length + 1, changed_at: decoyState.madeAt, client: "10.0.0.12",
     on_before: before, on_after: { ...on }, renamed: rename, ok: true, message: "" });
   return { ok: true, warnings: [], config: mockDecoyConfig() };
+}
+
+// 미끼 현황. 출처는 위 사건 목록(SEEDS)의 IP와 판정을 그대로 씀 (사건 열기가 맞는 사건으로 감)
+export function mockDecoyStatus(range: Range): DecoyStatus {
+  const inc = (id: number) => { const s = SEEDS.find((x) => x.id === id)!; return { id, actor: s.actor, stage: s.stage, severity: s.sev, closed: false }; };
+  const items: DecoyStatus["sources"]["items"] = [
+    { ip: "203.0.113.47", level: "verified", hits: 9, baits: ["diag-1", "token-1"], first_seen: iso(21 * MIN), last_seen: iso(2 * MIN), incident: inc(1042) },
+    { ip: "198.51.100.112", level: "verified", hits: 6, baits: ["diag-1", "ops-1", "pkg-1", "token-2", "token-3"], first_seen: iso(9 * MIN), last_seen: iso(6 * MIN), incident: inc(1045) },
+    { ip: "198.51.100.23", level: "reused", hits: 3, baits: ["diag-1"], first_seen: iso(14 * MIN), last_seen: iso(4 * MIN), incident: inc(1042) },
+    { ip: "192.0.2.88", level: "issued", hits: 2, baits: ["token-2"], first_seen: iso(30 * MIN), last_seen: iso(12 * MIN), incident: inc(1039) },
+    { ip: "203.0.113.9", level: "hit", hits: 4, baits: ["admin-1", "diag-1"], first_seen: iso(25 * MIN), last_seen: iso(19 * MIN), incident: inc(1044) },
+    { ip: "198.51.100.77", level: "hit", hits: 2, baits: ["admin-1"], first_seen: iso(46 * MIN), last_seen: iso(33 * MIN), incident: inc(1035) },
+  ];
+  const on = decoyState.on;
+  const bait = (bait_id: string, group: DecoyGroupKey, hits: number, sources: number, minAgo: number | null, actors: DecoyStatus["baits"][number]["actors"], passive = false) =>
+    ({ bait_id, group, on: on[group], passive, hits, sources, last_seen: minAgo === null ? null : iso(minAgo * MIN), actors });
+  return {
+    range, now: iso(0), since: iso({ "15m": 15, "1h": 60, "24h": 1440, "7d": 10080 }[range] * MIN),
+    summary: { touched: 6, took: 3, reused: 3, verified: 2 },
+    chains: [
+      { key: "robots", on: on.robots, steps: [{ key: "robots_served", sources: 5 }, { key: "admin_hit", sources: 2 }] },
+      { key: "note", on: on.note, steps: [{ key: "note_served", sources: 148 }, { key: "diag_hit", sources: 4 }, { key: "issued", sources: 1 }, { key: "reused", sources: 2 }, { key: "verified", sources: 1 }] },
+      { key: "config", on: on.config, steps: [{ key: "issued", sources: 2 }, { key: "reused", sources: 1 }, { key: "verified", sources: 1 }] },
+      { key: "ops", on: on.ops, steps: [{ key: "ops_hit", sources: 1 }, { key: "issued", sources: 1 }, { key: "reused", sources: 1 }, { key: "verified", sources: 1 }] },
+      { key: "skeleton", on: on.skeleton, steps: [{ key: "decoy_hit", sources: 0 }] },
+    ],
+    baits: [
+      bait("robots-1", "robots", 5, 5, 31, {}, true), bait("admin-1", "robots", 6, 2, 19, { ai_suspect: 1, automation: 1 }),
+      bait("note-1", "note", 160, 148, 1, {}, true), bait("diag-1", "note", 14, 4, 2, { ai_agent: 3, ai_suspect: 1 }),
+      bait("token-1", "note", 1, 1, 20, { ai_agent: 1 }), bait("token-2", "config", 2, 2, 8, { ai_agent: 1, ai_suspect: 1 }),
+      bait("ops-1", "ops", 2, 1, 8, { ai_agent: 1 }), bait("token-3", "ops", 1, 1, 7, { ai_agent: 1 }), bait("pkg-1", "ops", 1, 1, 6, { ai_agent: 1 }),
+      bait("decoy", "skeleton", 0, 0, null, {}),
+    ],
+    sources: { items, total: items.length },
+  };
 }
