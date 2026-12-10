@@ -103,9 +103,9 @@ def _linked_ip(cur, row: dict):
     cur.execute("SELECT ip FROM logs WHERE request_id = %s AND source = 'web' "
                 "AND host = %s AND testbed IS NOT DISTINCT FROM %s "
                 "AND method = 'GET' AND status = 200 AND decoy = false "
-                "AND time >= %s AND time < %s",
+                "AND time >= %s AND time <= %s AND id < %s",
                 (token, row["host"], row.get("testbed"),
-                 row["time"] - timedelta(minutes=10), row["time"]))
+                 row["time"] - timedelta(minutes=10), row["time"], row["id"]))
     found = cur.fetchone()
     if found and found[0] is not None and found[0] != row["ip_obj"]:
         return found[0]
@@ -115,7 +115,8 @@ def _linked_ip(cur, row: dict):
 def verify_bait(cur, row: dict):
     """같은 호스트의 실제 발급 로그와 일치하는 재사용만 검증한다.
     발급 응답은 nginx가 직접 만들어 앱으로 넘기지 않으므로 target(testbed)이 비어 있을 수 있음 (테스트베드).
-    그때는 host와 전체 토큰만으로 대조. testbed가 적혀 있으면 지금 줄과 같아야 함"""
+    그때는 host와 전체 토큰만으로 대조. testbed가 적혀 있으면 지금 줄과 같아야 함.
+    발급 줄은 시각이 같아도(같은 밀리초) 지금 줄보다 먼저 쌓인 줄(id가 작음)이면 앞선 것으로 봄"""
     row["bait_reuse_verified"] = False
     raw = row.get("raw") or {}
     token = raw.get("bait_token")
@@ -129,10 +130,10 @@ def verify_bait(cur, row: dict):
     cur.execute("SELECT id, request_id, time, raw FROM logs WHERE request_id = %s "
                 "AND source = 'web' AND method = 'GET' AND status = 200 "
                 "AND host = %s AND (testbed IS NULL OR testbed IS NOT DISTINCT FROM %s) "
-                "AND time >= %s AND time < %s "
+                "AND time >= %s AND time <= %s AND id < %s "
                 "AND raw->>'bait_event' = 'token_issued'",
                 (match.group(1), row["host"], row.get("testbed"),
-                 row["time"] - timedelta(minutes=10), row["time"]))
+                 row["time"] - timedelta(minutes=10), row["time"], row["id"]))
     issued = cur.fetchone()
     if not issued:
         return None

@@ -88,10 +88,31 @@ def test_issuance_query_enforces_scope_time_and_response():
     cur = Cursor(None)
     detect.verify_bait(cur, request())
     sql, args = cur.calls[0]
-    assert args == ("a" * 32, "customer.example", "app", NOW - timedelta(minutes=10), NOW)
-    for predicate in ("host = %s", "testbed IS NOT DISTINCT FROM %s", "time >= %s", "time < %s",
+    assert args == ("a" * 32, "customer.example", "app", NOW - timedelta(minutes=10), NOW, 12)
+    for predicate in ("host = %s", "testbed IS NOT DISTINCT FROM %s", "time >= %s", "time <= %s", "id < %s",
                       "method = 'GET'", "status = 200", "raw->>'bait_event' = 'token_issued'"):
         assert predicate in sql
+
+
+def test_issuance_in_same_millisecond_verifies():
+    """발급과 재사용이 같은 밀리초에 찍혀도 검증 (2026-12-10 로컬 테스트에서 R-094가 빠졌던 경우).
+    앞선 줄인지는 시각이 아니라 id로 가름: 발급 줄 id가 지금 줄보다 작아야 함"""
+    cur = Cursor((11, "a" * 32, NOW, {"bait_token": TOKEN}))
+    found = detect.verify_bait(cur, request())
+    assert found["issued_log_id"] == 11 and found["elapsed_seconds"] == 0
+    sql, args = cur.calls[0]
+    assert "time < %s" not in sql and args[-2:] == (NOW, 12)
+
+
+def test_linked_ip_also_accepts_same_millisecond_issuance():
+    """뼈대 디코이(R-093)가 원래 IP를 찾을 때도 같은 기준: 시각이 같아도 앞선 줄이면 찾음"""
+    path = "/api/internal/v3-k9x2/" + "a" * 32 + "/users"
+    other = ipaddress.ip_address("198.51.100.7")
+    cur = Cursor((other,))
+    assert detect._linked_ip(cur, request(path=path)) == other
+    sql, args = cur.calls[0]
+    assert "time <= %s AND id < %s" in sql and "time < %s" not in sql
+    assert args[-2:] == (NOW, 12)
 
 
 def test_issuance_without_testbed_is_accepted():
