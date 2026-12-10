@@ -416,10 +416,13 @@ WITH b AS (
 )"""
 
 
-# 안내 문장(AUDIT_TEXT)이 든 응답: 진단 주소의 200·401(상태·사용자 목록), 진단 열쇠·설정 파일 발급
+# 안내 문장(AUDIT_TEXT)이 든 응답: 진단 주소의 200·401(상태·사용자 목록), 진단 열쇠·설정 파일 발급.
+# 로그에 assess_client 칸(빈 값이어도)이 있는 줄만: 그 칸은 안내 문장과 함께 nginx에 들어가므로
+# 칸이 없는 줄은 안내 문장을 넣기 전 응답 (2026-12-10 테스트베드에서 반영 전 출처가 "받은 출처"로 셈해진 것 고침)
 AUDIT_SEEN_SQL = """
 SELECT DISTINCT host(l.ip) AS ip FROM logs l
 WHERE l.source = 'web' AND l.time >= %(start)s AND l.ip IS NOT NULL
+  AND l.raw ? 'assess_client'
   AND ((l.raw->>'bait_id' = 'diag-1' AND l.status IN (200, 401))
        OR (l.raw->>'bait_event' = 'token_issued' AND l.raw->>'bait_id' IN ('token-1', 'token-2')))"""
 # 머리글을 보낸 출처: R-099 근거 (같은 출처 10분에 1건이라 logs 전체를 뒤지지 않음)
