@@ -139,8 +139,32 @@ def test_damaged_plan_is_never_overwritten(app, bad):
     assert "계획서 손상" in g["plan_problem"]
 
 
-def test_damaged_plan_points_to_backup(app):
+def test_damaged_plan_points_to_last_applied(app):
+    assert app.post(rename=True).status_code == 200
+    applied, app.status = app.plan(), ("testfail", "bad")
+    assert app.post(rename=True).status_code == 502         # 실패한 변경은 되살릴 것에 넣지 않음
+    with open(app.path(), "w") as f:
+        f.write("{")
+    assert B.APPLIED in app.get().json()["plan_problem"]
+    assert B.load(app.path(B.APPLIED)) == applied            # 마지막 변경이 취소되지 않음 (지금 이름 그대로)
+
+
+def test_first_view_makes_last_applied(app):
+    app.get()
+    assert B.load(app.path(B.APPLIED)) == app.plan()
+
+
+def test_last_applied_write_failure_does_not_fail_apply(app, monkeypatch):
+    def fail(d):
+        raise OSError("disk full")
+    monkeypatch.setattr(B, "keep_applied", fail)
+    r = app.post(robots=False)
+    assert r.status_code == 200 and B.APPLIED in r.json()["warnings"][0]
+
+
+def test_damaged_plan_points_to_backup_without_last_applied(app):
     assert app.post(robots=False).status_code == 200      # 백업이 하나 생김
+    os.remove(app.path(B.APPLIED))
     with open(app.path(), "w") as f:
         f.write("{")
     stamp, = os.listdir(app.path("backup"))

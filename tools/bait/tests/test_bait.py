@@ -477,7 +477,8 @@ class Apply(unittest.TestCase):
             self.assertEqual(B.main(args), 0)
             self.assertEqual(B.main(args), 0)
             self.assertTrue(os.path.exists(os.path.join(live, "b", "keep_server.conf")))
-            self.assertEqual(sorted(os.listdir(live)), ["b", "backup", "bait.json"] + sorted(B.FILES))
+            self.assertEqual(sorted(os.listdir(live)), ["b", "backup", B.APPLIED, "bait.json"] + sorted(B.FILES))
+            self.assertEqual(B.load(os.path.join(live, B.APPLIED)), B.load(os.path.join(live, "bait.json")))
             self.assertEqual(len(os.listdir(os.path.join(live, "backup"))), 1)
             self.assertEqual(oct(os.stat(os.path.join(live, "bait.json")).st_mode & 0o777), "0o600")
 
@@ -528,6 +529,13 @@ class Apply(unittest.TestCase):
             before, after, result = self._apply_over_old(d, mock.patch.object(B, "write_files", half))
             self.assertIs(result, OSError)
             self.assertEqual(before, after)
+
+    def test_failed_apply_keeps_last_applied_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            fail = mock.patch.object(B, "nginx_test_reload", return_value=(False, "bad"))
+            self._apply_over_old(d, fail)
+            live = os.path.join(d, "live")
+            self.assertEqual(B.load(os.path.join(live, B.APPLIED)), B.load(os.path.join(live, "bait.json")))
 
     def test_first_apply_failure_leaves_no_config(self):
         with tempfile.TemporaryDirectory() as d:

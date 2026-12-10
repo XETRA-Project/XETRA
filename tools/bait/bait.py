@@ -42,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_PLAN = os.path.join(ROOT, "config", "bait.default.json")
 FILES = ("xetra_http.conf", "xetra_server.conf", "xetra_location.conf")
+APPLIED = "bait.applied.json"      # 마지막으로 적용에 성공한 계획서 (bait.json 이 손상됐을 때 되살릴 것)
 
 # 미끼 묶음. 켜고 끄는 단위 (bait_id는 docs/CONTRACTS.md 3절 목록)
 BAITS = {
@@ -164,6 +165,11 @@ def copy_file(src, dst):
         if os.path.exists(tmp):
             os.remove(tmp)
         raise
+
+
+def keep_applied(d):
+    """적용에 성공한 계획서를 따로 남김 (APPLIED). backup/ 은 적용하기 전 것이라, 되살리면 마지막 변경이 취소되므로"""
+    save(load_plan(os.path.join(d, "bait.json")), os.path.join(d, APPLIED))
 
 
 def save(obj, path):
@@ -1057,6 +1063,13 @@ def _nginx_test_reload(container):
     return True, ""
 
 
+def _keep_applied_or_warn(d):
+    try:
+        keep_applied(d)
+    except (OSError, ValueError) as e:      # 적용은 이미 끝났으므로 멈추지 않음
+        print("  ! 되살리기용 %s 를 쓰지 못함: %s" % (APPLIED, e), file=sys.stderr)
+
+
 def cmd_apply(a):
     p = load(a.plan)
     errs = [r for r in check_plan(p) if r["level"] == "error"]
@@ -1088,6 +1101,7 @@ def cmd_apply(a):
         raise
     print("[적용] %s 에 설정 3개와 bait.json%s" % (d, " (이전 것은 backup/%s)" % stamp if old else ""), file=sys.stderr)
     if not a.nginx:
+        _keep_applied_or_warn(d)
         print("  nginx 컨테이너를 주지 않아 다시 읽지 않음. 서비스 nginx에서 nginx -t 후 다시 읽기", file=sys.stderr)
         return 0
     try:
@@ -1096,6 +1110,7 @@ def cmd_apply(a):
         restore()
         raise
     if ok:
+        _keep_applied_or_warn(d)
         print("  %s: 문법 검사 통과, 다시 읽음" % a.nginx, file=sys.stderr)
         return 0
     print("  %s: 실패해서 되돌림\n%s" % (a.nginx, err), file=sys.stderr)

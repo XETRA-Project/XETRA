@@ -68,7 +68,12 @@ def _current():
 
 
 def _healthy_backup() -> str:
-    """되살릴 수 있는 가장 최근 백업 안내"""
+    """되살릴 수 있는 계획서 안내: 마지막으로 적용된 것 → 없으면 가장 최근 백업(마지막 변경 전 것)"""
+    try:
+        B.load_plan(os.path.join(NGINX_DIR, B.APPLIED))
+        return " %s(마지막으로 적용된 계획서)으로 되살릴 수 있음 (docs/DECOY_SETUP.md 8절)" % B.APPLIED
+    except (OSError, ValueError):
+        pass
     d = os.path.join(NGINX_DIR, "backup")
     try:
         stamps = sorted(os.listdir(d), reverse=True)
@@ -79,7 +84,7 @@ def _healthy_backup() -> str:
             B.load_plan(os.path.join(d, s, "bait.json"))
         except (OSError, ValueError):
             continue
-        return " backup/%s/bait.json 으로 되살릴 수 있음 (docs/DECOY_SETUP.md 8절)" % s
+        return " backup/%s/bait.json 으로 되살릴 수 있음. 마지막 변경 전 것 (docs/DECOY_SETUP.md 8절)" % s
     return " 쓸 수 있는 백업이 없음 (docs/DECOY_SETUP.md 8절)"
 
 
@@ -138,6 +143,9 @@ def get_config(conn=Depends(get_conn)):
     if _lock.acquire(blocking=False):     # 지금 적용 중이면 건드리지 않음
         try:
             _recover(conn)
+            # 이 파일이 생기기 전 판에서 올라왔으면 지금 것으로 한 번 만듦
+            if control_state()[0] and not os.path.exists(os.path.join(NGINX_DIR, B.APPLIED)):
+                _keep_applied()
         finally:
             _lock.release()
     return _view(conn)
@@ -200,6 +208,16 @@ def _begin(conn, client, before, after, renamed, key) -> int:
     return cur.fetchone()["change_id"]
 
 
+def _keep_applied() -> bool:
+    """적용된 계획서를 되살리기용으로 남김. 못 남겨도 적용은 그대로"""
+    try:
+        B.keep_applied(NGINX_DIR)
+        return True
+    except (OSError, ValueError) as e:
+        print("[decoys] %s 쓰기 실패: %s" % (B.APPLIED, e), file=sys.stderr)
+        return False
+
+
 def _finish(conn, change_id, ok, message) -> bool:
     """"진행 중" 기록에 결과를 적음. DB 연결이 끊겼으면 새 연결로 한 번 더. 그래도 안 되면 False (진행 중으로 남아 _recover 가 채움)"""
     def run(c):
@@ -238,6 +256,8 @@ def _recover(conn):
         status, err = _reload()
     except OSError as e:
         status, err = "reloadfail", str(e)
+    if status == "ok":
+        _keep_applied()
     for r in rows:
         done = r["change_key"] == plan.get("change_key")
         msg = ("결과를 적지 못했던 변경. 적용된 것을 나중에 확인함" if done
@@ -348,6 +368,8 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
         # 이번 변경으로 새로 생긴 경고만 (지금 설정에도 있던 경고는 이 화면의 일이 아님)
         old_warns = {r["message"] for r in b.check_plan(cur_plan) if r["level"] == "warn"}
         warns = [r["message"] for r in probs if r["level"] == "warn" and r["message"] not in old_warns]
+        if not _keep_applied():
+            warns.append("되살리기용 계획서(%s)를 쓰지 못함" % b.APPLIED)
         if not _finish(conn, change_id, True, " / ".join(warns)):
             warns.append("바꾼 기록의 결과를 저장하지 못해 \"진행 중\"으로 남음. 이 화면을 다시 열면 확인해서 채움")
         try:
