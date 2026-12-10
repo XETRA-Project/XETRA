@@ -214,6 +214,18 @@ def prefixes(p):
     return out
 
 
+def banned_in(names):
+    """이름에 든 티 나는 단어. 단어(/ - _ . 와 대문자 경계로 나눈 것)의 앞부분이 맞을 때만 봄: /bootstrap/ 의 trap 은 아님.
+    robots_keep 은 서비스에 원래 있던 주소라 보지 않음"""
+    out = []
+    for k, v in names.items():
+        if k == "robots_keep":
+            continue
+        words = re.split(r"[^a-z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1-\2", str(v)).lower())
+        out += [b for b in BANNED_WORDS if b not in out and any(w.startswith(b) for w in words)]
+    return out
+
+
 def overlaps(a, b):
     return a.startswith(b) or b.startswith(a)
 
@@ -305,10 +317,8 @@ def check_plan(p, nginx_text=None, seen_paths=None, env=None):
         for k2, v2, _ in used[i + 1:]:
             if overlaps(v1, v2):
                 add("error", "%s(%s)와 %s(%s)가 겹침" % (k1, v1, k2, v2))
-    names_text = " ".join(str(v) for v in n.values()).lower()
-    for w in BANNED_WORDS:
-        if w in names_text:
-            add("error", "공격자에게 보이는 이름에 티 나는 단어 %r" % w)
+    for w in banned_in(n):
+        add("error", "공격자에게 보이는 이름에 티 나는 단어 %r" % w)
     if "hny" in n["token_prefix"]:
         add("warn", "열쇠 앞 글자 %r 의 hny 는 honey로 읽힐 수 있음 (바꾸려면 팀과 정하기, docs/DECOY_SETUP.md)"
             % n["token_prefix"])

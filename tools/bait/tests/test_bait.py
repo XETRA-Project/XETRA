@@ -143,6 +143,17 @@ class Check(unittest.TestCase):
         p["names"]["admin_path"] = "/honeypot-admin/"
         self.assertTrue(any("honey" in m for m in errors(B.check_plan(p))))
 
+    def test_banned_words_by_word(self):
+        for k, v, word in [("admin_path", "/my-honeypots/", "honey"), ("diag_path", "/internal/trap-1a2b/", "trap"),
+                           ("role_header", "X-MyDecoy-Role", "decoy"), ("token_prefix", "xetra_", "xetra")]:
+            p = B.make_plan()
+            p["names"][k] = v
+            self.assertTrue(any(repr(word) in m for m in errors(B.check_plan(p))), v)
+        p = B.make_plan()                           # 단어 안에 우연히 든 글자, 서비스에 원래 있던 주소는 막지 않음
+        p["names"]["admin_path"] = "/bootstrap/"
+        p["names"]["robots_keep"] = ["/bootstrap/", "/mirror/"]
+        self.assertEqual(errors(B.check_plan(p)), [])
+
     def test_overlap_between_baits(self):
         p = B.make_plan()
         p["names"]["pkg_path"] = "/internal/ops/pkg/"
