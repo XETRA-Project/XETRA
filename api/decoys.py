@@ -371,7 +371,9 @@ def _status(cur, rng: str) -> dict:
         times = [r["last_seen"] for r in mine] + [v["last_seen"] for v in verified if v["ip"] == ip]
         firsts = [r["first_seen"] for r in mine]
         items.append({"ip": ip, "level": level, "hits": sum(r["n"] for r in mine),
-                      "baits": sorted({r["bid"] for r in mine}),
+                      # bait_id 가 생기기 전(테스트베드 12-09 오후 전) 로그는 미끼 표시만 있고 장소 이름이 없음.
+                      # 받아 감·다시 씀 숫자에는 세고, 장소 이름 목록에서만 뺌
+                      "baits": sorted({r["bid"] for r in mine if r["bid"]}),
                       "first_seen": min(firsts) if firsts else None, "last_seen": max(times) if times else None,
                       "incident": inc.get(ip)})
     items.sort(key=lambda x: (LEVELS[x["level"]], x["last_seen"] or start), reverse=True)
