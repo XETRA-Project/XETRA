@@ -117,5 +117,5 @@
 .mode-box a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--r-sm); border: 1px solid var(--line-2); font-weight: 600; text-decoration: none; }
 .mode-box a:hover { background: var(--fill-2); }
 
-/* 격리됨·복제 서버 표시 (ui.tsx IsolatedBadge, 사건 페이지 로그 줄). 색만이 아니라 글자로 뜻을 전함. --ok 글자는 라이트 6:1, 다크 9:1 이상 */
-.iso { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--ok) 45%, transparent); background: color-mix(in oklab, var(--ok) 14%, var(--card)); color: var(--ok); font: 600 11.5px/18px var(--font-text, system-ui, sans-serif); letter-spacing: 0; white-space: nowrap; vertical-align: 1px; }
+/* 복제 서버 유도·복제 서버 표시 (ui.tsx IsolatedBadge, 사건 페이지 로그 줄). 일부만 복제 서버로 갔을 수 있어 안전색(--ok) 대신 중립색. 색만이 아니라 글자로 뜻을 전함 */
+.iso { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--fill-2); color: var(--text-2); font: 600 11.5px/18px var(--font-text, system-ui, sans-serif); letter-spacing: 0; white-space: nowrap; vertical-align: 1px; }

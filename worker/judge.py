@@ -198,7 +198,7 @@ def score_of(evs: list) -> int:
 
 
 def isolated(evs: list) -> bool:
-    """격리됨: 복제 서버가 처리한 근거가 하나라도 있음 (docs/CONTRACTS.md 5절)"""
+    """복제 서버 유도: 복제 서버가 처리한 근거가 하나라도 있음 (docs/CONTRACTS.md 5절)"""
     return any(e.shadow for e in evs)
 
 
@@ -257,8 +257,8 @@ def reason_of(evs: list, v: Verdict, linked_ips=()) -> str:
     if isolated(evs):
         n = sum(e.count for e in evs if e.shadow)
         ok = sum(e.count for e in evs if e.shadow and _is_success(e, CONFIG))
-        text += f" 복제 서버로 격리됨 (복제 서버 근거 {n}건" + (
-            f", 복제 서버 안 성공 {ok}건은 진행 단계에 넣지 않음" if ok else "") + ")."
+        text += f" 근거 {total}건 중 복제 서버 {n}건 유도" + (
+            f" (복제 서버 안 성공 {ok}건은 진행 단계에 넣지 않음)" if ok else "") + "."
     return text
 
 

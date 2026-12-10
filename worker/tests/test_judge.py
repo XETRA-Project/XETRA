@@ -300,7 +300,7 @@ def test_isolated_and_reason():
     assert judge.isolated(evs)
     assert not judge.isolated([VERIFIED, BYPASS])
     text = reason_of(evs, evaluate(evs))
-    assert text.endswith(" 복제 서버로 격리됨 (복제 서버 근거 2건, 복제 서버 안 성공 1건은 진행 단계에 넣지 않음).")
+    assert text.endswith(" 근거 3건 중 복제 서버 2건 유도 (복제 서버 안 성공 1건은 진행 단계에 넣지 않음).")
     only_attack = [VERIFIED, shadowed(SQLI)]
-    assert reason_of(only_attack, evaluate(only_attack)).endswith(" 복제 서버로 격리됨 (복제 서버 근거 1건).")
-    assert "격리" not in reason_of([VERIFIED, BYPASS], evaluate([VERIFIED, BYPASS]))
+    assert reason_of(only_attack, evaluate(only_attack)).endswith(" 근거 2건 중 복제 서버 1건 유도.")
+    assert "복제 서버" not in reason_of([VERIFIED, BYPASS], evaluate([VERIFIED, BYPASS]))

@@ -172,7 +172,7 @@ function Row({ inc, now, onOpen }: { inc: Incident; now: number; onOpen: (id: nu
   return (
     <button className={`row${inc.closed ? " closed" : ""}`} onClick={() => onOpen(inc.id)}>
       <span className="c-sev"><SeverityBadge severity={inc.severity} /></span>
-      <span className="c-who"><span className="num">#{inc.id}</span>{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}{inc.isolated && <IsolatedBadge />}</span>
+      <span className="c-who"><span className="num">#{inc.id}</span>{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}{inc.isolated && <IsolatedBadge n={inc.shadow_hits} total={inc.hits} />}</span>
       <span className="c-target">
         {shown || (decoyCount ? "" : "-")}
         {attacked.length > 2 && <span className="muted"> 외 {attacked.length - 2}</span>}
