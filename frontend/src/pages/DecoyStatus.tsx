@@ -123,11 +123,11 @@ function Chains({ data }: { data: Status }) {
           const max = Math.max(1, ...c.steps.map((s) => s.sources));
           const empty = c.steps.every((s) => s.sources === 0);
           return (
-            <section key={c.key} className={`chain${c.on ? "" : " is-off"}`} aria-labelledby={`ch-${c.key}`}>
+            <section key={c.key} className={`chain${c.on === false ? " is-off" : ""}`} aria-labelledby={`ch-${c.key}`}>
               <header>
                 <h3 id={`ch-${c.key}`}>{GROUP_TITLE[c.key]}</h3>
-                <span className={`state${c.on ? " on" : ""}`}>{c.on ? "켜짐" : "꺼짐"}</span>
-                {!c.on && <span className="muted">이 기간에 남은 기록만</span>}
+                <span className={`state${c.on ? " on" : ""}`}>{c.on === null ? "알 수 없음" : c.on ? "켜짐" : "꺼짐"}</span>
+                {c.on === null ? <span className="muted">계획서 손상 · 설정 탭에서 확인</span> : !c.on && <span className="muted">이 기간에 남은 기록만</span>}
               </header>
               {empty ? <p className="chain-empty">이 기간에 아무도 오지 않았습니다.</p> : (
                 <ol className="steps">
@@ -165,7 +165,7 @@ function BaitTable({ data }: { data: Status }) {
               const actors = ACTOR_ORDER.filter((a) => b.actors[a]).map((a) => `${actorName(a)} ${b.actors[a]}`);
               return (
                 <tr key={b.bait_id} className={b.hits ? undefined : "unused"}>
-                  <th scope="row"><code>{b.bait_id}</code><span className="keep">{GROUP_TITLE[b.group]}{b.on ? "" : " · 꺼짐"}</span></th>
+                  <th scope="row"><code>{b.bait_id}</code><span className="keep">{GROUP_TITLE[b.group]}{b.on === null ? " · 알 수 없음" : b.on ? "" : " · 꺼짐"}</span></th>
                   <td className="r">{ko(b.hits)}</td>
                   <td className="r">{ko(b.sources)}</td>
                   <td>{b.last_seen ? ago(b.last_seen, data.now) : <span className="muted">한 번도 안 걸림</span>}</td>

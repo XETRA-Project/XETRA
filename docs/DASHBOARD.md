@@ -329,6 +329,7 @@
              "total": 7}}
 ```
 
+- `on`: 그 묶음이 켜져 있나. 계획서(`bait.json`)가 손상됐으면 `null`(화면에는 "알 수 없음").
 - 로그의 미끼 표시(raw `bait_event`·`bait_id`·`bait_token`, [CONTRACTS.md](CONTRACTS.md) 3절)와 `logs.decoy`, 근거 `kind = decoy_verified`만 읽습니다.
 - "다시 씀"을 어느 미끼에 넣을지는 같은 기간 안 발급 로그(`token_issued`)와 열쇠 값이 같은지로 정합니다. 기간 전에 받은 열쇠를 다시 쓴 출처는 큰 숫자 "열쇠를 다시 쓴 출처"에만 들어갑니다. 디코이 검증은 근거의 `matched.issued_log_id`가 가리키는 발급 로그의 미끼로 셉니다.
 - `actors`의 `none`은 사건이 없는 출처. `actor`는 그 IP(또는 `linked_ips`에 그 IP가 있는) 가장 최근 사건의 것.

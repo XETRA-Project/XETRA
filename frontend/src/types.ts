@@ -209,9 +209,10 @@ export interface DecoyStatus {
   range: "15m" | "1h" | "24h" | "7d";
   now: string;
   since: string;
+  // chains·baits 의 on: null 은 켜졌는지 알 수 없음 (계획서 손상)
   summary: { touched: number; took: number; reused: number; verified: number };
-  chains: { key: DecoyGroupKey; on: boolean; steps: { key: DecoyStepKey; sources: number }[] }[];
-  baits: { bait_id: string; group: DecoyGroupKey; on: boolean; passive: boolean; hits: number; sources: number;
+  chains: { key: DecoyGroupKey; on: boolean | null; steps: { key: DecoyStepKey; sources: number }[] }[];
+  baits: { bait_id: string; group: DecoyGroupKey; on: boolean | null; passive: boolean; hits: number; sources: number;
            last_seen: string | null; actors: Partial<Record<Actor | "none", number>> }[];
   sources: {
     items: { ip: string; level: DecoyLevel; hits: number; baits: string[]; first_seen: string | null; last_seen: string | null;

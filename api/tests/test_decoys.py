@@ -2,6 +2,7 @@
 
 DB는 가짜 연결로, nginx 감시 스크립트(nginx/xetra-reload.sh)는 결과만 돌려주는 함수로 대신함
 """
+import datetime
 import json
 import os
 import sys
@@ -327,3 +328,21 @@ def test_db_unreachable_is_503(app):
     r = TestClient(api, raise_server_exceptions=False).post("/api/decoys/config", json={"on": ON, "rename": True}, headers=HEAD)
     assert r.status_code == 503 and "DB" in r.json()["detail"]
     assert app.files() == before and app.reloads == 0
+
+
+class StatusDB(FakeDB):
+    """현황 조회용: 걸린 기록이 하나도 없음"""
+    def execute(self, sql, args=()):
+        self.last = [{"now": datetime.datetime.now(datetime.timezone.utc)}] if "SELECT now()" in sql else []
+
+
+def test_status_is_unknown_while_plan_is_damaged(app):
+    DB[0] = StatusDB()
+
+    def on():
+        s = app.c.get("/api/decoys/status").json()
+        return {x["on"] for x in s["chains"]}, {x["on"] for x in s["baits"]}
+    assert on() == ({True}, {True})
+    with open(app.path(), "w") as f:
+        f.write("{")
+    assert on() == ({None}, {None})

@@ -470,9 +470,12 @@ def _status(cur, rng: str) -> dict:
                 ("reused", reused_from("ops")), ("verified", verified_from("ops"))],
         "skeleton": [("decoy_hit", bid_ips("decoy"))],
     }
-    plan, _, _ = _current() if B is not None else ({}, None, "")
+    plan, source, _ = _current() if B is not None else ({}, None, "")
     on = (plan or {}).get("on") or {}
-    chains = [{"key": g, "on": bool(on.get(g, True)),
+
+    def is_on(g):     # 계획서가 손상됐으면 켜졌는지 알 수 없음 (None)
+        return None if source == "damaged" else bool(on.get(g, True))
+    chains = [{"key": g, "on": is_on(g),
                "steps": [{"key": k, "sources": len(s)} for k, s in st]} for g, st in steps.items()]
 
     # ④ 출처마다 지금(또는 마지막) 사건: IP나 이어진 IP가 같은 사건 중 가장 최근
@@ -496,7 +499,7 @@ def _status(cur, rng: str) -> dict:
             for ip in who:
                 a = inc.get(ip, {}).get("actor", "none")
                 actors[a] = actors.get(a, 0) + 1
-        baits.append({"bait_id": bid, "group": g, "on": bool(on.get(g, True)), "passive": bid in PASSIVE,
+        baits.append({"bait_id": bid, "group": g, "on": is_on(g), "passive": bid in PASSIVE,
                       "hits": sum(r["n"] for r in mine), "sources": len(who),
                       "last_seen": max((r["last_seen"] for r in mine), default=None), "actors": actors})
 
