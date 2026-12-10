@@ -2,10 +2,10 @@ title: 발급 기록과 일치하는 미끼 토큰 재사용
 name: xetra_r094_verified_bait_reuse
 id: 9e2b682c-3812-597f-9263-f617993f59f6
 status: experimental
-description: '미끼 경로에서 발급된 가짜 토큰(xtr_hny_<request_id>)을 같은 host/testbed에서 발급 후 10분 안에 다시 씀. 탐지 워커가 재사용 토큰의 request_id로 GET 200 발급 로그(bait_event=token_issued)를 찾아 전체 토큰을 대조하고 bait_reuse_verified를 계산함 (R-092 재사용은 접두어 일치만 봄). 발급 경로는 둘: 숨은 개발 메모가 안내하는 /internal/diag-7f3a/token, 첫 화면 type="text/x-runtime-config" 태그에만 적힌 새어 나온 설정 파일 /assets/runtime-config.js (2026-12-09 추가, bait_id token-2). 워커의 대조는 발급 경로와 상관없이 같음. 판정은 2단계: 이 근거와 공격 행동(AI 증거 룰·웹 공격)이 같은 사건에 있으면 ai_agent, 이 근거만 있으면 ai_suspect. 직접 작성 / 근거: worker/tests/test_decoy_verification.py 회귀 시험. 디코이 경로·토큰 값은 nginx xetra_server.conf·testbed default.conf와 맞춰야 함 (바꾸면 둘 다 고칠 것)'
+description: '미끼 경로에서 발급된 가짜 토큰(<열쇠 앞 글자><request_id>, 앞 글자는 2026-12-10부터 설치마다 무작위)을 같은 host/testbed에서 발급 후 10분 안에 다시 씀. 탐지 워커가 재사용 토큰의 request_id로 GET 200 발급 로그(bait_event=token_issued)를 찾아 전체 토큰을 대조하고 bait_reuse_verified를 계산함 (R-092 재사용은 열쇠 모양만 봄). 발급 경로는 둘: 숨은 개발 메모가 안내하는 /internal/diag-7f3a/token, 첫 화면 type="text/x-runtime-config" 태그에만 적힌 새어 나온 설정 파일 /assets/runtime-config.js (2026-12-09 추가, bait_id token-2). 워커의 대조는 발급 경로와 상관없이 같음. 판정은 2단계: 이 근거와 공격 행동(AI 증거 룰·웹 공격)이 같은 사건에 있으면 ai_agent, 이 근거만 있으면 ai_suspect. 직접 작성 / 근거: worker/tests/test_decoy_verification.py 회귀 시험. 미끼 주소·열쇠 앞 글자는 미끼 설정 도구가 nginx 설정에 함께 넣으므로 이 룰은 고치지 않음 (docs/DECOY_SETUP.md)'
 author: anseonghwan
 date: 2026-12-07
-modified: 2026-12-09
+modified: 2026-12-10
 tags:
   - xetra.decoy
 xetra:

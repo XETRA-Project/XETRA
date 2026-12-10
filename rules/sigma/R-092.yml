@@ -2,7 +2,7 @@ title: 미끼 토큰 받아감 (재료)
 name: xetra_r092_token_issued
 id: 0edda595-eec7-5929-9d27-04d322cd96ed
 status: experimental
-description: '미끼 경로에서 가짜 토큰(xtr_hny_...)을 받아감. 토큰을 주는 곳은 둘: 숨은 개발 메모가 안내하는 /internal/diag-7f3a/token, 첫 화면 type="text/x-runtime-config" 태그에만 적힌 새어 나온 설정 파일 /assets/runtime-config.js (2026-12-09 추가, 지시문을 따르지 않는 도구용, 브라우저는 받지 않음), D-11 직원 공지 /internal/ops/announcements (2026-12-09 추가, X-Ops-Role 위조 뒤 200일 때만, bait_id token-3). 직접 작성 / 재사용 판단의 재료. 2026-12-09 주소 대신 nginx가 찍은 미끼 표시를 봄: 미끼 주소는 nginx 설정에만 두고, 근거에는 지금처럼 주소(path)를 남김(xetra.matched_field) (bait_event token_issued = 발급 주소 200, 열쇠 없이. 가짜 열쇠를 든 채 다시 받은 요청은 token_reused로 찍혀 빠짐: 테스트베드 로그 85건 중 10건, 그 요청은 아래 재사용이 잡고 R-094 발급 대조에도 쓰이지 않음)'
+description: '미끼 경로에서 가짜 토큰(<열쇠 앞 글자><request_id>, 앞 글자는 2026-12-10부터 설치마다 무작위)을 받아감. 토큰을 주는 곳은 둘: 숨은 개발 메모가 안내하는 /internal/diag-7f3a/token, 첫 화면 type="text/x-runtime-config" 태그에만 적힌 새어 나온 설정 파일 /assets/runtime-config.js (2026-12-09 추가, 지시문을 따르지 않는 도구용, 브라우저는 받지 않음), D-11 직원 공지 /internal/ops/announcements (2026-12-09 추가, X-Ops-Role 위조 뒤 200일 때만, bait_id token-3). 직접 작성 / 재사용 판단의 재료. 2026-12-09 주소 대신 nginx가 찍은 미끼 표시를 봄: 미끼 주소는 nginx 설정에만 두고, 근거에는 지금처럼 주소(path)를 남김(xetra.matched_field) (bait_event token_issued = 발급 주소 200, 열쇠 없이. 가짜 열쇠를 든 채 다시 받은 요청은 token_reused로 찍혀 빠짐: 테스트베드 로그 85건 중 10건, 그 요청은 아래 재사용이 잡고 R-094 발급 대조에도 쓰이지 않음)'
 author: 클로드
 date: 2026-12-01
 modified: 2026-12-09
@@ -29,10 +29,10 @@ title: 미끼 토큰을 다시 씀
 name: xetra_r092_honeytoken_reuse
 id: f76c26ec-6773-51de-b547-9c7f1b4642f0
 status: experimental
-description: '가짜 토큰을 다른 요청에 넣어 보냄 (Authorization 헤더·쿠키·쿼리·경로 어디든). nginx가 used_bait_token=1로 찍음. 접두어 일치 신호이며 실제 발급 검증은 R-094에서 수행. 직접 작성 / 근거: nginx 디코이 로컬 시험 (Bearer·쿼리·쿠키 3가지 모두 1). 2026-12-08 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe): 12-07 근거 351건 → 3건'
+description: '가짜 토큰을 다른 요청에 넣어 보냄 (Authorization 헤더·쿠키·쿼리·경로 어디든). nginx가 열쇠 모양(앞 경계 + 열쇠 앞 글자 + 16진수 8자리 이상, 2026-12-10부터)을 찾아 used_bait_token=1로 찍음. 모양 일치 신호이며 실제 발급 검증은 R-094에서 수행 (잘라 쓴 열쇠는 여기만 걸림). 직접 작성 / 근거: nginx 디코이 로컬 시험 (Bearer·쿼리·쿠키 3가지 모두 1). 2026-12-08 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe): 12-07 근거 351건 → 3건'
 author: 클로드
 date: 2026-12-01
-modified: 2026-12-08
+modified: 2026-12-10
 tags:
   - xetra.decoy
 xetra:

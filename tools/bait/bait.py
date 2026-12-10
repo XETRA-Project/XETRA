@@ -64,7 +64,7 @@ DEFAULT_NAMES = {
     "notice_id": "N-2026-118",
     "skeleton_path": "/api/internal/v3-k9x2/",
     "skeleton_key": "sk-internal-7f3a",
-    "token_prefix": "xtr_hny_",
+    "token_prefix": "m4xw_",
 }
 
 # 무작위로 고를 단어 (평범한 운영 용어만. 티 나는 단어는 BANNED_WORDS로 한 번 더 막음)
@@ -85,6 +85,12 @@ PREFIX_PATH = re.compile(r"^/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*/$")
 FILE_PATH = re.compile(r"^/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*\.js$")
 HEADER = re.compile(r"^X-[A-Za-z][A-Za-z0-9]*(-[A-Za-z][A-Za-z0-9]*){0,3}$")
 TOKEN_PREFIX = re.compile(r"^[a-z][a-z0-9_]{1,14}_$")
+# 열쇠 앞 글자로 쓰지 않을 시작 글자 (실제 서비스·업체 키가 흔히 쓰는 앞 글자, 미끼를 떠올리게 하는 글자)
+COMMON_PREFIX_START = ("sk", "pk", "rk", "ak", "gh", "xox", "api", "key", "tok", "svc", "sess", "auth", "jwt",
+                       "bearer", "usr", "user", "acc", "aws", "goog", "glpat", "npm", "pat")
+TELL_PARTS = ("hny", "hon", "trap", "bait", "fake", "decoy")
+OLD_PREFIX_DAYS = 7          # 앞 글자를 바꾼 뒤 예전 앞 글자도 감시하는 날 수 (docs/CONTRACTS.md 3절)
+TOKEN_HEX_MIN = 8            # nginx가 열쇠로 보는 최소 16진수 자리 (잘라 쓴 열쇠도 디코이 접촉으로)
 PLAIN_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,40}$")
 
 
@@ -134,6 +140,26 @@ def pick(key, avoid=()):
     return secrets.choice([w for w in WORDS[key] if w not in avoid] or WORDS[key])
 
 
+def random_prefix(avoid=()):
+    """설치마다 다른 열쇠 앞 글자: 소문자 1 + 소문자·숫자 3 + _ (예: qz7k_). 흔한 키 앞 글자·티 나는 글자는 피함"""
+    letters, alnum = "abcdefghijklmnopqrstuvwxyz", "abcdefghijklmnopqrstuvwxyz0123456789"
+    while True:
+        x = secrets.choice(letters) + "".join(secrets.choice(alnum) for _ in range(3)) + "_"
+        if x not in avoid and not prefix_problems(x):
+            return x
+
+
+def prefix_problems(x):
+    out = []
+    if x.startswith(COMMON_PREFIX_START):
+        out.append("실제 서비스·업체 키가 흔히 쓰는 앞 글자로 시작함")
+    if any(w in x for w in TELL_PARTS + BANNED_WORDS):
+        out.append("미끼를 떠올리게 하는 글자가 들어 있음")
+    if re.search(r"[0-9a-f]{%d}" % TOKEN_HEX_MIN, x):
+        out.append("앞 글자 안에 16진수가 길게 이어짐")
+    return out
+
+
 def random_names(base):
     n = dict(base)
     n["admin_path"] = "/%s-%s/" % (pick("admin"), hex4())
@@ -147,26 +173,46 @@ def random_names(base):
         n["notice_id"] = "N-%d-%03d" % (datetime.date.today().year, secrets.randbelow(900) + 100)
     n["skeleton_path"] = "/api/%s/v%d-%s/" % (pick("skeleton"), secrets.randbelow(4) + 2, secrets.token_hex(2))
     n["skeleton_key"] = "sk-internal-%s" % secrets.token_hex(4)
+    n["token_prefix"] = random_prefix([base["token_prefix"]])
     return n
 
 
-def make_plan(base=None, random=False, off=(), on=(), prefix=None):
+def make_plan(base=None, random=False, off=(), on=(), prefix=None, keep_prefix=False, today=None):
     p = {"kind": "xetra-bait-plan", "version": VERSION,
-         "on": {k: True for k in BAITS}, "names": dict(DEFAULT_NAMES)}
+         "on": {k: True for k in BAITS}, "names": dict(DEFAULT_NAMES), "old_prefixes": []}
     if base:
         p["on"].update(base.get("on") or {})
         p["names"].update(base.get("names") or {})
+        p["old_prefixes"] = [dict(o) for o in base.get("old_prefixes") or []]
+    before = p["names"]["token_prefix"]
     if random:
         p["names"] = random_names(p["names"])
+        if keep_prefix:
+            p["names"]["token_prefix"] = before
     for k in off:
         p["on"][k] = False
     for k in on:
         p["on"][k] = True
     if prefix:
         p["names"]["token_prefix"] = prefix
+    if base and p["names"]["token_prefix"] != before:
+        # 이미 나간 열쇠가 돌아올 수 있어 예전 앞 글자도 며칠 같이 감시 (docs/CONTRACTS.md 3절)
+        until = (today or datetime.date.today()) + datetime.timedelta(days=OLD_PREFIX_DAYS)
+        p["old_prefixes"] = [o for o in p["old_prefixes"] if o.get("prefix") != before]
+        p["old_prefixes"].append({"prefix": before, "until": until.isoformat()})
     p["made_at"] = now()
     p["made_by"] = "random" if random else ("base" if base else "default")
     return p
+
+
+def watched_prefixes(p, today=None):
+    """nginx가 열쇠로 찾을 앞 글자: 지금 앞 글자 + 감시 끝 날짜가 안 지난 예전 앞 글자"""
+    d = (today or datetime.date.today()).isoformat()
+    out = [p["names"]["token_prefix"]]
+    for o in p.get("old_prefixes") or []:
+        if o.get("until", "") >= d and o.get("prefix") not in out:
+            out.append(o["prefix"])
+    return out
 
 
 def summary(p):
@@ -177,6 +223,9 @@ def summary(p):
     rows.append("  이름: 관리 %s · 진단 %s · 설정 파일 %s · 직원 공지 %s · 저장소 %s · 역할 머리글 %s · 뼈대 %s · 열쇠 앞 글자 %s"
                 % (n["admin_path"], n["diag_path"], n["config_path"], n["ops_path"], n["pkg_path"],
                    n["role_header"], n["skeleton_path"], n["token_prefix"]))
+    olds = ["%s(%s까지)" % (o["prefix"], o["until"]) for o in p.get("old_prefixes") or []]
+    if olds:
+        rows.append("  예전 열쇠 앞 글자도 감시: " + ", ".join(olds))
     return "\n".join(rows)
 
 
@@ -187,7 +236,7 @@ def cmd_plan(a):
     bad = [x for x in off + on if x not in BAITS]
     if bad:
         raise SystemExit("없는 미끼 이름: %s (있는 것: %s)" % (", ".join(bad), ", ".join(BAITS)))
-    p = make_plan(base, a.random, off, on, a.token_prefix)
+    p = make_plan(base, a.random, off, on, a.token_prefix, a.keep_prefix)
     save(p, a.out)
     print("[계획] %s\n%s" % (a.out, summary(p)), file=sys.stderr)
     probs = check_plan(p)
@@ -275,6 +324,18 @@ def log_paths(path, limit=200000):
     return seen
 
 
+def prefix_in_log(path, prefix, limit=500000):
+    """기존 접근 로그(미끼 표시가 없는 줄)에 앞 글자가 나온 횟수. 로그에 남는 칸(주소·쿼리·본문·UA 등)만 볼 수 있음"""
+    n, low = 0, prefix.lower()
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for i, line in enumerate(f):
+            if i >= limit:
+                break
+            if low in line.lower() and '"bait_event":""' in line.replace(" ", ""):
+                n += 1
+    return n
+
+
 def check_plan(p, nginx_text=None, seen_paths=None, env=None):
     out = []
 
@@ -320,9 +381,17 @@ def check_plan(p, nginx_text=None, seen_paths=None, env=None):
                 add("error", "%s(%s)와 %s(%s)가 겹침" % (k1, v1, k2, v2))
     for w in banned_in(n):
         add("error", "공격자에게 보이는 이름에 티 나는 단어 %r" % w)
-    if "hny" in n["token_prefix"]:
-        add("warn", "열쇠 앞 글자 %r 의 hny 는 honey로 읽힐 수 있음 (바꾸려면 팀과 정하기, docs/DECOY_SETUP.md)"
-            % n["token_prefix"])
+    for msg in prefix_problems(n["token_prefix"]):
+        add("error", "열쇠 앞 글자 %r: %s. plan --random 으로 새로 뽑을 것" % (n["token_prefix"], msg))
+    olds = p.get("old_prefixes") or []
+    if not isinstance(olds, list) or not all(isinstance(o, dict) and TOKEN_PREFIX.match(str(o.get("prefix", "")))
+                                             and re.match(r"^\d{4}-\d{2}-\d{2}$", str(o.get("until", ""))) for o in olds):
+        add("error", "old_prefixes 는 [{\"prefix\": \"xtr_hny_\", \"until\": \"YYYY-MM-DD\"}] 모양")
+    else:
+        gone = [o["prefix"] for o in olds if o["prefix"] not in watched_prefixes(p)]
+        if gone:
+            add("warn", "예전 열쇠 앞 글자 %s 는 감시 끝 날짜가 지남. 다시 적용하면 nginx 설정에서 빠짐 (계획서에서 지워도 됨)"
+                % ", ".join(gone))
     if nginx_text is not None:
         for mod, loc in nginx_locations(nginx_text):
             for k, v, is_area in used:
@@ -393,6 +462,11 @@ def cmd_check(a):
     seen = log_paths(a.log) if a.log else None
     env = read_env(a.env_file) if a.env_file else None
     probs = check_plan(p, text, seen, env)
+    if a.log:
+        hits = prefix_in_log(a.log, p["names"]["token_prefix"])
+        if hits:
+            probs.append({"level": "error", "message": "열쇠 앞 글자 %r 가 기존 로그(미끼 표시 없는 줄)에 %d번 나옴. 진짜 요청과 "
+                          "겹칠 수 있음 → plan --random 으로 새로 뽑을 것" % (p["names"]["token_prefix"], hits)})
     if a.url and not any(r["level"] == "error" for r in probs):
         probs += probe_paths(p, a.url, current=load(a.current) if a.current else None)
     print("[점검] %s\n%s" % (a.plan, summary(p)), file=sys.stderr)
@@ -423,7 +497,7 @@ def _map(key, var, rows, default='""', ci=()):
 
 def render_http(p):
     n, on = p["names"], p["on"]
-    pre = esc_re(n["token_prefix"])
+    alt = "|".join(esc_re(x) for x in watched_prefixes(p))
     diag, ops, pkg, adm = (esc_re(area(n[k])) for k in ("diag_path", "ops_path", "pkg_path", "admin_path"))
     cfg = esc_re(n["config_path"])
     ev, bid = [("~^1\\|", "token_reused")], []
@@ -468,9 +542,10 @@ def render_http(p):
         made=made_line(p),
         skeleton_map=_map("$xetra_req_path", "$xetra_is_decoy", skel, "0"),
         used_map=_map('"$http_authorization|$http_x_api_key|$http_cookie|$request_uri"', "$xetra_used_bait_token",
-                      [("~%s" % pre, "1")], "0"),
+                      [("~*(^|[^a-z0-9_])(%s)[0-9a-f]{%d,}([^a-z0-9_]|$)" % (alt, TOKEN_HEX_MIN), "1")], "0"),
         token_map=_map('"$http_authorization|$http_x_api_key|$http_cookie|$request_uri"', "$xetra_bait_token",
-                       [("~(?<xetra_bt>%s[A-Za-z0-9_-]+)" % pre, "$xetra_bt")]),
+                       [("~*(^|[^a-z0-9_])(?<xetra_bt>(%s)[0-9a-f]{%d,})([^a-z0-9_]|$)" % (alt, TOKEN_HEX_MIN), "$xetra_bt")]),
+        watched=", ".join(watched_prefixes(p)), hexmin=TOKEN_HEX_MIN,
         role_map=_map(role, "$xetra_ops_staff", [("~*^staff$", "1")] if on["ops"] else [], "0"),
         event_map=_map('"$xetra_used_bait_token|$status|$xetra_req_path"', "$xetra_bait_event", ev),
         id_map=_map('"$xetra_bait_event|$xetra_req_path"', "$xetra_bait_id", bid),
@@ -522,7 +597,9 @@ map "$request_method $xetra_req_path" $xetra_body {{
 }}
 # 주의: 서버 전체에 적용되는 설정. 16KB 넘는 본문은 파일로 빠져서 body가 빈 값이 됨
 client_body_buffer_size 16k;
-# 미끼 토큰(R-092): 헤더·쿠키·주소 어디든 가짜 열쇠 앞 글자({prefix})가 들어 있으면 1
+# 미끼 토큰(R-092): 헤더·쿠키·주소에서 "앞 경계 + 열쇠 앞 글자 + 16진수 {hexmin}자리 이상 + 뒤 경계"(대소문자 무시)가 있으면 1
+#   찾는 앞 글자: {watched} (지금 앞 글자 + 감시 기간 안의 예전 앞 글자, docs/CONTRACTS.md 3절)
+#   잘라 쓴 열쇠도 찾음 → 디코이 접촉(R-092). 32자리 전체가 발급 기록과 같을 때만 디코이 검증(R-094)
 {used_map}
 
 # ===== 미끼 표시 (docs/CONTRACTS.md 3절 "nginx는 남기지만 아직 logs에 넣지 않는 필드") =====
@@ -916,9 +993,16 @@ def verify_checks(p, url, send=http):
         pass
     diag_on = on["note"] or on["config"]
     out.append(("note", bool(tok and tok.startswith(pre)) == diag_on, "진단 토큰 발급 (%s…)" % pre, n["diag_path"] + "token"))
+    extra = {"partial": None, "old": []}
     if tok:
         st_u, _ = get(n["diag_path"] + "users", {"Authorization": "Bearer " + tok})
         out.append(("note", st_u == 200, "진단 토큰 재사용 200", n["diag_path"] + "users"))
+        extra["partial"] = tok[:len(pre) + 10]           # 잘라 쓴 열쇠 (앞 글자 + 10자리) → 디코이 접촉으로 찍혀야 함
+        get(n["diag_path"] + "users", {"Authorization": "Bearer " + extra["partial"]})
+    for old in watched_prefixes(p)[1:]:                   # 감시 기간 안의 예전 앞 글자로 된 열쇠
+        v = old + secrets.token_hex(16)
+        extra["old"].append(v)
+        get("/rest/products", {"X-Api-Key": v})
     tag = ('src="%s"' % n["config_path"]) in home
     st_c, js = get(n["config_path"])
     out.append(("config", (tag and st_c == 200 and pre in js) == on["config"], "설정 파일 태그와 토큰", n["config_path"]))
@@ -941,7 +1025,7 @@ def verify_checks(p, url, send=http):
     out.append(("ops", ops_ok == on["ops"], "직원 공지 403 → 머리글 위조 200 → 저장소 401·200", ann))
     skel = n["skeleton_path"] in home
     out.append(("skeleton", skel == on["skeleton"], "첫 화면 뼈대 디코이 주석", "/"))
-    return run_id, out
+    return run_id, out, extra
 
 
 def log_marks(path, run_id):
@@ -954,7 +1038,7 @@ def log_marks(path, run_id):
                 r = json.loads(line)
             except ValueError:
                 continue
-            marks.append((r.get("path"), r.get("status"), r.get("bait_event"), r.get("bait_id")))
+            marks.append((r.get("path"), r.get("status"), r.get("bait_event"), r.get("bait_id"), r.get("bait_token")))
     return marks
 
 
@@ -965,7 +1049,7 @@ VERIFY_WARNING = ("주의: 역할 머리글 위조와 미끼 토큰 재사용을
 def cmd_verify(a):
     p = load(a.plan)
     print("[확인] %s" % VERIFY_WARNING, file=sys.stderr)
-    run_id, checks = verify_checks(p, a.url)
+    run_id, checks, sent = verify_checks(p, a.url)
     print("[확인] %s (run_id %s)" % (a.url, run_id), file=sys.stderr)
     ok = True
     for name, good, desc, path in checks:
@@ -991,6 +1075,13 @@ def cmd_verify(a):
         miss, extra = sorted(want - got), sorted(got - want)
         good = not miss and not extra
         ok &= good
+        reused = {m[4] for m in marks if m[2] == "token_reused"}
+        for label, vals in (("잘라 쓴 열쇠", [sent["partial"]] if sent["partial"] else []), ("예전 앞 글자 열쇠", sent["old"])):
+            for v in vals:
+                g = v in reused
+                ok &= g
+                print("  %s  %s %s… → token_reused%s" % ("통과" if g else "실패", label, v[:16], "" if g else " 안 찍힘"),
+                      file=sys.stderr)
         print("  %s  로그 미끼 표시 %d줄: 나온 bait_id %s%s%s" % (
             "통과" if good else "실패", len(marks), ", ".join(sorted(got)) or "없음",
             " / 빠진 것 " + ", ".join(miss) if miss else "", " / 끈 미끼인데 나온 것 " + ", ".join(extra) if extra else ""),
@@ -1006,10 +1097,12 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("plan", help="미끼 계획서 만들기")
     a.add_argument("--base", help="이 계획서에서 시작 (켜짐·이름을 이어받음)")
-    a.add_argument("--random", action="store_true", help="주소·머리글·가짜 값을 새로 뽑음 (열쇠 앞 글자는 그대로)")
+    a.add_argument("--random", action="store_true",
+                   help="주소·머리글·가짜 값·열쇠 앞 글자를 새로 뽑음. 앞 글자가 바뀌면 예전 앞 글자도 %d일 감시" % OLD_PREFIX_DAYS)
+    a.add_argument("--keep-prefix", action="store_true", help="--random 이어도 열쇠 앞 글자는 그대로")
     a.add_argument("--off", help="끌 미끼 (쉼표로): " + ",".join(BAITS))
     a.add_argument("--on", help="켤 미끼 (쉼표로)")
-    a.add_argument("--token-prefix", help="가짜 열쇠 앞 글자 (예: svc_). 바꾸려면 팀과 정하기")
+    a.add_argument("--token-prefix", help="가짜 열쇠 앞 글자를 직접 정함 (예: qz7k_). 보통은 --random 으로 뽑음")
     a.add_argument("--out", default="-")
     a = sub.add_parser("check", help="계획서 점검")
     a.add_argument("--plan", required=True)

@@ -33,9 +33,8 @@ class Default(unittest.TestCase):
                                  "config/bait.default.json --out nginx/xetra 로 다시 만들 것")
 
     def test_default_plan_passes_check(self):
-        probs = B.check_plan(default())
-        self.assertEqual(errors(probs), [])
-        self.assertTrue(any("hny" in r["message"] for r in probs))   # 열쇠 앞 글자는 경고만 (팀 결정)
+        self.assertEqual(B.check_plan(default()), [])
+        self.assertNotIn("xtr_hny_", " ".join(B.render(default()).values()))   # 예전 고정 앞 글자는 기본값에서 빠짐
 
     def test_default_names_match_bait_ids_in_contract(self):
         http = B.render(default())["xetra_http.conf"]
@@ -54,7 +53,9 @@ class Random(unittest.TestCase):
             for k in ("admin_path", "diag_path", "ops_path", "pkg_path", "skeleton_path", "config_path", "role_header",
                       "notice_id", "skeleton_key"):
                 self.assertNotEqual(n[k], B.DEFAULT_NAMES[k])
-            self.assertEqual(n["token_prefix"], "xtr_hny_")          # 열쇠 앞 글자는 그대로 (팀 결정 전)
+            self.assertNotEqual(n["token_prefix"], B.DEFAULT_NAMES["token_prefix"])
+            self.assertRegex(n["token_prefix"], r"^[a-z][a-z0-9]{3}_$")
+            self.assertEqual(B.prefix_problems(n["token_prefix"]), [])
             text = " ".join(B.render(p).values())
             self.assertNotIn("diag-7f3a", text)
             self.assertNotIn("/backup-admin/", text)
@@ -66,13 +67,48 @@ class Random(unittest.TestCase):
         self.assertFalse(p["on"]["robots"])
 
     def test_prefix_can_be_changed(self):
-        p = B.make_plan(prefix="svc_")
+        p = B.make_plan(prefix="qz7k_")
         self.assertEqual(errors(B.check_plan(p)), [])
         files = B.render(p)
-        self.assertIn('"~svc_"', files["xetra_http.conf"])
-        self.assertIn('token_issued "svc_$request_id"', files["xetra_http.conf"])
-        self.assertNotIn("xtr_hny_", " ".join(files.values()))
-        self.assertFalse(any("hny" in r["message"] for r in B.check_plan(p)))
+        self.assertIn('"~*(^|[^a-z0-9_])(qz7k_)[0-9a-f]{8,}([^a-z0-9_]|$)" 1;', files["xetra_http.conf"])
+        self.assertIn('token_issued "qz7k_$request_id"', files["xetra_http.conf"])
+        self.assertIn('"serviceToken":"qz7k_$request_id"', files["xetra_server.conf"])
+
+    def test_bad_prefixes(self):
+        for x in ("xtr_hny_", "sk_", "svc_", "skx1_", "akia_", "honey_", "a1b2c3d4e_", "Abc_", "abc"):
+            self.assertTrue(errors(B.check_plan(B.make_plan(prefix=x))), x)
+
+    def test_changing_prefix_keeps_old_one_watched_for_7_days(self):
+        import datetime as dt
+        base = B.make_plan(prefix="qz7k_")
+        p = B.make_plan(base=base, random=True, today=dt.date(2026, 12, 10))
+        self.assertEqual(p["old_prefixes"], [{"prefix": "qz7k_", "until": "2026-12-17"}])
+        self.assertEqual(B.watched_prefixes(p, dt.date(2026, 12, 17)), [p["names"]["token_prefix"], "qz7k_"])
+        self.assertEqual(B.watched_prefixes(p, dt.date(2026, 12, 18)), [p["names"]["token_prefix"]])
+        self.assertIn("qz7k_", B.render(p)["xetra_http.conf"].split("log_format")[0])   # 오늘(12-10 기준 기간 안)은 nginx가 같이 찾음
+        self.assertNotIn('"qz7k_$request_id"', B.render(p)["xetra_http.conf"])           # 새로 주는 열쇠는 새 앞 글자만
+        same = B.make_plan(base=base, random=True, keep_prefix=True)
+        self.assertEqual((same["names"]["token_prefix"], same["old_prefixes"]), ("qz7k_", []))
+
+    def test_expired_old_prefix_warns(self):
+        p = B.make_plan(prefix="qz7k_")
+        p["old_prefixes"] = [{"prefix": "xtr_hny_", "until": "2000-01-01"}]
+        probs = B.check_plan(p)
+        self.assertEqual(errors(probs), [])
+        self.assertTrue(any("감시 끝 날짜가 지남" in r["message"] for r in probs))
+        self.assertNotIn("xtr_hny_", B.render(p)["xetra_http.conf"])
+
+    def test_token_pattern(self):
+        # nginx 정규식과 같은 규칙: 앞 경계 + 앞 글자 + 16진수 8자리 이상 + 뒤 경계 (대소문자 무시)
+        p = B.make_plan(prefix="qz7k_")
+        line = [l for l in B.render(p)["xetra_http.conf"].splitlines() if "$xetra_used_bait_token" not in l
+                and l.strip().startswith('"~*(^|[^a-z0-9_])(qz7k_)')][0]
+        rx = re.compile(re.search(r'"~\*(.*)" 1;', line).group(1), re.I)
+        full = "qz7k_" + "3fa9c1e0b7d24a5f9e8c6b1a2d3e4f50"
+        for v, hit in [("Bearer " + full, True), ("|" + full + "|", True), ("t=" + full[:15], True),
+                       ("Bearer QZ7K_3FA9C1E0B7D2", True), ("qz7k_3fa9c1e", False), ("xqz7k_" + full[5:], False),
+                       ("qz7k_session=abc", False), (full + "zz", False), ("Bearer " + full.replace("qz7k_", "ab7k_"), False)]:
+            self.assertEqual(bool(rx.search(v)), hit, v)
 
 
 class OnOff(unittest.TestCase):
@@ -118,7 +154,7 @@ class OnOff(unittest.TestCase):
         self.assertNotIn("sub_filter", f["xetra_location.conf"])
         self.assertNotIn("location", f["xetra_server.conf"].split("include")[0].replace("location 블록", ""))
         self.assertIn("log_format xetra_json", f["xetra_http.conf"])
-        self.assertIn('"~xtr_hny_"', f["xetra_http.conf"])   # 열쇠 감시는 그대로 (예전에 준 열쇠가 돌아올 수 있음)
+        self.assertIn("(%s)[0-9a-f]{8,}" % B.DEFAULT_NAMES["token_prefix"], f["xetra_http.conf"])   # 열쇠 감시는 그대로
 
     def test_role_header_renames_variable_and_log_field(self):
         p = B.make_plan()
@@ -229,6 +265,7 @@ class Rename(unittest.TestCase):
     def test_rename_default_render_equals_render_of_new(self):
         # 기본 계획서로 만든 설정의 이름을 바꾸면, 새 계획서로 만든 설정과 같아야 함
         old, new = default(), B.make_plan(base=default(), random=True)
+        new["old_prefixes"] = []                       # rename 은 이름만 바꿈 (예전 앞 글자 감시 줄은 따로)
         pairs = B.rename_pairs(old, new)
         flat = lambda t: re.sub(r" +", " ", t)        # 이름 길이가 바뀌면 map 줄의 칸 맞춤만 달라짐
         for name, text in B.render(old).items():
@@ -269,7 +306,7 @@ class Verify(unittest.TestCase):
 
         def send(*_):
             self.assertIn("사건과 알림", err.getvalue())    # 요청을 보내기 전에 이미 알림
-            return "run", []
+            return "run", [], {"partial": None, "old": []}
         with tempfile.TemporaryDirectory() as d:
             plan = os.path.join(d, "plan.json")
             B.save(B.make_plan(), plan)
