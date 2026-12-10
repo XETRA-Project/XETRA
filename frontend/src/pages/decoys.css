@@ -1,0 +1,95 @@
+/* Decoys 화면 (docs/DASHBOARD.md 5-3절). 색은 theme.css 변수만 씀. 켜짐·꺼짐은 색만이 아니라 글자와 스위치 위치로도 보임 */
+.decoys code { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+
+/* 보기 전용 안내 */
+.decoys .note-box { display: flex; gap: 12px; align-items: flex-start; padding: 16px 20px; border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--med) 12%, var(--card)); border: 1px solid color-mix(in oklab, var(--med) 40%, transparent); }
+.decoys .note-box > .icon { color: var(--med); margin-top: 2px; }
+.decoys .note-box h2 { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+.decoys .note-box p { font-size: 14px; color: var(--text-2); max-width: 80ch; }
+.decoys .note-box p + p { margin-top: 4px; }
+.decoys .note-line { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text-2); }
+.decoys .note-line .icon { color: var(--med); }
+
+/* 미끼 묶음 */
+.decoys .groups { display: grid; }
+.decoys .group { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 24px; border-top: 1px solid var(--line); transition: background-color .2s ease-out; }
+.decoys .group.is-moved { background: color-mix(in oklab, var(--accent) 7%, var(--card)); }
+.decoys .g-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.decoys .g-top h3 { font-size: 15.5px; font-weight: 600; letter-spacing: -0.01em; }
+.decoys .state { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); }
+.decoys .state.on { border-color: color-mix(in oklab, var(--ok) 50%, transparent); background: color-mix(in oklab, var(--ok) 14%, var(--card)); color: var(--ok); }
+.decoys .moved { font-size: 12px; font-weight: 600; color: var(--accent); }
+.decoys .g-desc { margin-top: 4px; font-size: 13.5px; color: var(--text-2); max-width: 90ch; }
+.decoys .g-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; font-size: 12.5px; color: var(--text-2); }
+.decoys .g-ids { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.decoys .g-ids code, .decoys .g-path { padding: 1px 6px; border-radius: 6px; background: var(--fill-2); }
+.decoys .group:not(.is-on) .g-path { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-2); }
+
+/* 스위치: 44px 높이 누를 자리, 안의 막대는 24px */
+.decoys .switch { position: relative; flex: none; width: 52px; height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; }
+.decoys .switch::before { content: ""; position: absolute; left: 4px; right: 4px; top: 10px; height: 24px; border-radius: 999px;
+  background: var(--fill-2); border: 1px solid var(--line-2); transition: background-color .2s ease-out, border-color .2s ease-out; }
+.decoys .switch .knob { position: absolute; left: 8px; top: 14px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .2s ease-out, background-color .2s ease-out; }
+.decoys .switch[aria-checked="true"]::before { background: var(--action); border-color: var(--action); }
+.decoys .switch[aria-checked="true"] .knob { transform: translateX(20px); background: var(--action-ink); }
+.decoys .switch:disabled { cursor: not-allowed; opacity: .5; }
+.decoys .switch:focus-visible { outline: none; }
+.decoys .switch:focus-visible::before { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* 적용 막대 */
+.decoys .apply-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 16px 24px; border-top: 1px solid var(--line); }
+.decoys .apply-bar .spacer { flex: 1; }
+.decoys .rename { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.decoys .rename.is-off { cursor: not-allowed; opacity: .55; }
+.decoys .rename input { width: 18px; height: 18px; accent-color: var(--accent); }
+.decoys .rename > span { display: grid; line-height: 1.35; }
+.decoys .rename b { font-weight: 600; font-size: 14px; }
+.decoys .rename .muted { font-size: 12.5px; }
+.decoys .btn:disabled { cursor: not-allowed; opacity: .45; }
+.decoys .btn:disabled:active { transform: none; }
+.decoys .live:empty { display: none; }
+.decoys .live { padding: 0 24px 20px; }
+.decoys .done { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--r-md); font-size: 14px;
+  background: color-mix(in oklab, var(--ok) 12%, var(--card)); border: 1px solid color-mix(in oklab, var(--ok) 40%, transparent); }
+.decoys .done .icon { color: var(--ok); }
+
+/* 이름 표 */
+.decoys .names { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.decoys .names th, .decoys .names td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--line); }
+.decoys .names th:first-child, .decoys .names td:first-child { padding-left: 24px; }
+.decoys .names th:last-child, .decoys .names td:last-child { padding-right: 24px; }
+.decoys .names thead th { font-size: 12.5px; font-weight: 600; color: var(--muted); border-top: 0; padding-top: 0; }
+.decoys .names tbody th { font-weight: 500; white-space: nowrap; }
+.decoys .names td { color: var(--text-2); }
+.decoys .names .keep { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.decoys .names tr.unused code { color: var(--muted); }
+@media (max-width: 640px) {
+  .decoys .names thead { display: none; }
+  .decoys .names tr { display: grid; padding: 10px 16px; border-top: 1px solid var(--line); }
+  .decoys .names th, .decoys .names td { padding: 2px 0 !important; border: 0; }
+  .decoys .group { padding: 14px 16px; gap: 12px; }
+  .decoys .apply-bar, .decoys .live { padding-left: 16px; padding-right: 16px; }
+}
+
+/* 바꾼 기록 */
+.decoys .hist > li { display: grid; grid-template-columns: 96px 64px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 12px 24px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.decoys .h-when { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+.decoys .h-ok { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--ok); align-self: start; }
+.decoys .h-ok.bad { color: var(--crit); }
+.decoys .h-msg { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.decoys .h-who { font-family: var(--font-mono); font-size: 12px; }
+@media (max-width: 640px) {
+  .decoys .hist > li { grid-template-columns: auto auto minmax(0, 1fr); padding: 12px 16px; }
+  .decoys .h-what { grid-column: 1 / -1; }
+}
+
+/* 적용 확인 */
+.decoys .confirm { width: min(520px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--card); color: var(--ink); }
+.decoys .confirm::backdrop { background: rgb(0 0 0 / .45); }
+.decoys .confirm h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.decoys .confirm p { margin-top: 12px; font-size: 14px; color: var(--text-2); }
+.decoys .cf-list { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; }
+.decoys .cf-list li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--fill); }
+.decoys .cf-list b { font-weight: 600; }
+.decoys .cf-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }

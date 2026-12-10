@@ -8,12 +8,13 @@ import Logo from "./Logo";
 import { useTheme, type ThemePref } from "./theme";
 import type { Pipeline } from "./types";
 
-export type Section = "dashboard" | "incidents" | "rules" | "settings";
+export type Section = "dashboard" | "incidents" | "rules" | "decoys" | "settings";
 
 const NAV: { key: Section; href: string; icon: IconName; label: string }[] = [
   { key: "dashboard", href: "#/", icon: "dashboard", label: "Dashboard" },
   { key: "incidents", href: "#/incidents", icon: "list", label: "Incidents" },
   { key: "rules", href: "#/rules", icon: "rules", label: "Rules" },
+  { key: "decoys", href: "#/decoys", icon: "target", label: "Decoys" },
   { key: "settings", href: "#/settings", icon: "settings", label: "Settings" },
 ];
 

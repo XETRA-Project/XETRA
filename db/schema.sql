@@ -1,5 +1,5 @@
 -- XETRA DB 스키마
--- 테이블: logs, detections, incidents, incident_history, cursors, decoy_hits
+-- 테이블: logs, detections, incidents, incident_history, cursors, decoy_hits, decoy_changes
 -- 칸 이름은 docs/필드_이름표.md 와 같음 (로그·룰·DB가 같은 이름)
 -- baseline(행동 프로필 기준값)은 나중에 추가
 -- 시간은 모두 timestamptz, 화면에는 Asia/Seoul로 표시
@@ -133,3 +133,15 @@ CREATE TABLE IF NOT EXISTS decoy_hits (
     PRIMARY KEY (detection_id, path)
 );
 
+-- 7. decoy_changes: 화면(Decoys)에서 미끼 설정을 바꾼 기록. API만 쓰고 읽음 (워커·판정은 읽지 않음)
+--    미끼 이름은 설치마다의 비밀이라 남기지 않고, 켜짐·꺼짐과 이름을 다시 뽑았는지만 남김 (docs/DASHBOARD.md 5-3절)
+CREATE TABLE IF NOT EXISTS decoy_changes (
+    id          bigserial PRIMARY KEY,
+    changed_at  timestamptz NOT NULL DEFAULT now(),
+    client      text NOT NULL DEFAULT '',         -- 요청한 곳 (X-Forwarded-For 첫 값이나 접속 주소. 로그인이 생기기 전까지의 단서)
+    on_before   jsonb NOT NULL,                   -- {"robots": true, "note": true, ...} 바꾸기 전
+    on_after    jsonb NOT NULL,                   -- 바꾸려던 값
+    renamed     boolean NOT NULL DEFAULT false,   -- 미끼 이름을 다시 뽑았나
+    ok          boolean NOT NULL,                 -- 적용됐나 (false면 점검에서 멈췄거나 nginx가 거부해 되돌림)
+    message     text NOT NULL DEFAULT ''          -- 실패 이유나 점검 경고
+);

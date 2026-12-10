@@ -108,4 +108,39 @@ python3 tools/send_demo.py        # 주소를 첫 화면에서 찾아 쓰므로 
 
 - 열쇠 앞 글자 바꾸기 (팀 결정)
 - 설치 때 자동 조사로 미끼 후보 고르기 ([DEPLOY.md](DEPLOY.md) 6-2 "3. 미끼 설정"). 지금은 운영자가 계획서를 만들고 점검이 겹침을 막음
-- 대시보드 "미끼 현황"에서 계획서(`bait.json`)를 읽어 켠·끈 미끼와 한 번도 안 걸린 미끼를 보여 주기. 화면에서 직접 켜고 끄기는 로그인·변경 기록이 생긴 뒤
+- 대시보드 "미끼 현황"에서 켠·끈 미끼와 한 번도 안 걸린 미끼, 걸린 횟수 보여 주기. 켜고 끄기는 Decoys 화면이 함(8절)
+- 웹서버 옆에 붙일 때(`docker-compose.attach.yml`)의 화면 적용: 서비스 nginx가 호스트에 있어서 8절의 감시 스크립트를 호스트에서 돌리는 방법이 필요함. 지금은 보기 전용
+
+## 8. 화면(Decoys)에서 바로 적용 (2026-12-10)
+
+대시보드 Decoys 화면([DASHBOARD.md](DASHBOARD.md) 5-3절)에서 묶음을 켜고 끄고, 이름을 다시 뽑아 바로 적용합니다. 순서는 `apply`와 같습니다: 점검 → 설정 3개 쓰기(이전 것은 `backup/<시각>/`) → nginx 문법 검사 → 다시 읽기, 실패하면 되돌림.
+
+**API에 docker 권한을 주지 않습니다.** 다시 읽기는 nginx 컨테이너 안에서 합니다.
+1. API(`api/decoys.py`)가 미끼 설정 폴더에 새 설정을 쓰고, 둘이 같이 붙인 폴더(`xetractl` 볼륨, `/run/xetra-ctl`)에 요청 파일 `reload`를 남깁니다.
+2. nginx 컨테이너의 감시 스크립트(`nginx/xetra-reload.sh`, `/docker-entrypoint.d/`에 붙임)가 0.5초마다 요청을 보고 `nginx -t` → `nginx -s reload`를 한 뒤 결과 파일 `result`를 남깁니다.
+3. 결과가 실패거나 15초 안에 답이 없으면 API가 설정 파일을 이전 것으로 되돌립니다. 문법 검사에서 멈춘 경우 nginx는 다시 읽지 않았으므로 이전 설정 그대로 돕니다.
+
+**켜는 법 (로컬 compose)** — 기본은 꺼져 있습니다(보기 전용).
+```sh
+python3 tools/bait/bait.py apply --plan config/bait.default.json --dir nginx/xetra-live   # 또는 무작위 계획서
+chmod 644 nginx/xetra-live/*.conf
+# .env 에
+XETRA_NGINX_DIR=./nginx/xetra-live
+XETRA_BAIT_CONTROL=1
+docker compose up -d
+```
+- `bait.json`이 있는 폴더(= `apply`로 만든 폴더)만 바꿉니다. 저장소의 `nginx/xetra/`에는 `bait.json`이 없어서 화면에서 바뀌지 않습니다.
+- 이름을 다시 뽑을 때는 적용 전에 서비스(`XETRA_SERVICE_URL`, compose는 `http://nginx`)에 미리 요청해 진짜 기능과 겹치는지 봅니다(`check --url`과 같음).
+- 이름을 다시 뽑아도 뼈대 디코이 주소·키(`.env` `DECOY_PATH`와 같아야 함), 열쇠 앞 글자(계약 값), robots 원래 금지 줄은 그대로 둡니다.
+- **로그인이 없습니다.** 화면에 닿을 수 있는 사람은 누구나 미끼를 끌 수 있습니다. 접속을 제한한 곳에서만 켜고, 바꾼 기록(DB `decoy_changes`)을 봅니다.
+- `verify`(실제 공격 흉내)는 화면에서 하지 않습니다. 사건과 알림이 생기기 때문입니다. 필요하면 명령으로 합니다(4절).
+
+**확인 (2026-12-10, 로컬 Docker)**
+| 시험 | 결과 |
+|---|---|
+| 머리글 없이 보냄 / `ops`만 켜고 `config` 끔 / 바뀐 것 없음 | 400 / 422(점검에서 멈춤, 기록 남음) / 400 |
+| `robots`·`ops` 끄기 | 1.3초에 적용. 가짜 관리 주소·직원 공지가 앱 응답(200)으로, robots.txt에서 미끼 줄 빠짐 |
+| 다시 켜고 이름 다시 뽑기 | 새 관리 주소 403, 예전 `/backup-admin/`은 앱 응답. 뼈대 주소·열쇠 앞 글자는 그대로 |
+| nginx 문법 오류 상태에서 적용 | 502, 설정 4개 파일이 적용 전과 같음(해시 비교), nginx는 이전 설정 |
+| 감시 스크립트를 멈추고 적용 | 15초 뒤 502, 설정 파일 되돌림. nginx 다시 시작 뒤 정상 적용 |
+| 화면 (라이트·다크, 1360px·390px, 목업) | 콘솔 오류 없음, 390px에서 가로 스크롤 없음, 확인 창 포커스·Esc 동작 |

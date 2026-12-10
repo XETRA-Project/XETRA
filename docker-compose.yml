@@ -35,6 +35,8 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ${XETRA_NGINX_DIR:-./nginx/xetra}:/etc/nginx/xetra:ro   # 미끼 설정 폴더. 무작위 미끼를 쓰면 tools/bait/bait.py apply 로 만든 폴더 (docs/DECOY_SETUP.md)
       - ${LOG_DIR:-./logs}:/var/log/xetra
+      - ./nginx/xetra-reload.sh:/docker-entrypoint.d/90-xetra-reload.sh:ro   # 화면에서 미끼를 바꾸면 다시 읽기 (DECOY_SETUP.md 8절)
+      - xetractl:/run/xetra-ctl
 
   worker:
     build: ./worker
@@ -56,8 +58,13 @@ services:
       db: { condition: service_healthy }
     environment:
       DATABASE_URL: postgresql://xetra:xetra@db:5432/xetra
+      XETRA_BAIT_CONTROL: ${XETRA_BAIT_CONTROL:-}                 # 1이면 화면(Decoys)에서 미끼를 바로 바꿈 (DECOY_SETUP.md 8절)
+      XETRA_SERVICE_URL: http://nginx                             # 이름을 다시 뽑을 때 미리 요청해 진짜 기능과 겹치는지 봄
     volumes:
       - ./rules:/app/rules:ro                 # 룰 정보 API (api/rules.py)가 시작할 때 읽음
+      - ./tools/bait:/app/bait:ro             # 미끼 설정 도구 (api/decoys.py)
+      - ${XETRA_NGINX_DIR:-./nginx/xetra}:/app/nginx-xetra   # nginx와 같은 미끼 설정 폴더. bait.json 이 있는 폴더만 화면에서 바꿈
+      - xetractl:/run/xetra-ctl               # nginx 다시 읽기 감시와 주고받는 폴더
     ports:
       - "${API_PORT:-8000}:8000"
 
@@ -72,3 +79,4 @@ services:
 
 volumes:
   dbdata:
+  xetractl:

@@ -173,3 +173,27 @@ export interface Pipeline {
   pending_judge: number;
   open_incidents: number;
 }
+
+// GET·POST /api/decoys/config (docs/DASHBOARD.md 5-3절)
+export type DecoyGroupKey = "robots" | "note" | "config" | "ops" | "skeleton";
+export interface DecoyChange {
+  id: number;
+  changed_at: string;
+  client: string;
+  on_before: Record<DecoyGroupKey, boolean>;
+  on_after: Record<DecoyGroupKey, boolean>;
+  renamed: boolean;
+  ok: boolean;
+  message: string;
+}
+export interface DecoyConfig {
+  control: boolean;              // 화면에서 바꿀 수 있나
+  control_note: string;          // 못 하면 이유
+  source: "applied" | "default"; // 적용된 계획서 / 찾지 못해 저장소 기본값
+  made_at: string | null;
+  made_by: string | null;
+  groups: { key: DecoyGroupKey; on: boolean }[];
+  names: Record<string, string | string[]>;
+  history: DecoyChange[];
+}
+export interface DecoyApplyResult { ok: boolean; warnings: string[]; config: DecoyConfig }
