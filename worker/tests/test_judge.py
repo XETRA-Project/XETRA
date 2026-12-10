@@ -252,7 +252,7 @@ def test_notify_without_webhook_prints(monkeypatch, capsys):
     monkeypatch.setattr(judge, "DISCORD_WEBHOOK_URL", "")
     h = {"incident_id": 1, "ip": "10.0.0.20", "actor": "ai_agent", "stage": "recon", "severity": "high",
          "prev_actor": None, "reason": "x"}
-    assert judge._notify(h) is True
+    assert judge._notify(h) is False   # 보낸 것으로 치지 않음 (alerted_at을 비워 둠)
     assert "[알림] ⚠️ [XETRA] 높음 · AI 에이전트 · 탐색" in capsys.readouterr().out
 
 
@@ -261,6 +261,89 @@ def test_notify_discord_failure_returns_false(monkeypatch):
     h = {"incident_id": 1, "ip": "10.0.0.20", "actor": "ai_agent", "stage": "recon", "severity": "high",
          "prev_actor": None, "reason": "x"}
     assert judge._notify(h) is False
+
+
+class AlertConn:
+    """send_alerts용 가짜 연결: 조회는 rows, UPDATE는 done에 모음"""
+    def __init__(self, n):
+        self.rows = [{"id": i, "incident_id": i, "ip": "10.0.0.20", "actor": "ai_agent", "stage": "recon",
+                      "severity": "high", "prev_actor": None, "reason": "x"} for i in range(1, n + 1)]
+        self.done, self.queries = [], 0
+
+    def cursor(self, **_):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, sql, params):
+        if sql.startswith("UPDATE"):
+            self.done.append(params[0])
+        else:
+            self.queries += 1
+
+    def fetchall(self):
+        return [r for r in self.rows if r["id"] not in self.done]
+
+
+def alerts(monkeypatch, url, send=None):
+    """알림 상태를 처음으로 돌리고, 조작할 수 있는 시계(clock[0])와 전송 기록(calls)을 줌"""
+    clock, calls = [1000.0], []
+
+    def fake(text):
+        calls.append(text)
+        return send()
+    monkeypatch.setattr(judge, "DISCORD_WEBHOOK_URL", url)
+    monkeypatch.setattr(judge, "_send_discord", fake)
+    monkeypatch.setattr(judge.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(judge, "_backoff", 0)
+    monkeypatch.setattr(judge, "_retry_at", 0.0)
+    monkeypatch.setattr(judge, "_printed", set())
+    return clock, calls
+
+
+def test_no_webhook_prints_once_and_stays_unsent(monkeypatch, capsys):
+    _, calls = alerts(monkeypatch, "")
+    conn = AlertConn(2)
+    assert judge.send_alerts(conn) == judge.send_alerts(conn) == 0
+    assert conn.done == [] and calls == []
+    assert capsys.readouterr().out.count("[알림] ") == 2     # 매초 되풀이하지 않음
+    monkeypatch.setattr(judge, "DISCORD_WEBHOOK_URL", "http://x")   # 나중에 웹훅을 넣으면 보냄
+    monkeypatch.setattr(judge, "_send_discord", lambda text: True)
+    assert judge.send_alerts(conn) == 2
+    assert conn.done == [1, 2]
+
+
+def test_blocked_network_tries_once_then_backs_off(monkeypatch):
+    ok = [False]
+    clock, calls = alerts(monkeypatch, "http://x", lambda: ok[0])
+    conn = AlertConn(3)
+    judge.send_alerts(conn)
+    assert len(calls) == 1                      # 하나 실패하면 나머지는 시도하지 않음
+    clock[0] += judge.BACKOFF_MIN - 1
+    judge.send_alerts(conn)
+    assert len(calls) == 1 and conn.queries == 1    # 쉬는 동안은 DB도 안 봄
+    clock[0] += 1
+    judge.send_alerts(conn)
+    assert len(calls) == 2 and judge._backoff == judge.BACKOFF_MIN * 2
+    for _ in range(10):
+        clock[0] += judge.BACKOFF_MAX
+        judge.send_alerts(conn)
+    assert judge._backoff == judge.BACKOFF_MAX
+    ok[0] = True                                # 연결이 풀리면 밀린 것을 보냄
+    clock[0] += judge.BACKOFF_MAX
+    assert judge.send_alerts(conn) == 3
+    assert conn.done == [1, 2, 3] and judge._backoff == 0
+
+
+def test_alerts_per_run_are_limited(monkeypatch):
+    alerts(monkeypatch, "http://x", lambda: True)
+    conn = AlertConn(judge.ALERT_MAX_PER_RUN + 2)
+    assert judge.send_alerts(conn) == judge.ALERT_MAX_PER_RUN
+    assert judge.send_alerts(conn) == 2
 
 
 # ---- 이유 문장
