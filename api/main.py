@@ -8,6 +8,8 @@
     GET   /api/incidents/{id}
     GET   /api/incidents/{id}/decoy-paths?limit=&offset=   그 사건이 두드린 미끼 주소 전부 (경로마다 횟수)
     PATCH /api/incidents/{id}   {"status": ..., "note": ...}
+    GET   /api/decoys/config                    미끼 설정: 켜짐·꺼짐, 이름, 바꾼 기록 (decoys.py)
+    POST  /api/decoys/config                    미끼 켜고 끄기·이름 다시 뽑기를 바로 적용 (XETRA_BAIT_CONTROL=1 일 때만)
     /                            STATIC_DIR 가 있으면 빌드한 상황판 화면 (docs/DEPLOY.md 3절)
 
 값은 DB 값 그대로 (actor, stage, severity 등). 화면 표시 이름은 frontend에서 (docs/CONTRACTS.md 6절).
@@ -179,9 +181,11 @@ def like_escape(s: str) -> str:
 
 from dashboard import router as dashboard_router  # noqa: E402  (get_conn 을 먼저 정의한 뒤 불러옴)
 from rules import BAIT_RULE_IDS, router as rules_router  # noqa: E402
+from decoys import router as decoys_router  # noqa: E402
 
 app.include_router(dashboard_router)
 app.include_router(rules_router)
+app.include_router(decoys_router)
 
 
 @app.get("/api/health")

@@ -50,7 +50,7 @@ def test_apply_schema_runs_file_on_own_connection(monkeypatch):
     assert db.apply_schema() is True
     stmts = db.statements(REPO_SCHEMA.read_text(encoding="utf-8"))
     assert ran == stmts + ["closed"]   # 문 하나씩, 따로 연결해 적용하고 닫음 (SET TIME ZONE이 워커 연결에 안 남게)
-    assert stmts[0] == "SET TIME ZONE 'Asia/Seoul'" and stmts[-1].startswith("CREATE TABLE IF NOT EXISTS decoy_hits")
+    assert stmts[0] == "SET TIME ZONE 'Asia/Seoul'" and stmts[-1].startswith("CREATE TABLE IF NOT EXISTS decoy_changes")
     assert not any("--" in s for s in stmts)
 
 
