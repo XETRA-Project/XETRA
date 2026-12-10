@@ -656,7 +656,7 @@ STATE_ROOT = os.path.join(HERE, "state")
 FRONT_IMAGE = "nginx:1.27-alpine"      # 문지기와 격리 시험에 씀 (njs 포함). 서버에 있어야 함
 XETRA_NGINX_DIR = "/etc/nginx/xetra"    # 서비스 nginx 안 XETRA 설정 폴더 (docs/DEPLOY.md 1절)
 XETRA_LOG_DIR = "/var/log/xetra"
-BAIT_PREFIX = "xtr_hny_"               # 가짜 열쇠 앞 글자 기본값. 미끼 설정 도구로 바꿨으면 XETRA nginx 폴더의 bait.json 값을 씀
+BAIT_PREFIX = "m4xw_"                  # 가짜 열쇠 앞 글자 기본값 (config/bait.default.json). 미끼 설정 도구로 적용했으면 XETRA nginx 폴더의 bait.json 값을 씀
 LOGIN_ENV = ("XETRA_B_LOGIN_USER", "XETRA_B_LOGIN_PASSWORD")
 
 

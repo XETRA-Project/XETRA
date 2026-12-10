@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS logs (
     token_header    text,                          -- 로그인 토큰(JWT) 앞부분만
     token_unsigned  text,                          -- '1' 서명 없는 토큰, '0' 서명 있음, NULL 토큰 없음
     body            text,                          -- POST /profile 본문만 (nginx가 고름)
-    used_bait_token boolean NOT NULL DEFAULT false, -- 미끼 토큰(xtr_hny_)을 썼는가
+    used_bait_token boolean NOT NULL DEFAULT false, -- 미끼 토큰(가짜 열쇠, 앞 글자는 설치마다 다름)을 썼는가
     decoy           boolean NOT NULL DEFAULT false, -- 뼈대 디코이 경로 요청인가
     request_id      text,                          -- nginx $request_id. 디코이 토큰으로도 씀
     testbed         text,                          -- 대상 앱 (juice-shop 등)

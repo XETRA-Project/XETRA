@@ -184,7 +184,7 @@ xetra:
 | nginx 추가 필드 | `token_header` | 로그인 토큰(JWT)의 앞부분만. 토큰 전체·서명은 안 남김 |
 | nginx 추가 필드 | `token_unsigned` | `1` = 서명 없는 토큰, `0` = 서명 있음, 빈 값 = 토큰 없음 |
 | nginx 추가 필드 | `body` | `POST /profile` 본문만. 16KB 넘으면 빈 값. 로그인 본문(비밀번호)은 안 남김 |
-| nginx 추가 필드 | `used_bait_token` | 미끼 토큰(`xtr_hny_`)을 썼으면 `1` |
+| nginx 추가 필드 | `used_bait_token` | 미끼 토큰(가짜 열쇠: 앞 글자 + 16진수 8자리 이상, 앞 글자는 설치마다 다름. CONTRACTS.md 3절)을 썼으면 `1` |
 | nginx 추가 필드 | `bait_id` | 어느 미끼인지 (`admin-1`, `diag-1`, `token-2` …, 값 목록은 docs/CONTRACTS.md 3절). 가짜 열쇠를 든 요청도 미끼 주소면 그 장소 이름. raw에만 있고 엔진이 꺼내 줌. 미끼와 상관없으면 빈 값 |
 | nginx 추가 필드 | `bait_event` | 미끼에서 일어난 일 (`token_reused`, `token_issued`, `path_hit`, `robots_served`, `note_served`). raw에만 있고 엔진이 꺼내 줌. 쓰는 룰은 `needs`에 적음 (테스트베드 nginx도 2026-12-09부터 5개 모두 남김) |
 | nginx 추가 필드 | `ops_role` | 요청 머리글 `X-Ops-Role` 원문 (D-11 역할 머리글, 2026-12-09). raw에만 있고 엔진이 꺼내 줌. 머리글이 없으면 빈 값. R-095 |
