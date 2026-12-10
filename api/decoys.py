@@ -10,6 +10,7 @@ API는 docker 권한이 없음. nginx 다시 읽기는 nginx 컨테이너 안의
 화면에서 바꾸기는 기본으로 꺼져 있음. 켜려면 XETRA_BAIT_CONTROL=1, 미끼 설정 폴더(XETRA_NGINX_DIR)를 쓸 수 있게,
 감시 스크립트와 주고받는 폴더(XETRA_CTL_DIR)가 있어야 함. 저장소의 nginx/xetra/ 는 바꾸지 않음.
 """
+import contextlib
 import datetime
 import inspect
 import json
@@ -54,13 +55,37 @@ def _tool():
 
 
 def _current():
-    """(지금 적용된 계획서, 출처). 화면에서 적용한 적이 없으면 저장소 기본값(nginx/xetra/ 와 같은 값)"""
+    """(지금 적용된 계획서, 출처, 손상된 이유)
+    출처: applied / default (적용한 적이 없어 저장소 기본값 nginx/xetra/ 와 같은 값) / damaged (계획서가 있는데 쓸 수 없음).
+    damaged 면 계획서는 None: 기본 이름으로 대신하면 쓰던 이름과 열쇠 앞 글자를 모두 덮어쓰게 됨"""
     b = _tool()
-    f = os.path.join(NGINX_DIR, "bait.json")
     try:
-        return b.load(f), "applied"
+        return b.load_plan(os.path.join(NGINX_DIR, "bait.json")), "applied", ""
+    except FileNotFoundError:
+        return b.make_plan(), "default", ""
+    except b.PlanError as e:
+        return None, "damaged", "계획서 손상: bait.json %s.%s" % (str(e)[:300], _healthy_backup())
+
+
+def _healthy_backup() -> str:
+    """되살릴 수 있는 계획서 안내: 마지막으로 적용된 것 → 없으면 가장 최근 백업(마지막 변경 전 것)"""
+    try:
+        B.load_plan(os.path.join(NGINX_DIR, B.APPLIED))
+        return " %s(마지막으로 적용된 계획서)으로 되살릴 수 있음 (docs/DECOY_SETUP.md 8절)" % B.APPLIED
     except (OSError, ValueError):
-        return b.make_plan(), "default"
+        pass
+    d = os.path.join(NGINX_DIR, "backup")
+    try:
+        stamps = sorted(os.listdir(d), reverse=True)
+    except OSError:
+        stamps = []
+    for s in stamps:
+        try:
+            B.load_plan(os.path.join(d, s, "bait.json"))
+        except (OSError, ValueError):
+            continue
+        return " backup/%s/bait.json 으로 되살릴 수 있음. 마지막 변경 전 것 (docs/DECOY_SETUP.md 8절)" % s
+    return " 쓸 수 있는 백업이 없음 (docs/DECOY_SETUP.md 8절)"
 
 
 def control_state() -> tuple[bool, str]:
@@ -74,6 +99,9 @@ def control_state() -> tuple[bool, str]:
     # 미끼 설정 도구(apply)로 한 번 만든 폴더만 바꿈. 저장소의 nginx/xetra/ 에는 bait.json 이 없어서 바뀌지 않음
     if not os.path.exists(os.path.join(NGINX_DIR, "bait.json")):
         return False, "미끼 설정 폴더에 적용된 계획서(bait.json)가 없음. tools/bait/bait.py apply 로 만든 폴더만 화면에서 바꿈"
+    _, source, why = _current()
+    if source == "damaged":
+        return False, why
     if not os.path.isdir(CTL_DIR) or not os.access(CTL_DIR, os.W_OK):
         return False, "nginx 다시 읽기 감시와 주고받는 폴더가 없음"
     return True, ""
@@ -81,32 +109,45 @@ def control_state() -> tuple[bool, str]:
 
 def _history(conn, limit=20):
     cur = conn.cursor()
-    cur.execute("""SELECT id, changed_at, client, on_before, on_after, renamed, ok, message
-                   FROM decoy_changes ORDER BY id DESC LIMIT %s""", (limit,))
+    cur.execute("""SELECT c.id, c.changed_at, c.client, c.on_before, c.on_after, c.renamed, c.ok, c.message,
+                          p.change_id IS NOT NULL AS pending
+                   FROM decoy_changes c LEFT JOIN decoy_pending p ON p.change_id = c.id
+                   ORDER BY c.id DESC LIMIT %s""", (limit,))
     return cur.fetchall()
 
 
-def _view(conn):
+def _view(conn, history=None):
     b = _tool()
-    p, source = _current()
+    p, source, problem = _current()
     ok, why = control_state()
+    p = p or {}
     names = {k: v for k, v in (p.get("names") or {}).items()}
     return {
         "control": ok, "control_note": why, "source": source,
+        "plan_problem": problem,     # 계획서 손상 이유 (source 가 damaged 일 때. 이때 groups·names 는 비어 있음)
         # 기본값을 보여 줄 때는 적용한 적이 없으므로 시각을 비움 (make_plan 이 지금 시각을 넣음)
         "made_at": p.get("made_at") if source == "applied" else None,
         "made_by": p.get("made_by") if source == "applied" else None,
-        "groups": [{"key": k, "on": bool((p.get("on") or {}).get(k))} for k in b.BAITS],
+        "groups": [{"key": k, "on": bool((p.get("on") or {}).get(k))} for k in b.BAITS] if p else [],
         "names": names,
         # 아직 감시 중인 예전 열쇠 앞 글자 (끝 날짜가 안 지난 것). 이 기능이 없는 도구·계획서면 빈 목록
         "old_prefixes": [{"prefix": o.get("prefix"), "until": o.get("until")} for o in p.get("old_prefixes") or []
                          if isinstance(o, dict) and str(o.get("until", "")) >= datetime.date.today().isoformat()],
-        "history": _history(conn),
+        "old_names": b.old_list(p) if p else [],     # 아직 감시하는 예전 주소·역할 머리글
+        "history": _history(conn) if history is None else history,
     }
 
 
 @router.get("/api/decoys/config")
 def get_config(conn=Depends(get_conn)):
+    if _lock.acquire(blocking=False):     # 지금 적용 중이면 건드리지 않음
+        try:
+            _recover(conn)
+            # 이 파일이 생기기 전 판에서 올라왔으면 지금 것으로 한 번 만듦
+            if control_state()[0] and not os.path.exists(os.path.join(NGINX_DIR, B.APPLIED)):
+                _keep_applied()
+        finally:
+            _lock.release()
     return _view(conn)
 
 
@@ -156,6 +197,76 @@ def _log(conn, client, before, after, renamed, ok, message):
         (client, json.dumps(before), json.dumps(after), renamed, ok, message[:1000]))
 
 
+def _begin(conn, client, before, after, renamed, key) -> int:
+    """적용하기 전에 "진행 중" 기록을 남김 (두 표에 한 번에). 기록의 id"""
+    cur = conn.cursor()
+    cur.execute(
+        """WITH c AS (INSERT INTO decoy_changes (client, on_before, on_after, renamed, ok, message)
+                      VALUES (%s, %s, %s, %s, false, '진행 중') RETURNING id)
+           INSERT INTO decoy_pending (change_id, change_key) SELECT id, %s FROM c RETURNING change_id""",
+        (client, json.dumps(before), json.dumps(after), renamed, key))
+    return cur.fetchone()["change_id"]
+
+
+def _keep_applied() -> bool:
+    """적용된 계획서를 되살리기용으로 남김. 못 남겨도 적용은 그대로"""
+    try:
+        B.keep_applied(NGINX_DIR)
+        return True
+    except (OSError, ValueError) as e:
+        print("[decoys] %s 쓰기 실패: %s" % (B.APPLIED, e), file=sys.stderr)
+        return False
+
+
+def _finish(conn, change_id, ok, message) -> bool:
+    """"진행 중" 기록에 결과를 적음. DB 연결이 끊겼으면 새 연결로 한 번 더. 그래도 안 되면 False (진행 중으로 남아 _recover 가 채움)"""
+    def run(c):
+        c.cursor().execute(
+            """WITH d AS (DELETE FROM decoy_pending WHERE change_id = %s RETURNING change_id)
+               UPDATE decoy_changes SET ok = %s, message = %s FROM d WHERE decoy_changes.id = d.change_id""",
+            (change_id, ok, message[:1000]))
+    try:
+        run(conn)
+        return True
+    except Exception as e:      # 이미 적용한 뒤라 기록 실패로 요청을 실패시키지 않음
+        print("[decoys] 변경 기록 %s 저장 실패, 다시 시도: %s" % (change_id, e), file=sys.stderr)
+    try:
+        with contextlib.contextmanager(get_conn)() as c:
+            run(c)
+        return True
+    except Exception as e:
+        print("[decoys] 변경 기록 %s 저장 실패: %s" % (change_id, e), file=sys.stderr)
+        return False
+
+
+def _recover(conn):
+    """"진행 중"으로 남은 기록 정리 (적용 중에 API가 꺼졌거나 결과를 적지 못함). _lock 을 잡고 부름.
+    bait.json 이 마지막에 쓰이므로 그 안의 change_key 가 같으면 적용된 것, 다르면 적용되지 않은 것.
+    설정 3개는 중간에 멈췄을 수 있어 bait.json 으로 다시 만들고 nginx도 다시 읽혀 셋을 맞춤"""
+    cur = conn.cursor()
+    cur.execute("SELECT change_id, change_key FROM decoy_pending ORDER BY change_id")
+    rows = cur.fetchall()
+    if not rows or not control_state()[0]:
+        return
+    plan, source, _ = _current()
+    if source != "applied":
+        return
+    try:
+        B.write_files(B.render(plan), NGINX_DIR)
+        status, err = _reload()
+    except OSError as e:
+        status, err = "reloadfail", str(e)
+    if status == "ok":
+        _keep_applied()
+    for r in rows:
+        done = r["change_key"] == plan.get("change_key")
+        msg = ("결과를 적지 못했던 변경. 적용된 것을 나중에 확인함" if done
+               else "적용 중에 멈춰 반영되지 않음. 설정은 이전 것 그대로")
+        if status != "ok":
+            msg += " / nginx 다시 읽기 실패: " + err
+        _finish(conn, r["change_id"], done and status == "ok", msg)
+
+
 def _client(request: Request) -> str:
     xff = request.headers.get("x-forwarded-for", "")
     return (xff.split(",")[0].strip() or (request.client.host if request.client else ""))[:100]
@@ -168,6 +279,9 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
     # 다른 사이트가 브라우저로 몰래 보내지 못하게: 직접 붙인 머리글이 있어야 함 (단순 요청으로는 못 붙임)
     if x_xetra_action != "apply-decoys":
         raise HTTPException(400, "X-Xetra-Action 머리글이 필요합니다")
+    _, source, problem = _current()
+    if source == "damaged":
+        raise HTTPException(409, problem)
     ok, why = control_state()
     if not ok:
         raise HTTPException(403, "화면에서 미끼를 바꿀 수 없습니다: " + why)
@@ -177,7 +291,14 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
     if not _lock.acquire(blocking=False):
         raise HTTPException(409, "다른 적용이 진행 중입니다. 잠시 뒤 다시 시도해 주세요")
     try:
-        cur_plan, _ = _current()
+        try:
+            _recover(conn)
+        except Exception as e:      # 아직 아무것도 바꾸지 않음
+            print("[decoys] 진행 중 기록 확인 실패: %s" % e, file=sys.stderr)
+            raise HTTPException(503, "바꾼 기록을 확인할 수 없어 적용하지 않았습니다 (DB 확인 필요)")
+        cur_plan, source, problem = _current()
+        if source != "applied":      # 확인한 뒤 잠깐 사이에 손상되거나 없어짐
+            raise HTTPException(409, problem or "적용된 계획서(bait.json)가 없습니다")
         before = {k: bool((cur_plan.get("on") or {}).get(k)) for k in b.BAITS}
         if before == body.on and not body.rename:
             raise HTTPException(400, "바뀐 것이 없습니다")
@@ -213,11 +334,19 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
             for n in old:
                 shutil.copy2(os.path.join(NGINX_DIR, n), os.path.join(backup, n))
 
+        # 바꾸기 전에 먼저 "진행 중"으로 기록. 기록할 수 없으면 바꾸지 않음 (이력 없는 변경이 생기지 않게)
+        p["change_key"] = uuid.uuid4().hex
+        try:
+            change_id = _begin(conn, client, before, body.on, body.rename, p["change_key"])
+        except Exception as e:
+            print("[decoys] 변경 기록 시작 실패: %s" % e, file=sys.stderr)
+            raise HTTPException(503, "바꾼 기록을 남길 수 없어 적용하지 않았습니다 (DB 확인 필요)")
+
         def restore():
             for n in names:
                 f = os.path.join(NGINX_DIR, n)
                 if n in old:
-                    shutil.copy2(os.path.join(backup, n), f)
+                    b.copy_file(os.path.join(backup, n), f)
                 elif os.path.exists(f):
                     os.remove(f)
 
@@ -225,7 +354,7 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
             b.write_files(b.render(p), NGINX_DIR)
             b.save(p, os.path.join(NGINX_DIR, "bait.json"))
             status, err = _reload()
-        except BaseException:
+        except BaseException:     # 기록은 "진행 중"으로 남겨 두고, 다음에 _recover 가 설정과 nginx를 맞춘 뒤 결과를 적음
             restore()
             raise
         if status != "ok":
@@ -238,13 +367,21 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
             else:      # 검사는 통과했는데 다시 읽기가 실패: 되돌린 설정을 한 번 더 읽힘
                 back, err2 = _reload()
                 msg += "다시 읽기 실패: %s / 되돌린 설정 다시 읽기: %s" % (err, "통과" if back == "ok" else back + " " + err2)
-            _log(conn, client, before, body.on, body.rename, False, msg)
+            _finish(conn, change_id, False, msg)
             raise HTTPException(502, msg)
         # 이번 변경으로 새로 생긴 경고만 (지금 설정에도 있던 경고는 이 화면의 일이 아님)
         old_warns = {r["message"] for r in b.check_plan(cur_plan) if r["level"] == "warn"}
         warns = [r["message"] for r in probs if r["level"] == "warn" and r["message"] not in old_warns]
-        _log(conn, client, before, body.on, body.rename, True, " / ".join(warns))
-        return {"ok": True, "warnings": warns, "config": _view(conn)}
+        if not _keep_applied():
+            warns.append("되살리기용 계획서(%s)를 쓰지 못함" % b.APPLIED)
+        if not _finish(conn, change_id, True, " / ".join(warns)):
+            warns.append("바꾼 기록의 결과를 저장하지 못해 \"진행 중\"으로 남음. 이 화면을 다시 열면 확인해서 채움")
+        try:
+            view = _view(conn)
+        except Exception as e:     # 적용은 끝났으므로 기록을 못 읽어도 성공으로 답함
+            print("[decoys] 바꾼 기록 읽기 실패: %s" % e, file=sys.stderr)
+            view = _view(conn, history=[])
+        return {"ok": True, "warnings": warns, "config": view}
     finally:
         _lock.release()
 
@@ -333,9 +470,12 @@ def _status(cur, rng: str) -> dict:
                 ("reused", reused_from("ops")), ("verified", verified_from("ops"))],
         "skeleton": [("decoy_hit", bid_ips("decoy"))],
     }
-    plan, _ = _current() if B is not None else ({}, None)
+    plan, source, _ = _current() if B is not None else ({}, None, "")
     on = (plan or {}).get("on") or {}
-    chains = [{"key": g, "on": bool(on.get(g, True)),
+
+    def is_on(g):     # 계획서가 손상됐으면 켜졌는지 알 수 없음 (None)
+        return None if source == "damaged" else bool(on.get(g, True))
+    chains = [{"key": g, "on": is_on(g),
                "steps": [{"key": k, "sources": len(s)} for k, s in st]} for g, st in steps.items()]
 
     # ④ 출처마다 지금(또는 마지막) 사건: IP나 이어진 IP가 같은 사건 중 가장 최근
@@ -359,7 +499,7 @@ def _status(cur, rng: str) -> dict:
             for ip in who:
                 a = inc.get(ip, {}).get("actor", "none")
                 actors[a] = actors.get(a, 0) + 1
-        baits.append({"bait_id": bid, "group": g, "on": bool(on.get(g, True)), "passive": bid in PASSIVE,
+        baits.append({"bait_id": bid, "group": g, "on": is_on(g), "passive": bid in PASSIVE,
                       "hits": sum(r["n"] for r in mine), "sources": len(who),
                       "last_seen": max((r["last_seen"] for r in mine), default=None), "actors": actors})
 

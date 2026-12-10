@@ -184,17 +184,20 @@ export interface DecoyChange {
   on_after: Record<DecoyGroupKey, boolean>;
   renamed: boolean;
   ok: boolean;
+  pending: boolean;              // 진행 중 (아직 결과를 모름)
   message: string;
 }
 export interface DecoyConfig {
   control: boolean;              // 화면에서 바꿀 수 있나
   control_note: string;          // 못 하면 이유
-  source: "applied" | "default"; // 적용된 계획서 / 찾지 못해 저장소 기본값
+  source: "applied" | "default" | "damaged"; // 적용된 계획서 / 찾지 못해 저장소 기본값 / 손상됨(groups·names 가 빔)
+  plan_problem: string;          // 손상된 이유 (아니면 빈 글자)
   made_at: string | null;
   made_by: string | null;
   groups: { key: DecoyGroupKey; on: boolean }[];
   names: Record<string, string | string[]>;
   old_prefixes: { prefix: string; until: string }[];   // 아직 감시 중인 예전 열쇠 앞 글자
+  old_names: { key: string; value: string; until: string }[];   // 아직 감시 중인 예전 주소·역할 머리글
   history: DecoyChange[];
 }
 export interface DecoyApplyResult { ok: boolean; warnings: string[]; config: DecoyConfig }
@@ -206,9 +209,10 @@ export interface DecoyStatus {
   range: "15m" | "1h" | "24h" | "7d";
   now: string;
   since: string;
+  // chains·baits 의 on: null 은 켜졌는지 알 수 없음 (계획서 손상)
   summary: { touched: number; took: number; reused: number; verified: number };
-  chains: { key: DecoyGroupKey; on: boolean; steps: { key: DecoyStepKey; sources: number }[] }[];
-  baits: { bait_id: string; group: DecoyGroupKey; on: boolean; passive: boolean; hits: number; sources: number;
+  chains: { key: DecoyGroupKey; on: boolean | null; steps: { key: DecoyStepKey; sources: number }[] }[];
+  baits: { bait_id: string; group: DecoyGroupKey; on: boolean | null; passive: boolean; hits: number; sources: number;
            last_seen: string | null; actors: Partial<Record<Actor | "none", number>> }[];
   sources: {
     items: { ip: string; level: DecoyLevel; hits: number; baits: string[]; first_seen: string | null; last_seen: string | null;

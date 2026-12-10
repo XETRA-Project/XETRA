@@ -361,7 +361,8 @@ export function mockRules(): RuleList {
 const hex4 = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
 const pickOne = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 const ALL_ON: Record<DecoyGroupKey, boolean> = { robots: true, note: true, config: true, ops: true, skeleton: true };
-const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, string | string[]>; madeAt: string; history: DecoyConfig["history"] } = {
+const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, string | string[]>; madeAt: string; oldNames: DecoyConfig["old_names"]; history: DecoyConfig["history"] } = {
+  oldNames: [],
   on: { ...ALL_ON, skeleton: false },
   names: {
     admin_path: "/legacy-admin-3979/", robots_keep: ["/ftp"], diag_path: "/internal/monitor-c497/", config_path: "/assets/app-settings.js",
@@ -370,17 +371,17 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
   },
   madeAt: iso(26 * 60 * MIN),
   history: [
-    { id: 2, changed_at: iso(26 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, skeleton: false }, renamed: true, ok: true, message: "" },
-    { id: 1, changed_at: iso(27 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, robots: false, skeleton: false }, renamed: false, ok: false,
+    { id: 2, changed_at: iso(26 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, skeleton: false }, renamed: true, ok: true, pending: false, message: "" },
+    { id: 1, changed_at: iso(27 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, robots: false, skeleton: false }, renamed: false, ok: false, pending: false,
       message: "nginx에 적용하지 못해 이전 설정으로 되돌렸습니다: nginx: [emerg] unknown directive \"retrun\"" },
   ],
 };
 
 export function mockDecoyConfig(): DecoyConfig {
   return {
-    control: true, control_note: "", source: "applied", made_at: decoyState.madeAt, made_by: "dashboard",
+    control: true, control_note: "", plan_problem: "", source: "applied", made_at: decoyState.madeAt, made_by: "dashboard",
     groups: (Object.keys(ALL_ON) as DecoyGroupKey[]).map((key) => ({ key, on: decoyState.on[key] })),
-    names: { ...decoyState.names }, old_prefixes: [{ prefix: "xtr_hny_", until: "2026-12-17" }], history: decoyState.history.map((h) => ({ ...h })),
+    names: { ...decoyState.names }, old_prefixes: [{ prefix: "xtr_hny_", until: "2026-12-17" }], old_names: decoyState.oldNames.map((o) => ({ ...o })), history: decoyState.history.map((h) => ({ ...h })),
   };
 }
 
@@ -390,6 +391,8 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
   decoyState.on = { ...on };
   if (rename) {
     const n = decoyState.names;
+    const until = new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10);
+    for (const key of ["admin_path", "diag_path", "config_path", "ops_path", "pkg_path", "role_header"]) decoyState.oldNames.unshift({ key, value: n[key] as string, until });
     n.admin_path = `/${pickOne(["legacy-admin", "admin-old", "staff-console", "mgmt"])}-${hex4()}/`;
     n.diag_path = `/internal/${pickOne(["diag", "health", "probe", "selfcheck"])}-${hex4()}/`;
     n.config_path = `/assets/${pickOne(["app-settings", "env-config", "boot-config", "runtime-config"])}.js`;
@@ -400,7 +403,7 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
   }
   decoyState.madeAt = new Date().toISOString();
   decoyState.history.unshift({ id: decoyState.history.length + 1, changed_at: decoyState.madeAt, client: "10.0.0.12",
-    on_before: before, on_after: { ...on }, renamed: rename, ok: true, message: "" });
+    on_before: before, on_after: { ...on }, renamed: rename, ok: true, pending: false, message: "" });
   return { ok: true, warnings: [], config: mockDecoyConfig() };
 }
 

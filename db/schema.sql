@@ -1,5 +1,5 @@
 -- XETRA DB 스키마
--- 테이블: logs, detections, incidents, incident_history, cursors, decoy_hits, decoy_changes
+-- 테이블: logs, detections, incidents, incident_history, cursors, decoy_hits, decoy_changes, decoy_pending
 -- 칸 이름은 docs/필드_이름표.md 와 같음 (로그·룰·DB가 같은 이름)
 -- baseline(행동 프로필 기준값)은 나중에 추가
 -- 시간은 모두 timestamptz, 화면에는 Asia/Seoul로 표시
@@ -146,4 +146,11 @@ CREATE TABLE IF NOT EXISTS decoy_changes (
     renamed     boolean NOT NULL DEFAULT false,   -- 미끼 이름을 다시 뽑았나
     ok          boolean NOT NULL,                 -- 적용됐나 (false면 점검에서 멈췄거나 nginx가 거부해 되돌림)
     message     text NOT NULL DEFAULT ''          -- 실패 이유나 점검 경고
+);
+
+-- 8. decoy_pending: 아직 끝나지 않은 미끼 설정 변경 (decoy_changes 한 줄과 짝). 적용하기 전에 만들고 결과를 적으면 지움
+--    남아 있으면 적용 중에 멈췄거나 결과를 적지 못한 것 → API가 bait.json의 change_key와 견주어 결과를 채움 (docs/DASHBOARD.md 5-3절)
+CREATE TABLE IF NOT EXISTS decoy_pending (
+    change_id   bigint PRIMARY KEY REFERENCES decoy_changes(id),
+    change_key  text NOT NULL                     -- 그 변경의 번호. 적용할 때 bait.json에도 적음
 );

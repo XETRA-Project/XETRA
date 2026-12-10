@@ -70,6 +70,46 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 - 터널 없이 보려면 `WEB_BIND=0.0.0.0`으로 바꾸고 방화벽(AWS는 보안 그룹)에서 **팀원 IP만** 허용합니다. 로그인이 아직 없으므로 전체 공개는 하지 않습니다.
 - 상황판을 감시 대상 웹서버의 도메인이나 경로(`/xetra/` 등)에 붙이지 않습니다. 상황판을 보는 요청이 **감시 대상 로그에 같이 찍혀 분석에 섞이고**, 로그인 없이 공개 도메인에 노출됩니다.
 
+## 4. 서버에서 운영하기
+
+### 4-6. 코드를 바꾼 뒤 서버에 반영하기
+
+서버 안의 명령은 `/opt/xetra`에서 실행합니다.
+
+| # | 할 일 | 확인 |
+|---|---|---|
+| 1 | 되돌릴 준비: 지금 이미지와 파일을 남겨 둠 (아래 명령) | 디스크 남은 공간(`df -h /`). 새 이미지와 예전 이미지가 함께 있어야 함 |
+| 2 | 내 컴퓨터에서 `xetra-web`·`xetra-worker` 이미지 만들기 (`postgres`는 다시 올리지 않아도 됨) | |
+| 3 | 저장소 파일과 이미지 올리기 | |
+| 4 | **worker를 먼저** 새로 띄움 | worker 로그에 `[db] 스키마 적용` |
+| 5 | **web을 다음에** 새로 띄움 (서버용 compose에서는 `web`이 API와 화면을 함께 내보냄) | |
+| 6 | 확인 | 처리 상태 "밀림 없음", 요청 하나가 "마지막 로그"에 뜸, Decoys의 현황·설정 탭이 열림 |
+| 7 | 문제가 있으면 되돌림 (아래 명령) | 6과 같음 |
+
+```sh
+# 1. 되돌릴 준비
+sudo docker tag xetra-web xetra-web:prev
+sudo docker tag xetra-worker xetra-worker:prev
+sudo cp -a /opt/xetra /opt/xetra.prev
+
+# 4. worker 먼저 (새 DB 표를 worker가 시작할 때 만듦)
+sudo docker compose -f docker-compose.attach.yml up -d --pull never --force-recreate worker
+sudo docker compose -f docker-compose.attach.yml logs --tail 20 worker
+
+# 5. web 다음
+sudo docker compose -f docker-compose.attach.yml up -d --pull never --force-recreate web
+
+# 7. 되돌리기 (필요할 때만)
+sudo docker tag xetra-web:prev xetra-web
+sudo docker tag xetra-worker:prev xetra-worker
+sudo mv /opt/xetra /opt/xetra.failed && sudo mv /opt/xetra.prev /opt/xetra && cd /opt/xetra
+sudo docker compose -f docker-compose.attach.yml up -d --pull never --force-recreate worker web
+```
+
+- `--force-recreate`를 꼭 붙입니다. 이미지가 예전과 같으면 `up -d`만으로는 worker가 다시 시작하지 않습니다. 그러면 새 DB 표가 생기지 않아 Decoys 설정 탭이 계속 500 오류를 냅니다.
+- 되돌릴 때 새 DB 표는 그대로 둡니다. 예전 코드는 쓰지 않습니다. `down -v`는 DB를 지우므로 쓰지 않습니다.
+- `/opt/xetra.prev`가 이미 있으면 먼저 다른 이름으로 옮깁니다(있는 채로 `cp -a` 하면 그 안에 복사됨). 문제가 없으면 나중에 `:prev` 이미지와 함께 정리합니다.
+
 ## 5. 지금부터 범용으로 해 둘 것 (발표 전)
 
 - [ ] 환경마다 다른 값은 전부 설정으로 (2절 표). 코드에 테스트베드 값을 박지 않기

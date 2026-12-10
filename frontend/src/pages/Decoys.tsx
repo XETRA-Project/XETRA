@@ -109,6 +109,28 @@ export default function Decoys() {
     }
   };
 
+  const history = (
+    <section className="card" aria-labelledby="hist-title">
+      <header>
+        <h2 id="hist-title">바꾼 기록</h2>
+        <span className="muted">화면에서 바꾼 것만 · 최근 20건</span>
+      </header>
+      {cfg.history.length === 0 ? <p className="empty">아직 화면에서 바꾼 적이 없습니다.</p> : (
+        <ol className="hist">{cfg.history.map((h) => <HistoryRow key={h.id} h={h} />)}</ol>
+      )}
+    </section>
+  );
+  // 계획서(bait.json)가 손상되면 지금 무엇이 켜져 있고 이름이 무엇인지 알 수 없으므로 보여 주지 않음
+  if (cfg.source === "damaged") {
+    return (
+      <div className="dash decoys">
+        {head}
+        <p className="banner" role="alert"><Icon name="alert" size={18} />{cfg.plan_problem}. 되살리기 전에는 화면에서 바꿀 수 없습니다.</p>
+        {history}
+      </div>
+    );
+  }
+
   const d = diffText(current, draft);
   return (
     <div className="dash decoys">
@@ -164,7 +186,7 @@ export default function Decoys() {
         <div className="apply-bar">
           <label className={`rename${locked ? " is-off" : ""}`}>
             <input type="checkbox" checked={rename} disabled={locked} onChange={(e) => { setRename(e.target.checked); setResult(null); }} />
-            <span><b>이름 다시 뽑기</b><span className="muted">주소·역할 머리글·공지 번호를 새로 정함</span></span>
+            <span><b>이름 다시 뽑기</b><span className="muted">주소·역할 머리글·공지 번호를 새로 정함 · 예전 것도 7일 감시</span></span>
           </label>
           <span className="spacer" />
           <button type="button" className="btn" disabled={!dirty || locked} onClick={() => { setDraft(current); setRename(false); setResult(null); }}>
@@ -201,6 +223,9 @@ export default function Decoys() {
                     {n.key === "token_prefix" && cfg.old_prefixes.map((o) => (
                       <span key={o.prefix} className="keep">예전 앞 글자 <code>{o.prefix}</code>도 {o.until}까지 감시 (이미 나간 열쇠)</span>
                     ))}
+                    {cfg.old_names.filter((o) => o.key === n.key).map((o) => (
+                      <span key={o.value} className="keep">예전 이름 <code>{o.value}</code>도 {o.until}까지 감시</span>
+                    ))}
                     {n.keep && <span className="keep">이름 다시 뽑기: {n.keep}</span>}
                   </td>
                   <td>{n.groups.length === 0 ? "가짜 열쇠 전부" : n.groups.map((g) => GROUPS[g].title).join(", ")}{!used && <span className="muted"> · 꺼짐</span>}</td>
@@ -211,15 +236,7 @@ export default function Decoys() {
         </table>
       </section>
 
-      <section className="card" aria-labelledby="hist-title">
-        <header>
-          <h2 id="hist-title">바꾼 기록</h2>
-          <span className="muted">화면에서 바꾼 것만 · 최근 20건</span>
-        </header>
-        {cfg.history.length === 0 ? <p className="empty">아직 화면에서 바꾼 적이 없습니다.</p> : (
-          <ol className="hist">{cfg.history.map((h) => <HistoryRow key={h.id} h={h} />)}</ol>
-        )}
-      </section>
+      {history}
 
       <dialog ref={dialog} className="confirm" aria-labelledby="cf-title" aria-describedby="cf-desc">
         <h2 id="cf-title">미끼 설정을 바로 적용할까요?</h2>
@@ -227,9 +244,9 @@ export default function Decoys() {
           <ul className="cf-list">
             {d.on.length > 0 && <li><b>켬</b>{d.on.join(", ")}</li>}
             {d.off.length > 0 && <li><b>끔</b>{d.off.join(", ")}</li>}
-            {rename && <li><b>이름 다시 뽑기</b>주소·역할 머리글·공지 번호가 바뀜. 뼈대 디코이와 열쇠 앞 글자는 그대로</li>}
+            {rename && <li><b>이름 다시 뽑기</b>주소·역할 머리글·공지 번호가 바뀜. 예전 주소와 머리글도 7일 동안 똑같이 답하고 감시함. 뼈대 디코이와 열쇠 앞 글자는 그대로</li>}
           </ul>
-          <p>nginx 설정을 바꾸고 다시 읽습니다. 끈 미끼의 주소는 서비스가 답하고, 이미 나간 미끼 주소와 열쇠는 그대로 남습니다. 실패하면 이전 설정으로 되돌립니다.</p>
+          <p>nginx 설정을 바꾸고 다시 읽습니다. 끈 미끼의 주소(예전 주소 포함)는 서비스가 답합니다. 이미 나간 열쇠는 미끼를 꺼도 계속 감시합니다. 실패하면 이전 설정으로 되돌립니다.</p>
         </div>
         <div className="cf-actions">
           <button type="button" className="btn" onClick={() => dialog.current?.close()} autoFocus>취소</button>
@@ -244,10 +261,10 @@ function HistoryRow({ h }: { h: DecoyChange }) {
   const d = diffText(h.on_before, h.on_after);
   const parts = [d.on.length ? `켬: ${d.on.join(", ")}` : "", d.off.length ? `끔: ${d.off.join(", ")}` : "", h.renamed ? "이름 다시 뽑음" : ""].filter(Boolean);
   return (
-    <li className={h.ok ? undefined : "fail"}>
+    <li className={h.ok || h.pending ? undefined : "fail"}>
       <span className="h-when">{when(h.changed_at)}</span>
-      <span className={`h-ok${h.ok ? "" : " bad"}`}><Icon name={h.ok ? "check" : "alert"} size={15} />{h.ok ? "적용" : "실패"}</span>
-      <span className="h-what">{parts.join(" · ") || "변경 없음"}{h.message && <span className="h-msg">{h.message}</span>}</span>
+      <span className={`h-ok${h.pending ? " wait" : h.ok ? "" : " bad"}`}><Icon name={h.ok ? "check" : "alert"} size={15} />{h.pending ? "진행 중" : h.ok ? "적용" : "실패"}</span>
+      <span className="h-what">{parts.join(" · ") || "변경 없음"}{h.message && !h.pending && <span className="h-msg">{h.message}</span>}</span>
       <span className="h-who muted">{h.client}</span>
     </li>
   );
