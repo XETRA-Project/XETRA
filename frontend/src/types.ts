@@ -131,7 +131,11 @@ export interface IncidentDetail {
   logs: LogRow[];
   logs_total?: number;   // 근거가 가리키는 로그 줄 수 (logs 는 200줄까지만)
   token_links?: TokenLink[];   // 미끼 토큰으로 이어진 다른 사건 (docs/DASHBOARD.md 3절, 보여 주기만)
+  assess_clients?: AssessClient[];   // 점검 도구 머리글 값 (R-099, 3절). 보낸 쪽이 적은 값이라 확인 안 됨
 }
+
+// GET /api/incidents/{id} 의 assess_clients 한 줄 (docs/DASHBOARD.md 3절, 2026-12-10)
+export interface AssessClient { value: string; evidence: number; first_seen: string; last_seen: string }
 
 // 미끼 토큰으로 이어진 사건 (docs/CONTRACTS.md 5절). received_from = 이 사건이 쓴 토큰을 다른 IP가 받아 감, reused_by = 이 사건이 받은 토큰을 다른 사건이 씀
 export interface TokenLink {
@@ -215,8 +219,10 @@ export interface DecoyStatus {
   chains: { key: DecoyGroupKey; on: boolean | null; steps: { key: DecoyStepKey; sources: number }[] }[];
   baits: { bait_id: string; group: DecoyGroupKey; on: boolean | null; passive: boolean; hits: number; sources: number;
            last_seen: string | null; actors: Partial<Record<Actor | "none", number>> }[];
+  // 점검 도구 안내 (R-099): 안내를 받은 출처(seen) → 머리글을 붙인 출처(sent), 보낸 값마다 출처 수
+  audit?: { on: boolean | null; seen: number; sent: number; followed: number; clients: { value: string; sources: number; last_seen: string }[] };
   sources: {
-    items: { ip: string; level: DecoyLevel; hits: number; baits: string[]; first_seen: string | null; last_seen: string | null;
+    items: { ip: string; level: DecoyLevel; hits: number; baits: string[]; clients?: string[]; first_seen: string | null; last_seen: string | null;
              incident: { id: number; actor: Actor; stage: Stage; severity: Severity; closed: boolean } | null }[];
     total: number;
   };
