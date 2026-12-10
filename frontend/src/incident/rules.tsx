@@ -11,16 +11,23 @@ export function isBaitRule(d: Detection, rules: Map<string, RuleInfo>): boolean 
   return d.detector === "decoy" || /^R-09\d$/.test(rules.get(d.rule_id)?.sheet_id ?? "");
 }
 
+// 점검 도구 머리글 근거 (R-099): 미끼 응답의 안내를 따라 머리글을 붙인 요청. 주소는 진짜 API일 수 있음
+export const isClientEv = (d: { matched?: { field?: string } | null }) => d.matched?.field === "assess_client";
+
 // 요청 한 줄의 미끼 표시 (docs/DASHBOARD.md 5절 "원본 요청 로그"). 그 줄에 걸린 근거(evs)의 룰로 정함
 // - token: 가짜 열쇠를 넣어 보낸 요청 → "미끼 토큰 사용"
 // - decoy: 미끼 주소로 온 요청 → "디코이 접근". logs.decoy(뼈대 디코이 R-093)가 참이면 근거가 없어도 표시
 //   가짜 열쇠를 쓴 요청은 주소가 진짜 API일 수 있어서, 주소로 걸린 미끼 근거(matched.field가 path·decoy)가 있을 때만 함께 표시
-export function baitMarks(log: LogRow, evs: Detection[], rules: Map<string, RuleInfo>): { decoy: boolean; token: boolean } {
-  const bait = evs.filter((d) => isBaitRule(d, rules));
-  const used = typeof log.raw === "object" && log.raw !== null ? (log.raw as Record<string, unknown>).used_bait_token : undefined;
+//   점검 도구 머리글 근거(R-099)는 주소와 상관없으므로 여기서 뺌
+// - client: 원본의 assess_client(점검 도구 머리글 값). 비어 있으면 null → "점검 도구 머리글"
+export function baitMarks(log: LogRow, evs: Detection[], rules: Map<string, RuleInfo>): { decoy: boolean; token: boolean; client: string | null } {
+  const bait = evs.filter((d) => isBaitRule(d, rules) && !isClientEv(d));
+  const raw = typeof log.raw === "object" && log.raw !== null ? (log.raw as Record<string, unknown>) : {};
+  const used = raw.used_bait_token;
   const token = bait.length > 0 && (bait.some((d) => d.matched?.field === "used_bait_token") || used === 1 || used === "1" || used === true);
   const byPath = bait.some((d) => d.matched?.field === "path" || d.matched?.field === "decoy");
-  return { decoy: log.decoy || byPath || (bait.length > 0 && !token), token };
+  const client = typeof raw.assess_client === "string" && raw.assess_client.trim() ? raw.assess_client : null;
+  return { decoy: log.decoy || byPath || (bait.length > 0 && !token), token, client };
 }
 
 // rule_id → 룰 정보. 불러오기 전이나 실패하면 빈 Map (룰 이름만 보이고 툴팁이 없음)
