@@ -295,3 +295,35 @@ def test_rename_keeps_watching_old_names(app):
     app.post(robots=False)
     assert old["admin_path"] not in app.files()["xetra_server.conf"]
     assert app.plan()["names"]["token_prefix"] == old["token_prefix"]
+
+
+# ── DB가 꺼져 있으면 503과 이유 (아무것도 바꾸지 않음)
+
+def test_db_error_before_apply_is_503(app):
+    before, DB[0].fail = app.files(), "SELECT change_id, change_key"
+    r = app.post(robots=False)
+    assert r.status_code == 503 and "적용하지 않았습니다" in r.json()["detail"]
+    assert app.files() == before and app.reloads == 0
+
+
+def test_db_unreachable_is_503(app):
+    """진짜 get_conn (main.py): 연결하지 못하면 500이 아니라 503"""
+    import ast
+
+    class OperationalError(Exception):
+        pass
+
+    def connect(*a, **kw):
+        raise OperationalError("connection refused")
+    with open(os.path.join(ROOT, "api", "main.py"), encoding="utf-8") as f:
+        fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "get_conn")
+    ns = {"psycopg": types.SimpleNamespace(connect=connect, OperationalError=OperationalError), "DATABASE_URL": "",
+          "dict_row": None, "sys": sys, "HTTPException": D.HTTPException}
+    exec(compile(ast.Module([fn], []), "main.py", "exec"), ns)
+    api = FastAPI()
+    api.include_router(D.router)
+    api.dependency_overrides[fake_main.get_conn] = ns["get_conn"]
+    before = app.files()
+    r = TestClient(api, raise_server_exceptions=False).post("/api/decoys/config", json={"on": ON, "rename": True}, headers=HEAD)
+    assert r.status_code == 503 and "DB" in r.json()["detail"]
+    assert app.files() == before and app.reloads == 0

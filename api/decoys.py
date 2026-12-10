@@ -291,7 +291,11 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
     if not _lock.acquire(blocking=False):
         raise HTTPException(409, "다른 적용이 진행 중입니다. 잠시 뒤 다시 시도해 주세요")
     try:
-        _recover(conn)
+        try:
+            _recover(conn)
+        except Exception as e:      # 아직 아무것도 바꾸지 않음
+            print("[decoys] 진행 중 기록 확인 실패: %s" % e, file=sys.stderr)
+            raise HTTPException(503, "바꾼 기록을 확인할 수 없어 적용하지 않았습니다 (DB 확인 필요)")
         cur_plan, source, problem = _current()
         if source != "applied":      # 확인한 뒤 잠깐 사이에 손상되거나 없어짐
             raise HTTPException(409, problem or "적용된 계획서(bait.json)가 없습니다")

@@ -17,6 +17,7 @@
 """
 import os
 import re
+import sys
 from typing import Literal, Optional, get_args
 
 import psycopg
@@ -44,7 +45,12 @@ app.add_middleware(
 
 
 def get_conn():
-    with psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True) as conn:
+    try:
+        conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True)
+    except psycopg.OperationalError as e:
+        print("[api] DB 연결 실패: %s" % e, file=sys.stderr)
+        raise HTTPException(503, "DB에 연결할 수 없어 처리하지 않았습니다 (DB 확인 필요)")
+    with conn:
         yield conn
 
 
