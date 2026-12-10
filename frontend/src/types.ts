@@ -197,3 +197,21 @@ export interface DecoyConfig {
   history: DecoyChange[];
 }
 export interface DecoyApplyResult { ok: boolean; warnings: string[]; config: DecoyConfig }
+
+// GET /api/decoys/status?range= (docs/DASHBOARD.md 5-3절 "현황")
+export type DecoyStepKey = "robots_served" | "admin_hit" | "note_served" | "diag_hit" | "issued" | "reused" | "verified" | "ops_hit" | "decoy_hit";
+export type DecoyLevel = "hit" | "issued" | "reused" | "verified";
+export interface DecoyStatus {
+  range: "15m" | "1h" | "24h" | "7d";
+  now: string;
+  since: string;
+  summary: { touched: number; took: number; reused: number; verified: number };
+  chains: { key: DecoyGroupKey; on: boolean; steps: { key: DecoyStepKey; sources: number }[] }[];
+  baits: { bait_id: string; group: DecoyGroupKey; on: boolean; passive: boolean; hits: number; sources: number;
+           last_seen: string | null; actors: Partial<Record<Actor | "none", number>> }[];
+  sources: {
+    items: { ip: string; level: DecoyLevel; hits: number; baits: string[]; first_seen: string | null; last_seen: string | null;
+             incident: { id: number; actor: Actor; stage: Stage; severity: Severity; closed: boolean } | null }[];
+    total: number;
+  };
+}

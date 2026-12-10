@@ -237,3 +237,142 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
         return {"ok": True, "warnings": warns, "config": _view(conn)}
     finally:
         _lock.release()
+
+
+# ───────────────────────── 미끼 현황 (docs/DASHBOARD.md 5-3절 "현황") ─────────────────────────
+# 로그의 미끼 표시(raw bait_event·bait_id·bait_token, docs/CONTRACTS.md 3절)와 디코이 검증 근거(kind decoy_verified)를 셈.
+# 읽기만 함. 다시 쓴 열쇠가 어느 미끼에서 나왔는지는 같은 기간 안의 발급 로그와 열쇠 값을 맞춰 봄(기간 전에 받은 열쇠는 모름)
+
+from datetime import timedelta  # noqa: E402
+from typing import Literal  # noqa: E402
+
+from fastapi import Query  # noqa: E402
+
+StatusRange = Literal["15m", "1h", "24h", "7d"]
+STATUS_RANGES = {"15m": 900, "1h": 3600, "24h": 86400, "7d": 604800}
+
+# bait_id → 미끼 묶음 (docs/DECOY_SETUP.md 2절). decoy 는 뼈대 디코이(logs.decoy)
+BAIT_GROUP = {"robots-1": "robots", "admin-1": "robots", "note-1": "note", "diag-1": "note", "token-1": "note",
+              "token-2": "config", "ops-1": "ops", "token-3": "ops", "pkg-1": "ops", "decoy": "skeleton"}
+PASSIVE = {"note-1", "robots-1"}     # 받기만 한 것 (첫 화면·robots.txt는 누구나 받음). 출처 수·현황 목록에 넣지 않음
+TOKENS = {"token-1": "note", "token-2": "config", "token-3": "ops"}
+# 출처가 어디까지 왔나 (큰 것이 더 깊음)
+LEVELS = {"hit": 1, "issued": 2, "reused": 3, "verified": 4}
+
+BAIT_ROWS = f"""
+WITH b AS (
+    SELECT l.time, l.ip, COALESCE(l.raw->>'bait_event', '') AS ev, NULLIF(l.raw->>'bait_id', '') AS bid,
+           NULLIF(l.raw->>'bait_token', '') AS tok, l.decoy
+    FROM logs l
+    WHERE l.source = 'web' AND l.time >= %(start)s AND l.ip IS NOT NULL
+      AND (COALESCE(l.raw->>'bait_event', '') <> '' OR l.decoy)
+)"""
+
+
+def _status(cur, rng: str) -> dict:
+    cur.execute("SELECT now() AS now")
+    now = cur.fetchone()["now"]
+    start = now - timedelta(seconds=STATUS_RANGES[rng])
+    args = {"start": start}
+    # ① 출처 × 일어난 일 × 미끼: 횟수, 처음·마지막
+    cur.execute(BAIT_ROWS + """
+        SELECT host(ip) AS ip, CASE WHEN ev = '' THEN 'decoy' ELSE ev END AS ev,
+               CASE WHEN ev = '' THEN 'decoy' ELSE bid END AS bid,
+               count(*) AS n, min(time) AS first_seen, max(time) AS last_seen
+        FROM b GROUP BY 1, 2, 3""", args)
+    rows = cur.fetchall()
+    # ② 다시 쓴 열쇠 → 그 열쇠를 준 미끼 (같은 기간 안 발급 로그와 열쇠 값이 같음)
+    cur.execute(BAIT_ROWS + """
+        SELECT DISTINCT host(r.ip) AS ip, i.bid
+        FROM b r JOIN b i ON i.ev = 'token_issued' AND i.tok = r.tok
+        WHERE r.ev = 'token_reused' AND r.tok IS NOT NULL""", args)
+    reuse_from = cur.fetchall()
+    # ③ 디코이 검증 근거 (R-094) → 발급 로그의 미끼
+    cur.execute("""
+        SELECT host(d.ip) AS ip, NULLIF(l.raw->>'bait_id', '') AS bid, max(d.time) AS last_seen
+        FROM detections d
+        LEFT JOIN logs l ON (d.matched->>'issued_log_id') ~ '^[0-9]+$' AND l.id = (d.matched->>'issued_log_id')::bigint
+        WHERE d.kind = 'decoy_verified' AND d.time >= %(start)s
+        GROUP BY 1, 2""", args)
+    verified = cur.fetchall()
+
+    def ips(pred):
+        return {r["ip"] for r in rows if pred(r)}
+
+    took = ips(lambda r: r["ev"] == "token_issued")
+    reused = ips(lambda r: r["ev"] == "token_reused")
+    ver_ips = {v["ip"] for v in verified}
+    active = ips(lambda r: r["bid"] not in PASSIVE) | ver_ips
+
+    def reused_from(g):
+        return {x["ip"] for x in reuse_from if TOKENS.get(x["bid"]) == g}
+
+    def verified_from(g):
+        return {v["ip"] for v in verified if TOKENS.get(v["bid"]) == g}
+
+    def bid_ips(*bids):
+        return ips(lambda r: r["bid"] in bids)
+
+    issued = {t: ips(lambda r, t=t: r["ev"] == "token_issued" and r["bid"] == t) for t in TOKENS}
+    steps = {
+        "robots": [("robots_served", bid_ips("robots-1")), ("admin_hit", bid_ips("admin-1"))],
+        "note": [("note_served", bid_ips("note-1")), ("diag_hit", bid_ips("diag-1") | issued["token-1"]),
+                 ("issued", issued["token-1"]), ("reused", reused_from("note")), ("verified", verified_from("note"))],
+        "config": [("issued", issued["token-2"]), ("reused", reused_from("config")), ("verified", verified_from("config"))],
+        "ops": [("ops_hit", bid_ips("ops-1") | issued["token-3"]), ("issued", issued["token-3"]),
+                ("reused", reused_from("ops")), ("verified", verified_from("ops"))],
+        "skeleton": [("decoy_hit", bid_ips("decoy"))],
+    }
+    plan, _ = _current() if B is not None else ({}, None)
+    on = (plan or {}).get("on") or {}
+    chains = [{"key": g, "on": bool(on.get(g, True)),
+               "steps": [{"key": k, "sources": len(s)} for k, s in st]} for g, st in steps.items()]
+
+    # ④ 출처마다 지금(또는 마지막) 사건: IP나 이어진 IP가 같은 사건 중 가장 최근
+    src_ips = sorted(active)
+    inc = {}
+    if src_ips:
+        cur.execute("""
+            SELECT s.ip, x.id, x.actor, x.stage, x.severity, x.closed
+            FROM unnest(%(ips)s::inet[]) AS u(addr) CROSS JOIN LATERAL (SELECT host(u.addr) AS ip) s
+            JOIN LATERAL (SELECT * FROM incidents i WHERE i.ip = u.addr OR u.addr = ANY(i.linked_ips)
+                          ORDER BY i.last_seen DESC LIMIT 1) x ON true""", {"ips": src_ips})
+        inc = {r.pop("ip"): r for r in cur.fetchall()}
+
+    # 미끼별 (한 번도 안 걸린 미끼도 0으로)
+    baits = []
+    for bid, g in BAIT_GROUP.items():
+        mine = [r for r in rows if r["bid"] == bid]
+        who = {r["ip"] for r in mine}
+        actors = {}
+        if bid not in PASSIVE:
+            for ip in who:
+                a = inc.get(ip, {}).get("actor", "none")
+                actors[a] = actors.get(a, 0) + 1
+        baits.append({"bait_id": bid, "group": g, "on": bool(on.get(g, True)), "passive": bid in PASSIVE,
+                      "hits": sum(r["n"] for r in mine), "sources": len(who),
+                      "last_seen": max((r["last_seen"] for r in mine), default=None), "actors": actors})
+
+    # 걸린 출처: 어디까지 왔나 → 마지막 시각 순
+    items = []
+    for ip in src_ips:
+        mine = [r for r in rows if r["ip"] == ip and r["bid"] not in PASSIVE]
+        level = "verified" if ip in ver_ips else "reused" if ip in reused else "issued" if ip in took else "hit"
+        times = [r["last_seen"] for r in mine] + [v["last_seen"] for v in verified if v["ip"] == ip]
+        firsts = [r["first_seen"] for r in mine]
+        items.append({"ip": ip, "level": level, "hits": sum(r["n"] for r in mine),
+                      "baits": sorted({r["bid"] for r in mine}),
+                      "first_seen": min(firsts) if firsts else None, "last_seen": max(times) if times else None,
+                      "incident": inc.get(ip)})
+    items.sort(key=lambda x: (LEVELS[x["level"]], x["last_seen"] or start), reverse=True)
+    return {
+        "range": rng, "now": now, "since": start,
+        "summary": {"touched": len(active), "took": len(took), "reused": len(reused), "verified": len(ver_ips)},
+        "chains": chains, "baits": baits,
+        "sources": {"items": items[:100], "total": len(items)},
+    }
+
+
+@router.get("/api/decoys/status")
+def get_status(rng: StatusRange = Query("1h", alias="range"), conn=Depends(get_conn)):
+    return _status(conn.cursor(), rng)

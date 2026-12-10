@@ -1,5 +1,5 @@
 import type { DashboardData, Hits, Range, Storyline } from "./dashboard/types";
-import type { DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyPathList, Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
+import type { DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyStatus, DecoyPathList, Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
 import { apiParams, type ListQuery } from "./listQuery";
 import * as mock from "./mock";
 
@@ -90,4 +90,10 @@ export function applyDecoyConfig(on: Record<DecoyGroupKey, boolean>, rename: boo
     headers: { "Content-Type": "application/json", "X-Xetra-Action": "apply-decoys" },
     body: JSON.stringify({ on, rename }),
   });
+}
+
+// 미끼 현황 (Decoys 화면 "현황" 탭): 기간 안에 미끼에 닿은 출처, 미끼 줄기별 단계, 미끼별, 걸린 출처
+export function getDecoyStatus(range: Range): Promise<DecoyStatus> {
+  if (mock.isMock) return fake(() => mock.mockDecoyStatus(range));
+  return req(`/api/decoys/status?range=${range}`);
 }

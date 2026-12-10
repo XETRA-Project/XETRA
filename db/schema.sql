@@ -42,6 +42,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_logs_request_id ON logs (request_id) WHERE 
 CREATE INDEX IF NOT EXISTS ix_logs_ip_time ON logs (ip, time);
 CREATE INDEX IF NOT EXISTS ix_logs_time ON logs (time);
 CREATE INDEX IF NOT EXISTS ix_logs_source ON logs (source);
+-- 미끼 표시가 있는 줄 (화면 Decoys 현황, api/decoys.py). 첫 화면·robots.txt 응답도 들어감
+CREATE INDEX IF NOT EXISTS ix_logs_bait ON logs (time) WHERE COALESCE(raw->>'bait_event', '') <> '' OR decoy;
 
 -- 3. incidents: IP별 사건 (detections보다 먼저 만들어야 FK 가능)
 CREATE TABLE IF NOT EXISTS incidents (

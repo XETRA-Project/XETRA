@@ -296,6 +296,46 @@
 
 ## 5-3. Decoys 화면 (`#/decoys`)
 
+탭 두 개: **현황**(`#/decoys`, 탭 제목 `Decoys · XETRA`)과 **설정**(`#/decoys/settings`, `Decoy settings · XETRA`).
+
+### 현황 (2026-12-10)
+
+미끼에 누가 어디까지 따라왔는지 보는 화면입니다. 기간(15분·1시간·24시간·7일, 기본 24시간, 고른 값은 브라우저에 저장)과 5초마다 갱신은 상황판과 같습니다. 세는 단위는 출처(IP)입니다.
+
+- **큰 숫자 넷**: 미끼에 들어온 출처(첫 화면·robots.txt만 받은 출처는 뺌), 열쇠를 받아 간 출처, 열쇠를 다시 쓴 출처, 디코이 검증(R-094 근거가 있는 출처).
+- **미끼별 따라온 단계**: 묶음마다 단계별 출처 수. 막대는 한 색이고 길이는 그 묶음 안에서 가장 큰 단계 기준, 숫자는 글자로 직접 씀. 꺼진 묶음은 흐리게 "이 기간에 남은 기록만".
+  - robots: robots.txt 받음 → 가짜 관리 주소에 들어옴
+  - note: 숨은 메모가 든 첫 화면 받음(사람 포함) → 메모 속 진단 주소 → 진단 주소에서 열쇠 받음 → 열쇠를 다시 씀 → 디코이 검증
+  - config: 설정 파일 속 열쇠 받음 → 다시 씀 → 디코이 검증
+  - ops: 직원 공지 주소에 들어옴 → 역할 머리글을 위조해 열쇠 받음 → 다시 씀 → 디코이 검증
+  - skeleton: 뼈대 디코이 경로에 들어옴
+  - 단계는 출처마다 따로 셉니다. IP를 바꾸거나 열쇠를 넘겨받은 경우 "다시 씀"이 "받음"보다 클 수 있습니다.
+- **미끼별 기록**: `bait_id`마다(뼈대 디코이는 `decoy`) 걸린 횟수, 출처 수, 마지막, 걸린 출처의 판정(그 출처의 가장 최근 사건 행위자별 출처 수). 첫 화면·robots.txt는 "받기만 함". 한 번도 안 걸린 미끼도 0으로 보임.
+- **걸린 출처**: IP, 어디까지 왔나(디코이 검증 > 열쇠 다시 씀 > 열쇠 받음 > 미끼 주소), 들른 미끼, 사건의 심각도·행위자, 마지막, 사건 열기. 깊은 순 → 최근 순, 100곳까지.
+- 목업 모드: 목업 사건 목록의 IP·판정으로 만든 현황.
+
+#### `GET /api/decoys/status?range=24h`
+
+```json
+{"range": "1h", "now": "...", "since": "...",
+ "summary": {"touched": 7, "took": 4, "reused": 5, "verified": 5},
+ "chains": [{"key": "note", "on": true, "steps": [{"key": "note_served", "sources": 6}, {"key": "diag_hit", "sources": 4},
+            {"key": "issued", "sources": 2}, {"key": "reused", "sources": 2}, {"key": "verified", "sources": 2}]}, "..."],
+ "baits": [{"bait_id": "diag-1", "group": "note", "on": true, "passive": false, "hits": 6, "sources": 4,
+            "last_seen": "...", "actors": {"ai_agent": 2, "ai_suspect": 2}}, "..."],
+ "sources": {"items": [{"ip": "10.0.0.50", "level": "verified", "hits": 7, "baits": ["ops-1", "pkg-1", "token-2", "token-3"],
+                        "first_seen": "...", "last_seen": "...",
+                        "incident": {"id": 6, "actor": "ai_agent", "stage": "attempt", "severity": "critical", "closed": false}}],
+             "total": 7}}
+```
+
+- 로그의 미끼 표시(raw `bait_event`·`bait_id`·`bait_token`, [CONTRACTS.md](CONTRACTS.md) 3절)와 `logs.decoy`, 근거 `kind = decoy_verified`만 읽습니다.
+- "다시 씀"을 어느 미끼에 넣을지는 같은 기간 안 발급 로그(`token_issued`)와 열쇠 값이 같은지로 정합니다. 기간 전에 받은 열쇠를 다시 쓴 출처는 큰 숫자 "열쇠를 다시 쓴 출처"에만 들어갑니다. 디코이 검증은 근거의 `matched.issued_log_id`가 가리키는 발급 로그의 미끼로 셉니다.
+- `actors`의 `none`은 사건이 없는 출처. `actor`는 그 IP(또는 `linked_ips`에 그 IP가 있는) 가장 최근 사건의 것.
+- 색인 `ix_logs_bait`(미끼 표시가 있는 줄만, `db/schema.sql`)를 씁니다.
+
+### 설정
+
 미끼를 묶음별로 켜고 끄고, 미끼 이름을 다시 뽑아 **바로 적용**하는 화면입니다. 정해진 날: 2026-12-10(사용자가 "화면에서 바로 적용", 새 메뉴 Decoys를 고름). 미끼 묶음과 이름은 [DECOY_SETUP.md](DECOY_SETUP.md) 2·3절, 켜는 법과 동작은 8절.
 
 - **미끼 묶음** (카드): 다섯 묶음마다 스위치, 이름, 하는 일, 켜짐/꺼짐(글자로도), 서비스를 바꾸는 정도, 찍히는 `bait_id`, 그 묶음이 쓰는 지금 주소. 바꾼 묶음은 "켬으로 바꿈/끔으로 바꿈"과 옅은 바탕으로 표시합니다.
@@ -309,7 +349,7 @@
 - 목업 모드: 화면에서 바꿀 수 있는 상태로 보이고, 적용하면 목업 값만 바뀝니다(서버에 보내지 않음).
 - 로그인이 아직 없습니다(6절). 화면에 닿을 수 있는 사람은 누구나 미끼를 끌 수 있으므로, 접속을 제한한 곳에서만 켭니다. 로그인이 생기면 기록의 "요청한 곳"을 사용자로 바꿉니다.
 
-### `GET /api/decoys/config`
+#### `GET /api/decoys/config`
 
 ```json
 {"control": true, "control_note": "", "source": "applied",
@@ -323,7 +363,7 @@
 - `control`: 화면에서 바꿀 수 있나. 못 하면 `control_note`에 이유. `source`: `applied`(미끼 설정 폴더의 `bait.json`) / `default`(찾지 못해 저장소 기본값).
 - `names`는 미끼 계획서의 `names` 그대로입니다(설치마다의 비밀).
 
-### `POST /api/decoys/config`
+#### `POST /api/decoys/config`
 
 ```json
 {"on": {"robots": false, "note": true, "config": true, "ops": true, "skeleton": true}, "rename": false}
