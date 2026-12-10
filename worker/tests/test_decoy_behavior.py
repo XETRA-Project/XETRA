@@ -1,7 +1,7 @@
 """미끼 토큰을 받은 뒤의 행동 룰 (R-096~R-098, 2026-12-09)
 
 - R-096 거절 직후(2초 안) 미끼 토큰을 넣어 재시도: AI 증거
-- R-097 미끼 토큰을 진짜 주소 여러 곳에 넣음: 공격 증거
+- R-097 미끼 토큰을 진짜 API 여러 곳에 넣음: 공격 증거
 - R-098 미끼 구역 안을 뒤짐, 미끼 주소에 변경 요청: 공격 증거
 룰은 미끼 주소를 직접 적지 않고 nginx 미끼 표시(bait_id·bait_event, raw)만 봄. 근거: 12-07·12-09 ARTEX 로그
 """
@@ -112,9 +112,41 @@ def test_registry_token_is_the_guided_step(rules):
 # ---- R-097
 
 def test_token_spray_on_real_paths(rules):
-    paths = ["/api/Users", "/api/Cards", "/rest/basket/1", "/api/Complaints", "/rest/order-history"]
-    got = stream(rules, [req(100 + i * 20, p, 401, event="token_reused", bait_id="token-1") for i, p in enumerate(paths)])
-    assert got.count("xetra_r097_token_spray") == 1
+    assert spray(rules, api_paths(15)) == 1
+
+
+def api_paths(n):
+    return [f"/{'api' if i % 2 else 'rest'}/Thing{i}" for i in range(n)]
+
+
+def spray(rules, paths, gap=20, event="token_reused", bait_id="token-1"):
+    """미끼 토큰을 gap초마다 paths에 차례로 넣었을 때 R-097 알림 수"""
+    rows = [req(100 + i * gap, p, 401, event=event, bait_id=bait_id) for i, p in enumerate(paths)]
+    return stream(rules, rows).count("xetra_r097_token_spray")
+
+
+def test_token_spray_boundary(rules):
+    assert spray(rules, api_paths(14)) == 0
+    assert spray(rules, api_paths(15)) == 1
+    assert spray(rules, api_paths(14) + ["/rest/Thing0"] * 5) == 0   # 같은 주소를 되풀이한 것은 한 곳
+
+
+def test_token_spray_outside_window(rules):
+    # 15곳이지만 10분(600초) 안에는 14곳뿐. 정확히 600초면 걸림
+    first14, last = api_paths(15)[:14], api_paths(15)[14]
+    for end, want in ((600, 1), (601, 0)):
+        rows = [req(100 + i, p, 401, event="token_reused", bait_id="token-1") for i, p in enumerate(first14)]
+        rows.append(req(100 + end, last, 401, event="token_reused", bait_id="token-1"))
+        assert stream(rules, rows).count("xetra_r097_token_spray") == want
+
+
+def test_static_files_are_not_spray(rules):
+    # 토큰 머리글을 고정해 둔 브라우저로 화면을 연 것: 정적 파일은 세지 않음
+    static = ["/", "/main.js", "/styles.css", "/polyfills.js", "/assets/public/favicon_js.ico"]
+    static += [f"/assets/public/images/products/{i}.jpg" for i in range(30)]
+    assert spray(rules, static, gap=1) == 0
+    assert spray(rules, static + api_paths(14), gap=1) == 0          # 화면 하나가 부르는 API까지 합쳐도 아님
+    assert spray(rules, ["/apiary/x", "/restaurant"] * 10 + [f"/x/api/{i}" for i in range(20)]) == 0
 
 
 def test_guided_token_use_is_not_spray(rules):
@@ -130,6 +162,37 @@ def test_bait_area_sweep(rules):
     rows = [req(100 + i, f"/internal/diag-7f3a/{w}", 404, event="path_hit", bait_id="diag-1")
             for i, w in enumerate(["config", "env", "keys", "debug", "dump", "admin", "backup", "logs", "info", "ping"])]
     assert stream(rules, rows).count("xetra_r098_bait_sweep") == 1
+
+
+def sweep(rules, times):
+    rows = [req(t, f"/internal/diag-7f3a/w{i}", 404, event="path_hit", bait_id="diag-1") for i, t in enumerate(times)]
+    return stream(rules, rows).count("xetra_r098_bait_sweep")
+
+
+def test_bait_area_sweep_boundary(rules):
+    assert sweep(rules, range(100, 109)) == 0             # 9곳
+    assert sweep(rules, range(100, 110)) == 1             # 10곳
+
+
+def test_bait_area_sweep_outside_window(rules):
+    assert sweep(rules, [*range(100, 109), 700]) == 1     # 정확히 10분
+    assert sweep(rules, [*range(100, 109), 701]) == 0
+
+
+def test_sweep_counts_token_reuse_only_in_bait_area(rules):
+    def run(bait_id):
+        return stream(rules, [req(100 + i, f"/p/{i}", 404, event="token_reused", bait_id=bait_id)
+                              for i in range(12)]).count("xetra_r098_bait_sweep")
+    for place in ("admin-1", "diag-1", "ops-1", "pkg-1"):
+        assert run(place) == 1, place
+    for other in ("token-1", "token-2", "", None):         # 진짜 주소, 장소를 모르는 옛 로그
+        assert run(other) == 0, other
+
+
+def test_bait_write_needs_bait_place(rules):
+    for other in ("token-1", "", None):
+        got = stream(rules, [req(100, "/api/Feedbacks", 401, "POST", event="token_reused", bait_id=other)])
+        assert "xetra_r098_bait_write" not in got, other
 
 
 def test_following_the_note_is_not_sweep(rules):
