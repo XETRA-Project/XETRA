@@ -32,6 +32,8 @@ DEFAULT_CONFIG = {
     "ai_suspect_min_rules": 2,
     "success_rules": ["xetra_r040_bypass", "xetra_r060_self_correct", "xetra_r051_privileged_write"],
     "scanner_rules": ["xetra_r072_recon_ua"],
+    # 2단계 판정의 2차 조건(공격 행동)으로 치지 않는 룰: 미끼 토큰·미끼 구역을 다시 건드린 것이라 디코이 검증과 같은 행동을 두 번 세게 됨
+    "support_rules": ["xetra_r097_token_spray", "xetra_r098_bait_sweep", "xetra_r098_bait_write"],
 }
 
 
@@ -61,6 +63,7 @@ def load_config(path=None) -> dict:
     cfg["ai_suspect_min_rules"] = int(cfg["ai_suspect_min_rules"])
     cfg["success_rules"] = frozenset(cfg["success_rules"] or [])
     cfg["scanner_rules"] = frozenset(cfg["scanner_rules"] or [])
+    cfg["support_rules"] = frozenset(cfg["support_rules"] or [])
     return cfg
 
 
@@ -128,10 +131,18 @@ def ai_rules(evs: list) -> set:
     return out
 
 
-def attack_behavior(evs: list) -> bool:
+def support_only(e, cfg) -> bool:
+    """보강 룰(support_rules)에서만 나온 근거인가. 점수·진행 단계·판정 이유에는 그대로 씀"""
+    return bool(e.rule_ids) and set(e.rule_ids) <= cfg["support_rules"]
+
+
+def attack_behavior(evs: list, cfg: dict = None) -> bool:
     """2단계 판정의 2차 조건: 공격 행동 근거. 스캐너 UA 요청에서 나온 것은 뺌.
-    AI 증거 룰(공격 흐름: 차등 탐침, 거절 뒤 고쳐 재시도, 경로 열거 등) 또는 웹 공격 근거(SQLi 등)"""
-    return bool(ai_rules(evs)) or any(e.kind == "web_attack" and not e.from_scanner for e in evs)
+    AI 증거 룰(공격 흐름: 차등 탐침, 거절 뒤 고쳐 재시도, 경로 열거 등) 또는 웹 공격 근거(SQLi 등).
+    보강 룰(R-097·R-098: 미끼 토큰·미끼 구역만 건드린 것)은 공격 행동으로 치지 않음 (2026-12-10 결정)"""
+    cfg = cfg or CONFIG
+    return bool(ai_rules(evs)) or any(e.kind == "web_attack" and not e.from_scanner and not support_only(e, cfg)
+                                      for e in evs)
 
 
 def has_rhythm(evs: list) -> bool:
@@ -149,7 +160,7 @@ def actor_of(evs: list, cfg: dict = None) -> str:
     kinds = {e.kind for e in evs}
     n_ai = len(ai_rules(evs))
     if "decoy_verified" in kinds:      # R-094: 발급 기록과 일치하는 미끼 토큰 재사용 (꼬리표 "디코이 검증")
-        return "ai_agent" if attack_behavior(evs) else "ai_suspect"
+        return "ai_agent" if attack_behavior(evs, cfg) else "ai_suspect"
     if any(e.kind == "decoy" and not e.from_scanner for e in evs):   # 미끼 접촉(꼬리표 "디코이 접촉"). 스캐너 UA 요청은 뺌
         return "ai_suspect"
     if n_ai >= cfg["ai_suspect_min_rules"]:

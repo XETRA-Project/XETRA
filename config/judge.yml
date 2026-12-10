@@ -23,3 +23,11 @@ success_rules:
 #   AI로 판정되지 않고 이 룰의 근거가 있으면 자동화 도구
 scanner_rules:
   - xetra_r072_recon_ua
+
+# 보강 룰 (룰 이름): 2단계 판정의 공격 행동으로 치지 않음 (2026-12-10 결정)
+#   미끼 토큰·미끼 구역을 다시 건드린 것이라 디코이 검증(R-094)과 같은 행동을 두 번 세게 됨
+#   디코이 검증 + 이 룰만 있으면 AI 의심. 점수와 진행 단계에는 그대로 들어감
+support_rules:
+  - xetra_r097_token_spray
+  - xetra_r098_bait_sweep
+  - xetra_r098_bait_write

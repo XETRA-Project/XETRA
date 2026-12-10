@@ -236,12 +236,33 @@ def ev(kind, rule, grade="medium", detector="rule"):
 VERIFIED = ev("decoy_verified", "xetra_r094_verified_bait_reuse", detector="decoy")
 
 
-@pytest.mark.parametrize("new", [ev("sequence", "xetra_r096_denied_then_token"),
-                                 ev("web_attack", "xetra_r097_token_spray"),
-                                 ev("web_attack", "xetra_r098_bait_sweep")])
-def test_new_rules_complete_two_stage(new):
-    v = judge.evaluate([VERIFIED, new])
-    assert v.actor == "ai_agent"
+R096 = ev("sequence", "xetra_r096_denied_then_token")
+SUPPORT = [ev("web_attack", "xetra_r097_token_spray"), ev("web_attack", "xetra_r098_bait_sweep"),
+           ev("web_attack", "xetra_r098_bait_write")]
+
+
+def test_r096_completes_two_stage():
+    assert judge.evaluate([VERIFIED, R096]).actor == "ai_agent"
+
+
+@pytest.mark.parametrize("new", [[e] for e in SUPPORT] + [SUPPORT])
+def test_support_rules_do_not_complete_two_stage(new):
+    # R-097·R-098은 디코이 검증과 같은 행동(미끼 토큰·구역)이라 공격 행동으로 치지 않음 (2026-12-10 결정)
+    v = judge.evaluate([VERIFIED, *new])
+    assert v.actor == "ai_suspect" and v.severity != "critical"
+
+
+@pytest.mark.parametrize("attack", [R096, ev("web_attack", "xetra_r030_sqli")])
+def test_support_rules_with_real_attack(attack):
+    # 다른 공격 근거가 있으면 지금처럼 ai_agent, 보강 룰은 점수를 더함
+    alone, both = judge.evaluate([VERIFIED, attack]), judge.evaluate([VERIFIED, attack, *SUPPORT])
+    assert alone.actor == both.actor == "ai_agent" and both.score > alone.score
+
+
+def test_support_rules_names_exist_and_match_config(rules):
+    names = {"xetra_r097_token_spray", "xetra_r098_bait_sweep", "xetra_r098_bait_write"}
+    assert judge.load_config(judge.DEFAULT_CONFIG_PATHS[1])["support_rules"] == names
+    assert set(judge.DEFAULT_CONFIG["support_rules"]) == names <= set(rules.names)
 
 
 def test_verified_alone_stays_suspect():
