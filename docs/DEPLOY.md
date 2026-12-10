@@ -31,6 +31,8 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 
 예시는 로컬 시연용 `nginx/nginx.conf`. 테스트베드(`nginx/testbed/default.conf`)는 서버 배포 방식에 맞춰 한 파일로 둡니다.
 
+세 파일은 미끼 설정 도구(`tools/bait/bait.py`)가 미끼 계획서로 만듭니다. 미끼를 켜고 끄거나 주소·가짜 값을 설치마다 무작위로 정할 때 씁니다([DECOY_SETUP.md](DECOY_SETUP.md)). 저장소의 세 파일은 기본 계획서(`config/bait.default.json`)로 만든 것입니다.
+
 저장소의 `docker-compose.yml`은 로컬 시연용이라 대상 앱(Juice Shop)과 nginx까지 같이 띄웁니다. 실제 웹서버에 붙일 때는 **XETRA 쪽(db, worker, api, frontend)만** 띄웁니다.
 
 ## 2. 설정 항목
@@ -43,6 +45,8 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | `LOG_FILE` | 그 폴더 안의 접근 로그 파일 이름 | `access.jsonl` | 그대로 | `.env` |
 | `CLIENT_IP_FIELD` | 접속자 IP로 쓸 로그 칸 (`ip`, `peer_ip`, `forwarded_ip`, `cf_connecting_ip` 등). 값이 IP가 아니면 `peer_ip` | `forwarded_ip` | `ip` (4-1 참고) | `.env` |
 | `DECOY_PATH` | 토큰 디코이 경로 (IP를 바꾼 AI를 이어 붙이는 데 씀). 화면은 **빌드할 때** 이 값을 넣음 | `/api/internal/v3-k9x2/` | 없음 (4-5 참고) | `.env`, nginx 설정 |
+| 미끼 계획서 | 켤 미끼, 미끼 주소·가짜 값 (`tools/bait/bait.py plan`, [DECOY_SETUP.md](DECOY_SETUP.md)). 적용하면 XETRA nginx 폴더에 `bait.json`으로 남음 | `config/bait.default.json` (다섯 묶음 모두 켬) | 그대로 (테스트베드는 아직 도구로 만들지 않음) | `config/bait.json` (커밋 금지) |
+| `XETRA_NGINX_DIR` | 로컬 시연 compose에서 nginx에 붙일 미끼 설정 폴더 | `./nginx/xetra` | 쓰지 않음 | `.env` |
 | `drop_paths`, `drop_ips` | 수집 단계에서 버릴 노이즈 (모니터링 서버 등). 헬스체크는 여기 넣지 않아도 노이즈 규칙이 버림 (CONTRACTS.md 2절) | `/health`, `/ping` | 그대로 | `CONFIG_DIR`의 `collect_rules.yml` |
 | `internal_ips` | 서버 내부로 믿는 접속 주소(`peer_ip`) 대역. 헬스체크 판별에 씀 | `127.0.0.0/8`, `172.16.0.0/12` | 그대로 | `CONFIG_DIR`의 `collect_rules.yml` |
 | `CONFIG_DIR` | 수집 룰 파일이 있는 폴더 (`docker-compose.attach.yml`) | `./config` | `/opt/xetra/server-config` | `.env` |
@@ -99,7 +103,7 @@ XETRA 본체 ───┼─ Linux          : .deb / .rpm    (systemd 서비스)
 |---|---|
 | 1. 환경 점검 | 관리자 권한, 디스크, 포트. 웹서버 종류(nginx, Apache, IIS)와 로그 파일 위치 자동 탐색 |
 | 2. 로그 확인 | 로그 몇 줄을 읽어 형식 판별, 접속자 IP로 쓸 칸 선택 (앞단 CDN·프록시 여부에 따라) |
-| 3. 미끼 설정 | 켤 디코이 선택(HTML 주석 속 숨긴 경로, robots.txt 금지 경로, 미끼 토큰). 경로 이름은 **설치마다 무작위** (고정이면 공격 도구가 외워서 피함) |
+| 3. 미끼 설정 | 켤 디코이 선택(HTML 주석 속 숨긴 경로, robots.txt 금지 경로, 미끼 토큰). 경로 이름은 **설치마다 무작위** (고정이면 공격 도구가 외워서 피함). 도구는 만들어 둠: `tools/bait/bait.py` 계획 → 점검 → 적용 → 확인 ([DECOY_SETUP.md](DECOY_SETUP.md)) |
 | 4. 웹서버에 적용 | "자동 적용"(설정 백업 → 미끼 설정 추가 → 문법 검사 → 다시 읽기, 실패하면 되돌림) 또는 "설정 조각만 보여주기" |
 | 5. 화면·접근 | 상황판 포트, 접속 허용 IP, 관리자 계정 |
 | 6. 마무리 | 서비스 시작, 시험 요청 한 번으로 로그 수집 확인, 상황판 주소 안내 |

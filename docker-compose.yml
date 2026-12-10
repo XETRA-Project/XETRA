@@ -33,7 +33,7 @@ services:
       - "8080:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/xetra:/etc/nginx/xetra:ro
+      - ${XETRA_NGINX_DIR:-./nginx/xetra}:/etc/nginx/xetra:ro   # 미끼 설정 폴더. 무작위 미끼를 쓰면 tools/bait/bait.py apply 로 만든 폴더 (docs/DECOY_SETUP.md)
       - ${LOG_DIR:-./logs}:/var/log/xetra
 
   worker:

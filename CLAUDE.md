@@ -10,6 +10,7 @@
 4. `docs/DASHBOARD.md` — 대시보드(상황판) 화면 구성과 API 응답 형식. 화면 작업은 이 문서를 따름
 5. `docs/DEPLOY.md` — 웹서버에 붙이는 방법과 환경마다 바뀌는 설정 항목. 배포·설치 작업은 이 문서를 따름
 6. `docs/SHADOW.md` — 복제 서버(선택 기능, 가짜 열쇠 든 요청 격리)와 복제 서버 설치기(`shadow/installer.py`). 복제 서버 작업은 이 문서를 따름
+7. `docs/DECOY_SETUP.md` — 미끼 켜고 끄기·설치마다 다른 미끼 이름(`tools/bait/bait.py`). `nginx/xetra/` 세 파일은 이 도구가 만든 것이라 손으로 고치지 않음
 
 ## 구조
 nginx 로그 파일 → worker(① 수집 → ② 정규화 → ③ 탐지 → ④ 판정, 1초마다) → PostgreSQL → api(FastAPI) → frontend(React)
@@ -47,5 +48,6 @@ docker compose logs -f worker
 docker compose exec db psql -U xetra -d xetra
 python tools/send_demo.py
 python3 shadow/installer.py -h   # 복제 서버 설치기 (선택 기능, docs/SHADOW.md 5절)
+python3 tools/bait/bait.py -h    # 미끼 설정 도구 (켜고 끄기, 무작위 이름, docs/DECOY_SETUP.md)
 docker compose down -v          # DB까지 초기화
 ```

@@ -238,5 +238,16 @@ class PlanCheckTest(unittest.TestCase):
         self.assertEqual(0o600, os.stat(f).st_mode & 0o777)
 
 
+
+class BaitPrefix(unittest.TestCase):
+    def test_reads_prefix_from_bait_plan(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(I.bait_prefix(d), "xtr_hny_")            # 계획서가 없으면 기본값
+            with open(os.path.join(d, "bait.json"), "w") as f:
+                json.dump({"names": {"token_prefix": "svc_"}}, f)
+            self.assertEqual(I.bait_prefix(d), "svc_")
+        self.assertEqual(I.bait_prefix(None), "xtr_hny_")
+
 if __name__ == "__main__":
     unittest.main()
