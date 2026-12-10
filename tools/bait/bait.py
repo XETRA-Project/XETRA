@@ -9,6 +9,7 @@
   render  계획서로 nginx 설정 3개를 폴더에 씀 (서비스 nginx는 건드리지 않음)
   apply   XETRA nginx 폴더의 설정 3개를 바꾸고, nginx 컨테이너가 있으면 문법 검사 → 다시 읽기. 실패하면 되돌림
   verify  돌고 있는 서비스에 요청을 보내 켠 미끼는 응답하고 끈 미끼는 없는지 확인 (--log 를 주면 미끼 표시까지)
+          주의: 역할 머리글 위조·토큰 재사용을 실제로 보내므로 XETRA에 AI 에이전트 사건과 알림이 생길 수 있음
   rename  손으로 쓴 nginx 설정(테스트베드 한 파일 등)의 미끼 이름만 다른 계획서 이름으로 바꿈 (켜고 끄기는 못 함)
 
 예:
@@ -957,8 +958,13 @@ def log_marks(path, run_id):
     return marks
 
 
+VERIFY_WARNING = ("주의: 역할 머리글 위조와 미끼 토큰 재사용을 실제로 보냅니다. XETRA가 붙어 있으면 이 컴퓨터 IP로 "
+                  "AI 에이전트(긴급) 사건과 알림이 생길 수 있습니다")
+
+
 def cmd_verify(a):
     p = load(a.plan)
+    print("[확인] %s" % VERIFY_WARNING, file=sys.stderr)
     run_id, checks = verify_checks(p, a.url)
     print("[확인] %s (run_id %s)" % (a.url, run_id), file=sys.stderr)
     ok = True
@@ -1024,7 +1030,7 @@ def main(argv=None):
     a.add_argument("--plan", required=True)
     a.add_argument("--dir", required=True, help="서비스 nginx의 /etc/nginx/xetra 에 붙은 폴더")
     a.add_argument("--nginx", help="서비스 nginx 컨테이너 이름 (주면 nginx -t 후 다시 읽음)")
-    a = sub.add_parser("verify", help="돌고 있는 서비스로 확인")
+    a = sub.add_parser("verify", help="돌고 있는 서비스로 확인 (XETRA에 사건·알림이 생길 수 있음)", description=VERIFY_WARNING)
     a.add_argument("--plan", required=True)
     a.add_argument("--url", required=True)
     a.add_argument("--log", help="XETRA 접근 로그 (미끼 표시까지 확인)")

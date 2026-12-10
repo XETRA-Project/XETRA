@@ -261,6 +261,22 @@ class Rename(unittest.TestCase):
         self.assertEqual(text, "/internal/pkg/a /internal/ops/b")
 
 
+class Verify(unittest.TestCase):
+    def test_warns_before_sending(self):
+        import contextlib
+        import io
+        err = io.StringIO()
+
+        def send(*_):
+            self.assertIn("사건과 알림", err.getvalue())    # 요청을 보내기 전에 이미 알림
+            return "run", []
+        with tempfile.TemporaryDirectory() as d:
+            plan = os.path.join(d, "plan.json")
+            B.save(B.make_plan(), plan)
+            with mock.patch.object(B, "verify_checks", send), contextlib.redirect_stderr(err):
+                self.assertEqual(B.main(["verify", "--plan", plan, "--url", "http://x"]), 0)
+
+
 class Apply(unittest.TestCase):
     def test_apply_without_nginx_writes_and_backs_up(self):
         with tempfile.TemporaryDirectory() as d:

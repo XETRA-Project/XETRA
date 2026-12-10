@@ -63,6 +63,7 @@ python3 tools/bait/bait.py apply --plan config/bait.json --dir <XETRA nginx 폴�
 python3 tools/bait/bait.py verify --plan config/bait.json --url <서비스 주소> --log <XETRA 접근 로그>
 ```
 
+- **`verify` 주의**: 역할 머리글 위조(R-095)와 미끼 토큰 재사용(R-094)을 실제로 보냅니다. XETRA가 붙은 서비스에서 실행하면 **실행한 컴퓨터의 IP로 AI 에이전트(긴급) 사건과 디스코드 알림이 생길 수 있습니다.** 미리 알리고 실행하고, 사건이 생기면 출력된 `run_id`(`xetra-bait-verify-…`, 로그의 `run_id` 칸)와 User-Agent `xetra-bait-verify`로 확인 요청인지 가려냅니다.
 - 이미 쓰던 계획서에서 켜고 끄기만 바꿀 때: `plan --base config/bait.json --off ops --out config/bait.json` (이름은 그대로).
 - 적용하면 XETRA nginx 폴더에 지금 계획서 `bait.json`이 남습니다(주인만 읽음). 확인·복제 서버 설치기(열쇠 앞 글자)·나중의 대시보드 "미끼 현황"이 읽습니다.
 - `skeleton_path`가 바뀌면 `.env`의 `DECOY_PATH`를 같은 값으로 바꾸고 worker와 화면을 다시 시작합니다. `check --env-file .env`가 알려 줍니다.
