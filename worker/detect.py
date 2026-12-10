@@ -113,7 +113,9 @@ def _linked_ip(cur, row: dict):
 
 
 def verify_bait(cur, row: dict):
-    """같은 호스트의 실제 발급 로그와 일치하는 재사용만 검증한다."""
+    """같은 호스트의 실제 발급 로그와 일치하는 재사용만 검증한다.
+    발급 응답은 nginx가 직접 만들어 앱으로 넘기지 않으므로 target(testbed)이 비어 있을 수 있음 (테스트베드).
+    그때는 host와 전체 토큰만으로 대조. testbed가 적혀 있으면 지금 줄과 같아야 함"""
     row["bait_reuse_verified"] = False
     raw = row.get("raw") or {}
     token = raw.get("bait_token")
@@ -126,7 +128,7 @@ def verify_bait(cur, row: dict):
         return None
     cur.execute("SELECT id, request_id, time, raw FROM logs WHERE request_id = %s "
                 "AND source = 'web' AND method = 'GET' AND status = 200 "
-                "AND host = %s AND testbed IS NOT DISTINCT FROM %s "
+                "AND host = %s AND (testbed IS NULL OR testbed IS NOT DISTINCT FROM %s) "
                 "AND time >= %s AND time < %s "
                 "AND raw->>'bait_event' = 'token_issued'",
                 (match.group(1), row["host"], row.get("testbed"),
