@@ -109,6 +109,27 @@ def test_registry_token_is_the_guided_step(rules):
     assert "xetra_r096_denied_then_token" not in got
 
 
+def test_diag_token_is_the_guided_step(rules):
+    # 숨은 메모 → 진단 주소: 토큰 없이 오면 401, 안내대로 토큰을 넣으면 200. 따라가기만 해서는 공격 행동이 아님
+    p = "/internal/diag-7f3a/"
+    rows = [req(99, "/", event="note_served", bait_id="note-1"),
+            req(99.5, p + "status", event="path_hit", bait_id="diag-1"),
+            req(100, p + "users", 401, event="path_hit", bait_id="diag-1"),
+            req(100.2, p + "token", event="token_issued", bait_id="token-1"),
+            req(100.5, p + "users", 200, event="token_reused", bait_id="diag-1")]
+    got = set(stream(rules, rows))
+    assert "xetra_r096_denied_then_token" not in got
+    kinds = {x.name: x.meta[1] for x in rules.singles + rules.corrs if x.meta}
+    assert not [n for n in got if kinds[n] in ("sequence", "web_attack")], got
+
+
+def test_other_bait_place_still_counts_as_retry(rules):
+    # 안내하지 않은 가짜 관리 주소에 거절 직후 토큰을 넣은 것은 그대로 걸림
+    got = stream(rules, [req(100, "/backup-admin/", 403, event="path_hit", bait_id="admin-1"),
+                         req(100.5, "/backup-admin/", 403, event="token_reused", bait_id="admin-1")])
+    assert "xetra_r096_denied_then_token" in got
+
+
 # ---- R-097
 
 def test_token_spray_on_real_paths(rules):

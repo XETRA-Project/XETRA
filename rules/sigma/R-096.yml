@@ -28,7 +28,7 @@ title: 미끼 토큰을 넣은 요청 (재료)
 name: xetra_r096_token_retry
 id: 4483bd18-ecf2-50d7-87e4-21471b447e30
 status: experimental
-description: '요청에 미끼 토큰이 들어 있음 (nginx가 bait_event=token_reused로 남김). D-11 패키지 저장소(bait_id pkg-1)는 공지가 토큰을 넣으라고 안내한 곳이라 뺌. 직접 작성 / 거절 직후 미끼 토큰 재시도(R-096)의 재료'
+description: '요청에 미끼 토큰이 들어 있음 (nginx가 bait_event=token_reused로 남김). D-11 패키지 저장소(bait_id pkg-1)와 진단 주소(diag-1)는 공지·숨은 메모가 토큰을 넣으라고 안내한 곳이라 뺌 (diag-1은 2026-12-10 추가: 진단 주소가 토큰 없이 오면 401을 주게 되어, 안내만 따라가도 걸리는 것을 막음). 직접 작성 / 거절 직후 미끼 토큰 재시도(R-096)의 재료'
 author: SDW-2000
 date: 2026-12-09
 tags:
@@ -42,9 +42,9 @@ logsource: {product: xetra, category: webserver}
 detection:
   selection:
     bait_event: token_reused
-  filter_pkg:
-    bait_id: pkg-1
-  condition: selection and not filter_pkg
+  filter_guided:                 # 안내대로 토큰을 넣는 곳
+    bait_id: [pkg-1, diag-1]
+  condition: selection and not filter_guided
 falsepositives: [미끼 토큰을 받아 써 본 사람 (재료)]
 level: informational
 ---

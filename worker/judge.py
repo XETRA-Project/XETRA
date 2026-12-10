@@ -8,6 +8,7 @@
 """
 import json
 import os
+import time
 import urllib.request
 from dataclasses import dataclass
 from datetime import timedelta, timezone
@@ -390,6 +391,13 @@ def judge(conn) -> tuple:
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
 SEV_NAME = {"critical": "긴급", "high": "높음", "medium": "보통", "low": "낮음", "info": "정보"}
 STAGE_NAME = {"recon": "탐색", "attempt": "공격 시도", "success_suspected": "성공 의심"}
+ALERT_TIMEOUT = 3          # 디스코드 한 번 보내기 제한 시간(초)
+ALERT_MAX_PER_RUN = 5      # 한 번에 보내는 알림 수 (나머지는 다음 번에. 수집·탐지가 밀리지 않게)
+ALERT_MAX_AGE_HOURS = 24   # 이보다 오래된 판정은 보내지 않음 (웹훅을 늦게 넣어도 옛 알림이 쏟아지지 않게)
+BACKOFF_MIN, BACKOFF_MAX = 30, 600   # 전송 실패 뒤 쉬는 시간(초). 계속 실패하면 두 배씩
+_backoff = 0               # 지금 쉬는 시간. 0 = 정상
+_retry_at = 0.0            # 이 시각(time.monotonic) 전에는 보내지 않음
+_printed = set()           # 웹훅 없이 콘솔에 이미 출력한 history id
 SEV_ICON = {"critical": "🚨", "high": "⚠️"}
 
 
@@ -412,35 +420,52 @@ def _send_discord(text: str) -> bool:
     req = urllib.request.Request(DISCORD_WEBHOOK_URL, data=body, method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "XETRA-worker"})
     try:
-        with urllib.request.urlopen(req, timeout=5):
+        with urllib.request.urlopen(req, timeout=ALERT_TIMEOUT):
             return True
     except Exception as e:   # 주소 오류·네트워크 오류 무엇이든 워커가 멈추지 않게
-        print(f"[알림 오류] 디스코드 전송 실패, 다음 번에 다시 보냄: {type(e).__name__}: {e}")
+        print(f"[알림 오류] 디스코드 전송 실패, 나중에 다시 보냄: {type(e).__name__}: {e}")
         return False
 
 
 def _notify(h) -> bool:
-    """DISCORD_WEBHOOK_URL이 있으면 디스코드, 없으면 콘솔. 보냈으면 True"""
+    """DISCORD_WEBHOOK_URL이 있으면 디스코드, 없으면 콘솔. 디스코드로 보냈을 때만 True"""
     text = alert_text(h)
     print("[알림] " + text.replace("\n", " | "))
     if not DISCORD_WEBHOOK_URL:
-        return True
+        return False
     return _send_discord(text)
 
 
 def send_alerts(conn) -> int:
-    """alerted_at이 빈 history 줄 중 알림 조건에 맞는 것을 보내고 alerted_at 채우기"""
+    """alerted_at이 빈 history 줄 중 알림 조건에 맞는 것을 보내고 alerted_at 채우기.
+    - 웹훅이 없으면 콘솔에 한 번만 출력하고 alerted_at은 비워 둠 (보낸 것으로 치지 않음)
+    - 하나라도 실패하면 바로 멈추고 쉼: 인터넷이 막힌 서버에서 알림 때문에 수집·탐지가 멈추지 않게"""
+    global _backoff, _retry_at
+    if time.monotonic() < _retry_at:
+        return 0
     sent = 0
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             "SELECT h.*, i.ip FROM incident_history h JOIN incidents i ON i.id = h.incident_id "
-            "WHERE h.alerted_at IS NULL AND h.severity IN ('high', 'critical') ORDER BY h.id")
+            "WHERE h.alerted_at IS NULL AND h.severity IN ('high', 'critical') "
+            "AND h.time >= now() - make_interval(hours => %s) ORDER BY h.id", (ALERT_MAX_AGE_HOURS,))
         for h in cur.fetchall():
             prev = (h["prev_actor"], h["prev_stage"], h["prev_severity"]) if h["prev_actor"] else None
             if not should_alert(prev, (h["actor"], h["stage"], h["severity"])):
                 continue
-            if not _notify(h):
-                continue   # 전송 실패: alerted_at을 비워 두고 다음 번에 다시 보냄
+            if not DISCORD_WEBHOOK_URL:
+                if h["id"] not in _printed:
+                    _notify(h)
+                    _printed.add(h["id"])
+                continue
+            if sent >= ALERT_MAX_PER_RUN:
+                break
+            if not _notify(h):   # 전송 실패: alerted_at을 비워 두고 쉬었다가 다시 보냄
+                _backoff = min(max(_backoff * 2, BACKOFF_MIN), BACKOFF_MAX)
+                _retry_at = time.monotonic() + _backoff
+                print(f"[알림 오류] {_backoff}초 동안 알림을 보내지 않음 (수집·탐지는 계속)")
+                break
+            _backoff = 0
             cur.execute("UPDATE incident_history SET alerted_at = now() WHERE id = %s AND alerted_at IS NULL",
                         (h["id"],))
             sent += 1

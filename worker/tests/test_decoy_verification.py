@@ -94,6 +94,16 @@ def test_issuance_query_enforces_scope_time_and_response():
         assert predicate in sql
 
 
+def test_issuance_without_testbed_is_accepted():
+    """발급 응답은 nginx가 직접 만들어 target이 빔(NULL). 진짜 API(juice-shop)에 다시 쓴 토큰도 검증돼야 함"""
+    cur = Cursor(issued())
+    row = request(testbed="juice-shop", path="/rest/basket/1", status=401)
+    assert detect.verify_bait(cur, row)["issued_log_id"] == 7
+    sql, args = cur.calls[0]
+    assert "(testbed IS NULL OR testbed IS NOT DISTINCT FROM %s)" in sql   # 비었거나 같을 때만
+    assert "juice-shop" in args
+
+
 def test_no_host_never_links_and_token_path_is_exact():
     cur = Cursor(issued())
     assert detect.verify_bait(cur, request(host=None)) is None
