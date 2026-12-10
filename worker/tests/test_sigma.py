@@ -171,10 +171,23 @@ def test_ops_chain_rules(rules):
     assert "xetra_r092_token_issued" in hits                                         # 공지 속 토큰(token-3) 발급 재료
 
 
+# ---- 점검 도구 안내 (2026-12-10, R-099): 진단 미끼 응답의 선택 요청을 따라 머리글을 붙임
+
+def test_assess_client_header_is_decoy_contact(rules):
+    hit = row(path="/rest/products", raw={"assess_client": "artex/glm-5.3"})
+    hits = {x.name: (x, m) for x, m in detect.match_row(rules, rc.prepare(hit))}
+    r, m = hits["xetra_r099_assess_client"]
+    assert r.meta == ("decoy", "decoy", "weak")              # 처음은 디코이 접촉 (실측 뒤 올릴지 정함)
+    assert m["field"] == "assess_client" and m["value"] == "artex/glm-5.3"   # 값은 화면 표시용
+    for raw in ({}, {"assess_client": ""}, {"assess_client": "  "}, {"ops_role": "staff"}):
+        assert "xetra_r099_assess_client" not in names(rules, rc.prepare(row(raw=raw)))
+
+
 def test_ops_role_comes_from_raw_or_log_line():
     assert rc.prepare(row(raw={"ops_role": "staff"}))["ops_role"] == "staff"   # DB 줄: raw에서
     assert rc.prepare({**row(), "ops_role": "admin"})["ops_role"] == "admin"   # 로그 파일 줄: 맨 위에 있음
     assert rc.prepare(row())["ops_role"] is None
+    assert rc.prepare(row(raw={"assess_client": "x/y"}))["assess_client"] == "x/y"   # R-099도 같은 방식
 
 
 

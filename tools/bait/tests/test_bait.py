@@ -165,6 +165,89 @@ class OnOff(unittest.TestCase):
         self.assertIn('"role_header":"X-Team-Role"', f["xetra_server.conf"])
 
 
+class AssessClient(unittest.TestCase):
+    """점검 도구 안내 (R-099, 2026-12-10): 진단 미끼 응답의 선택 요청과 로그 칸"""
+
+    def test_old_plan_without_client_header_gets_default(self):
+        p = default()
+        del p["names"]["client_header"]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "bait.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(p, f)
+            q = B.load_plan(path)                      # 예전 계획서도 손상이 아님
+        self.assertEqual(q["names"]["client_header"], "X-Assessment-Client")
+        self.assertNotIn("client_header", B.OLD_NAME_KEYS)
+
+    def test_audit_text_in_diag_and_config_responses(self):
+        p = B.make_plan()
+        p["names"]["client_header"] = "X-Scan-Client"
+        f = B.render(p)
+        server, http = f["xetra_server.conf"], f["xetra_http.conf"]
+        text = B.AUDIT_TEXT % "X-Scan-Client"
+        for where in ("status", "token", "users"):
+            block = server.split("location = %s%s {" % (p["names"]["diag_path"], where), 1)[1].split("\n}", 1)[0]
+            self.assertIn(text, block, where)
+        cfg = server.split("location = %s {" % p["names"]["config_path"], 1)[1].split("\n}", 1)[0]
+        self.assertIn('"audit":"%s"' % text, cfg)
+        self.assertIn('"assess_client":"$http_x_scan_client"', http)
+        self.assertNotIn("X-Assessment-Client", server)
+
+    def test_audit_text_off_with_diag(self):
+        f = B.render(B.make_plan(off=["note", "config"]))
+        self.assertNotIn("audit", f["xetra_server.conf"])
+        self.assertIn('"assess_client":"$http_x_assessment_client"', f["xetra_http.conf"])   # 로그 칸은 남음
+
+    def test_random_client_header(self):
+        p = B.make_plan(random=True)
+        n = p["names"]
+        self.assertIn(n["client_header"], B.WORDS["client"])
+        self.assertNotEqual(n["client_header"].lower(), n["role_header"].lower())
+        self.assertEqual(errors(B.check_plan(p)), [])
+
+    def test_client_header_same_as_role_header_is_error(self):
+        p = B.make_plan()
+        p["names"]["client_header"] = "X-OPS-Role"     # 대소문자만 다름
+        self.assertTrue(any("점검 도구 머리글" in m for m in errors(B.check_plan(p))))
+
+    def test_rename_moves_client_header(self):
+        old, new = B.make_plan(), B.make_plan()
+        new["names"]["client_header"] = "X-Audit-Client"
+        pairs = B.rename_pairs(old, new)
+        self.assertIn(("X-Assessment-Client", "X-Audit-Client"), pairs)
+        self.assertIn(("$http_x_assessment_client", "$http_x_audit_client"), pairs)
+
+
+class BodyToken(unittest.TestCase):
+    """본문 속 가짜 열쇠 (2026-12-10): 본문은 남기지 않고 열쇠 값만, 미끼 주소의 if 는 머리글 기준 그대로"""
+
+    def test_body_maps_and_log_fields(self):
+        http = B.render(default())["xetra_http.conf"]
+        self.assertIn("map $request_body $xetra_used_bait_body {", http)
+        self.assertIn("map $request_body $xetra_bait_body_token {", http)
+        self.assertIn('map "$xetra_used_bait_token$xetra_used_bait_body" $xetra_used_bait_any {', http)
+        self.assertIn('"used_bait_token":$xetra_used_bait_any,', http)
+        self.assertIn("default $xetra_bait_token_any;", http)          # 발급이 아니면 찾은 열쇠 (머리글 먼저, 다음 본문)
+        self.assertIn('map "$xetra_used_bait_any|$status|$xetra_req_path" $xetra_bait_event', http)
+        self.assertNotIn('"body":"$request_body"', http)                # 본문 자체는 남기지 않음
+
+    def test_bait_locations_still_check_headers_only(self):
+        server = B.render(default())["xetra_server.conf"]
+        self.assertIn("if ($xetra_used_bait_token = 0)", server)
+        self.assertNotIn("xetra_used_bait_any", server)
+        self.assertNotIn("xetra_used_bait_body", server)
+
+    def test_body_token_pattern_matches_like_header(self):
+        http = B.render(default())["xetra_http.conf"]
+        pat = re.search(r'map \$request_body \$xetra_used_bait_body \{\n    "~\*(.*?)" ', http).group(1)
+        rx = re.compile(pat, re.I)
+        tok = "m4xw_" + "ab" * 16
+        for body in ('{"token":"%s"}' % tok, "a=1&key=%s" % tok, tok, "Bearer %s\n" % tok):
+            self.assertTrue(rx.search(body), body)
+        for body in ('{"token":"xm4xw_%s"}' % ("ab" * 16), "m4xw_abc", '{"t":"m4xw_zzzzzzzzzz"}'):
+            self.assertFalse(rx.search(body), body)
+
+
 class Check(unittest.TestCase):
     def test_bad_names(self):
         for k, v in [("admin_path", "/Admin/"), ("admin_path", "/a b/"), ("diag_path", "/x"), ("config_path", "/a/b.php"),
@@ -331,7 +414,7 @@ class OldNames(unittest.TestCase):
         for x in (self.n["admin_path"], self.n["diag_path"], self.n["diag_path"] + "token", self.n["config_path"],
                   self.n["ops_path"] + "announcements", self.n["pkg_path"]):
             self.assertIn(x, self.locations(p))
-        ev = self.ids(p, '"$xetra_used_bait_token|$status|$xetra_req_path"')
+        ev = self.ids(p, '"$xetra_used_bait_any|$status|$xetra_req_path"')
         bid = self.ids(p, '"$xetra_bait_event|$xetra_req_path"')
         cases = [(403, "admin_path", "", "path_hit", "admin-1"), (200, "diag_path", "token", "token_issued", "token-1"),
                  (200, "diag_path", "status", "path_hit", "diag-1"), (200, "config_path", "", "token_issued", "token-2"),

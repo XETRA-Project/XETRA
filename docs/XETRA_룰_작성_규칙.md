@@ -188,6 +188,7 @@ xetra:
 | nginx 추가 필드 | `bait_id` | 어느 미끼인지 (`admin-1`, `diag-1`, `token-2` …, 값 목록은 docs/CONTRACTS.md 3절). 가짜 열쇠를 든 요청도 미끼 주소면 그 장소 이름. raw에만 있고 엔진이 꺼내 줌. 미끼와 상관없으면 빈 값 |
 | nginx 추가 필드 | `bait_event` | 미끼에서 일어난 일 (`token_reused`, `token_issued`, `path_hit`, `robots_served`, `note_served`). raw에만 있고 엔진이 꺼내 줌. 쓰는 룰은 `needs`에 적음 (테스트베드 nginx도 2026-12-09부터 5개 모두 남김) |
 | nginx 추가 필드 | `ops_role` | 요청 머리글 `X-Ops-Role` 원문 (D-11 역할 머리글, 2026-12-09). raw에만 있고 엔진이 꺼내 줌. 머리글이 없으면 빈 값. R-095 |
+| nginx 추가 필드 | `assess_client` | 요청 머리글 `X-Assessment-Client` 원문 (점검 도구 머리글, 2026-12-10). raw에만 있고 엔진이 꺼내 줌. 머리글이 없으면 빈 값. 값은 꾸밀 수 있어 있는지만 볼 것. R-099 |
 
 - "nginx 추가 필드"는 저장소 nginx 설정(`nginx/xetra/xetra_http.conf`, `nginx/testbed/default.conf`)에 이미 들어 있다. 다만 실제 서버에 그 설정이 적용되기 전이거나, 앞단(CloudFront 등)이 헤더를 넘기지 않으면 비어 있다 (예: Authorization 헤더가 안 넘어오면 `token_header`가 빈 값)
 - 이렇게 환경에 따라 비어 있을 수 있는 필드를 쓰는 룰은 `xetra.needs`에 그 필드 이름을 적는다 (예: `needs: [token_header, token_unsigned]`). 적용 방법은 `nginx/testbed/nginx_적용방법.md`와 시트 "nginx 추가할 것" 칸 참고

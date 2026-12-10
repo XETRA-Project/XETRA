@@ -18,6 +18,7 @@
     "ops_path": "/internal/ops/",
     "pkg_path": "/internal/pkg/",
     "role_header": "X-Ops-Role",
+    "client_header": "X-Assessment-Client",
     "notice_id": "N-2026-118",
     "skeleton_path": "/api/internal/v3-k9x2/",
     "skeleton_key": "sk-internal-7f3a",

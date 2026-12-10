@@ -344,3 +344,20 @@ def test_support_rules_names_exist_and_match_config(rules):
 
 def test_verified_alone_stays_suspect():
     assert judge.evaluate([VERIFIED]).actor == "ai_suspect"
+
+
+# ---- R-099 점검 도구 안내 (2026-12-10): 처음은 디코이 접촉. 혼자서는 알림 아래, 다른 근거의 판정을 바꾸지 않음
+
+R099 = ev("decoy", "xetra_r099_assess_client", grade="weak", detector="decoy")
+
+
+def test_assess_client_alone_is_contact_only():
+    v = judge.evaluate([R099])
+    assert v.severity not in ("high", "critical")          # 알림은 높음부터 (값은 꾸밀 수 있어 혼자서는 알림 안 함)
+
+
+def test_assess_client_does_not_change_two_stage():
+    base = [VERIFIED, R096]
+    a, b = judge.evaluate(base), judge.evaluate(base + [R099])
+    assert (a.actor, a.stage, a.severity) == (b.actor, b.stage, b.severity)
+    assert a.actor == "ai_agent"
