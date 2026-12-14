@@ -212,7 +212,7 @@ class PlanCheckTest(unittest.TestCase):
             self.assertTrue(net["internal"])
         for s in p["services"]:
             self.assertEqual(s["aliases"], c["services"][s["name"]]["networks"][p["networks"]["replica"]["name"]]["aliases"])
-        b = I.tmpl("b_http.conf", FRONT=p["front"]["name"])
+        b = I.render_b_files(p)["b_http.conf"]
         self.assertIn("server %s:80 resolve;" % p["front"]["name"], b)
 
     def test_embedded_secret_spans(self):
@@ -255,3 +255,81 @@ class BaitPrefix(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RouteTest(unittest.TestCase):
+    """복제 서버로 보내는 기준 (docs/SHADOW.md 2-6)"""
+
+    def test_default_plan_is_source(self):
+        p = make_plan(make_survey(crapi_like()))
+        self.assertEqual(p["route"], {"mode": "source", "source_var": "remote_addr", "idle_s": 900, "max_s": 10800})
+        codes = {r["code"]: r["level"] for r in I.check_plan(p)}
+        self.assertEqual(codes.get("route_source"), "warn")        # 실제 IP 설정을 운영자가 확인
+
+    def test_old_plan_is_request(self):
+        p = make_plan(make_survey(crapi_like()))
+        del p["route"]
+        self.assertEqual(I.route_of(p)["mode"], "request")
+        f = I.render_b_files(p)
+        self.assertEqual(set(f), {"b_http.conf", "b_server.conf", "b_location.conf"})
+        self.assertIn("map $uri $xetra_src_marked", f["b_http.conf"])
+        self.assertNotIn("js_", f["b_http.conf"] + f["b_server.conf"])
+
+    def test_source_files(self):
+        p = make_plan(make_survey(crapi_like()))
+        p["route"]["idle_s"], p["route"]["max_s"] = 600, 3600
+        f = I.render_b_files(p)
+        self.assertEqual(set(f), set(I.B_FILES))
+        for text in f.values():
+            self.assertNotIn("{{", text)
+        h, sv = f["b_http.conf"], f["b_server.conf"]
+        self.assertIn("js_set $xetra_src_marked xetra_src.marked;", h)
+        self.assertIn("timeout=3600s", h)
+        self.assertIn("listen 127.0.0.1:18081;", h)               # 상태 주소는 컨테이너 안에서만
+        self.assertIn('"$xetra_used_bait_token|$xetra_src_marked|$uri" $xetra_to_b', h)
+        self.assertIn("set $xetra_src_on $xetra_src_marked;", sv)   # 미끼 주소 요청에서도 먼저 계산
+        self.assertIn("proxy_set_header X-B-Key $xetra_used_bait_token;", sv)
+        self.assertEqual(json.loads(f["route.json"]), {"source_var": "remote_addr", "idle_s": 600, "max_s": 3600})
+        self.assertIn("export default { marked, status, clear }", f["b_src.js"])
+
+    def test_route_map_order(self):
+        """$xetra_to_b map: 내부 주소는 0, 열쇠 있으면 1, 표시된 출처면 1, 나머지 0 (nginx는 위에서부터 첫 일치)"""
+        import re
+        h = I.render_b_files(make_plan(make_survey(crapi_like())))["b_http.conf"]
+        body = h[h.index("$xetra_to_b {"):]
+        rules = re.findall(r'"(~[^"]+)"\s+(\d);', body[:body.index("}")])
+        def to_b(key, marked, uri):
+            v = "%s|%s|%s" % (key, marked, uri)
+            for rx, out in rules:
+                if re.search(rx[1:], v):
+                    return int(out)
+            return 0
+        self.assertEqual(to_b(1, 0, "/api/Users"), 1)
+        self.assertEqual(to_b(0, 1, "/api/Users"), 1)
+        self.assertEqual(to_b(0, 0, "/api/Users"), 0)
+        self.assertEqual(to_b(1, 1, "/__xb"), 0)
+        self.assertEqual(to_b(0, 1, "/__xb"), 0)
+
+    def test_route_check(self):
+        p = make_plan(make_survey(crapi_like()))
+        bad = copy.deepcopy(p)
+        bad["route"]["source_var"] = "remote_addr; evil"
+        bad["route"]["idle_s"] = 5
+        codes = [r["code"] for r in I.check_plan(bad) if r["level"] == "error"]
+        self.assertIn("route_source_var", codes)
+        self.assertIn("route_time", codes)
+        bad = copy.deepcopy(p)
+        bad["route"] = {"mode": "cookie"}
+        self.assertIn("route_mode", [r["code"] for r in I.check_plan(bad) if r["level"] == "error"])
+        req = make_plan(make_survey(crapi_like()))
+        req["route"] = {"mode": "request"}
+        self.assertNotIn("route_source", [r["code"] for r in I.check_plan(req)])
+
+    def test_published_url(self):
+        nc = {"NetworkSettings": {"Ports": {"8080/tcp": [{"HostIp": "10.0.0.5", "HostPort": "8080"}]}}}
+        self.assertEqual(I.published_url(nc), "http://10.0.0.5:8080")
+        nc = {"NetworkSettings": {"Ports": {"80/tcp": [{"HostIp": "0.0.0.0", "HostPort": "8081"}],
+                                            "443/tcp": [{"HostIp": "", "HostPort": "8443"}]}}}
+        self.assertEqual(I.published_url(nc), "http://127.0.0.1:8081")
+        nc = {"NetworkSettings": {"Ports": {"8080/tcp": None, "9000/tcp": None}}}
+        self.assertIsNone(I.published_url(nc))
