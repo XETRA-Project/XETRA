@@ -130,7 +130,7 @@ export default function IncidentPage({ id }: { id: number }) {
         </section>
       </div>
 
-      <IncidentStory id={id} story={story} closed={inc.closed} lastSeen={inc.last_seen} />
+      <IncidentStory id={id} story={story} closed={inc.closed} lastSeen={inc.last_seen} score={inc.score} />
       <Targets id={id} targets={inc.targets} decoyPaths={inc.decoy_paths} decoyCount={inc.decoy_path_count} />
       <Logs data={data} />
     </div>

@@ -85,7 +85,7 @@ AUTOMATION = {"web_attack", "path_burst", "404_burst", "request_burst", "repeat"
 ACTOR_RANK = {"observe": 0, "automation": 1, "ai_suspect": 2, "ai_agent": 3}
 STAGE_RANK = {"recon": 0, "attempt": 1, "success_suspected": 2}
 SEV_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
-GRADE_POINTS = {"strong": 50, "medium": 20, "weak": 5}
+GRADE_POINTS = {"strong": 50, "medium": 20, "weak": 5}   # 사건 페이지(frontend/src/incident/Story.tsx GRADE_POINTS)도 같은 값으로 근거마다 점수를 보여 줌. 바꿀 때 함께 바꿈
 GRADE_RANK = {"weak": 0, "medium": 1, "strong": 2}
 
 SEVERITY = {
