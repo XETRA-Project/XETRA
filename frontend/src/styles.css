@@ -17,13 +17,19 @@
 .legacy main {max-width: 1200px; margin: 0 auto; padding: 16px 24px 48px;}
 .legacy .card {background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px;}
 .legacy .list-head {display: flex; gap: 12px; align-items: baseline; margin: 4px 0 12px;}
-.legacy .list {padding: 12px 8px;}
+.legacy .list {--inc-cols: 56px 230px minmax(120px, 1.2fr) minmax(120px, 1fr) 230px 110px; padding: 12px 8px;}   /* 열 이름 줄과 사건 줄이 같은 칸 너비를 씀 */
 .legacy .list h2 {padding: 0 10px;}
 .legacy .empty {padding: 4px 10px; margin: 0;}
-.legacy .row {display: grid; grid-template-columns: 56px 230px minmax(120px, 1.2fr) minmax(120px, 1fr) 230px 110px; gap: 12px; align-items: center; width: 100%; padding: 10px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer;}
+.legacy .row, .legacy .row-head {display: grid; grid-template-columns: var(--inc-cols); gap: 12px; align-items: center;}
+.legacy .row {width: 100%; padding: 10px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer;}
 .legacy .row:hover {background: var(--fill-2);}
 .legacy .row.closed {opacity: .55;}
-.legacy .row > span {overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.legacy .row > span, .legacy .row-head > span {overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+/* 열 이름 줄 (docs/DASHBOARD.md 5-2절): 스크롤해도 카드 맨 위에 붙음 */
+.legacy .row-head {position: sticky; top: 0; z-index: 1; padding: 10px 10px 8px; border-top: 1px solid var(--line); background: var(--card); font-size: 12.5px; font-weight: 600; color: var(--muted);}
+.legacy .row-head .c-target {font-family: inherit; font-size: inherit;}
+.legacy .row-head + .row {border-top-color: var(--line-2);}
+.legacy .cl {position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;}   /* 값 앞 칸 이름: 넓은 화면에서는 숨김(낭독기는 읽음) */
 .legacy .c-who {font-weight: 600;}
 .legacy .c-who .num {display: inline-block; min-width: var(--num-w, 0); margin-right: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted);}   /* 사건 번호: 대시보드 열린 사건과 같은 자리(심각도 뒤) */
 .legacy .c-who .iso {display: block; width: fit-content; margin: 3px 0 0 calc(var(--num-w, 0px) + 8px);}   /* 복제 서버 N건 유도: 칸이 좁아 말줄임에 가려지지 않게 아랫줄, 사건 번호 뒤에 맞춤 */
@@ -104,7 +110,9 @@
 .legacy .buttons button.on {border-color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, var(--card)); color: var(--ink); font-weight: 600;}
 .legacy .buttons button:disabled {opacity: .6; cursor: default;}
 @media (max-width: 1279px) {   /* 왼쪽 메뉴가 생겨서 본문이 좁아짐: 1280 아래부터 줄을 접음 */
-  .legacy .row {grid-template-columns: 56px 1fr;}
+  .legacy .list {--inc-cols: 56px 1fr;}
+  .legacy .row-head {display: none;}
+  .legacy .cl {position: static; width: auto; height: auto; overflow: visible; clip: auto; margin-right: 6px; font-family: var(--font-text); font-size: 12px; font-weight: 500; color: var(--muted);}
   .legacy .row .c-target, .legacy .row .c-ev, .legacy .row .c-ip, .legacy .row .c-st {grid-column: 2;}
   .legacy .targets {grid-template-columns: 1fr;}
 }

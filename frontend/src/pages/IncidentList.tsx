@@ -21,6 +21,16 @@ const GROUPS: Record<FilterKey, { label: string; options: readonly string[]; nam
   status: { label: "대응 상태", options: STATUS_LIST, names: STATUS_NAME },
 };
 
+// 열 이름 (docs/DASHBOARD.md 5-2절). 넓은 화면은 목록 위 한 줄(스크롤해도 위에 붙음), 줄이 접히는 화면은 값 앞 작은 이름.
+// 화면 낭독기는 줄마다 칸 이름을 숨은 글자로 읽음 (줄이 단추라 표 구조가 없음)
+const COLS = {
+  sev: "심각도", who: "사건 · 행위자 · 진행 단계", target: "대상 경로", ev: "핵심 근거", ip: "IP · 마지막 활동", st: "대응 상태",
+} as const;
+type Col = keyof typeof COLS;
+const COL_KEYS = Object.keys(COLS) as Col[];
+const Hidden = ({ c }: { c: Col }) => <span className="sr-only">{COLS[c]} </span>;
+const Shown = ({ c }: { c: Col }) => <span className="cl">{COLS[c]} </span>;   // 접힌 화면에서만 보임
+
 const isListHash = (h: string) => /^#\/incidents(\?|$)/.test(h);
 
 export default function IncidentList({ onOpen }: { onOpen: (id: number) => void }) {
@@ -158,33 +168,39 @@ export default function IncidentList({ onOpen }: { onOpen: (id: number) => void 
             ? <p className="fempty">조건에 맞는 사건이 없습니다. <button type="button" className="flink" onClick={clearAll}>조건 모두 지우기</button></p>
             : <p className="fempty">아직 사건이 없습니다.</p>
         )}
+        {data && data.items.length > 0 && (
+          <div className="row-head" aria-hidden="true">{COL_KEYS.map((c) => <span key={c} className={`c-${c}`}>{COLS[c]}</span>)}</div>
+        )}
         {data?.items.map((i) => <Row key={i.id} inc={i} now={now} onOpen={onOpen} />)}
       </section>
     </>
   );
 }
 
-// 한 줄: [심각도] #번호 행위자 · 진행 단계 | 대상 | 핵심 근거 1~2개 | IP · 상대 시간
+// 한 줄: [심각도] #번호 행위자 · 진행 단계 | 대상 | 핵심 근거 1~2개 | IP · 상대 시간 (열 이름은 COLS)
 function Row({ inc, now, onOpen }: { inc: Incident; now: number; onOpen: (id: number) => void }) {
   const { attacked, decoy } = splitTargets(inc.targets, inc.decoy_paths);
   const decoyCount = Math.max(inc.decoy_path_count ?? 0, decoy.length);   // targets 밖 미끼 주소까지 (docs/DASHBOARD.md 3절)
   const shown = attacked.slice(0, 2).join(", ");
   return (
     <button className={`row${inc.closed ? " closed" : ""}`} onClick={() => onOpen(inc.id)}>
-      <span className="c-sev"><SeverityBadge severity={inc.severity} /></span>
-      <span className="c-who"><span className="num">#{inc.id}</span>{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}{inc.isolated && <IsolatedBadge n={inc.shadow_hits} total={inc.hits} />}</span>
+      <span className="c-sev"><Hidden c="sev" /><SeverityBadge severity={inc.severity} /></span>
+      <span className="c-who"><Hidden c="who" /><span className="num">#{inc.id}</span>{ACTOR_NAME[inc.actor]} · {STAGE_NAME[inc.stage]}{inc.isolated && <IsolatedBadge n={inc.shadow_hits} total={inc.hits} />}</span>
       <span className="c-target">
+        <Shown c="target" />
         {shown || (decoyCount ? "" : "-")}
         {attacked.length > 2 && <span className="muted"> 외 {attacked.length - 2}</span>}
         {decoyCount > 0 && <DecoyChip count={decoyCount} />}
       </span>
-      <span className="c-ev">{inc.top_evidence.join(", ") || "-"}</span>
+      <span className="c-ev"><Shown c="ev" />{inc.top_evidence.join(", ") || "-"}</span>
       <span className="c-ip">
+        <Hidden c="ip" />
         {inc.ip}
         {inc.linked_ips.length > 0 && <span className="muted"> +{inc.linked_ips.join(", ")}</span>}
         <span className="muted"> · {relTime(inc.last_seen, now)}</span>
       </span>
       <span className="c-st">
+        <Hidden c="st" />
         <StatusBadge status={inc.status} />
         {inc.closed && <span className="chip">닫힘</span>}
       </span>
