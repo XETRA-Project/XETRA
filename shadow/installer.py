@@ -54,6 +54,13 @@ IGNORE_UPSTREAM_PREFIX = "xetra_"
 NGINX_MIN = (1, 27, 3)                 # upstream 의 server ... resolve (shadow/templates/b_http.conf)
 MAX_HEADER_SLOTS = 4                   # shadow/front/front.js 의 header0~3
 RESERVED_HEADERS = ("host", "cookie", "connection", "upgrade", "x-forwarded-for")      # XETRA가 만든 upstream (복제 서버 쪽으로 넘기는 것)
+# 복제 서버로 보내는 기준 (계획서 route 칸, docs/SHADOW.md 2-6)
+#   request: 가짜 열쇠를 든 요청만 (route 칸이 없는 예전 계획서도 이것)
+#   source : 열쇠를 머리글·쿠키에 넣어 쓴 출처(source_var 값)의 다음 요청까지. idle_s 동안 요청이 없거나
+#            마지막 열쇠 사용 뒤 max_s가 지나면 표시를 지움
+ROUTE_MODES = ("request", "source")
+ROUTE_DEFAULT = {"mode": "source", "source_var": "remote_addr", "idle_s": 900, "max_s": 10800}
+SRC_STATUS = "http://127.0.0.1:18081"   # 서비스 nginx 컨테이너 안에서만 열리는 출처 표시 상태·지우기 주소
 STATIC_EXT = re.compile(r"\.(conf|ya?ml|json|ini|toml|html?|css|js|png|jpe?g|gif|svg|ico|txt)$", re.I)
 
 
@@ -513,11 +520,39 @@ def plan(args):
         "networks": {"replica": {"name": NET_REPLICA, "subnet": sub_b},
                      "front": {"name": NET_FRONT, "subnet": sub_f}},
         "front": {"name": FRONT_NAME},
+        # 복제 서버로 보내는 기준 (docs/SHADOW.md 2-6)
+        "route": plan_route(args),
     }
     save(doc, args.out)
-    print("[계획] %s → 복제 %d개 (%s), 복제망 %s, 문지기망 %s, 로그인 %s" % (
+    print("[계획] %s → 복제 %d개 (%s), 복제망 %s, 문지기망 %s, 로그인 %s, 보내는 기준 %s" % (
         target, len(services), ", ".join(s["name"] for s in services), sub_b, sub_f,
-        "있음" if doc["login"] else "없음(그대로 넘김)"), file=sys.stderr)
+        "있음" if doc["login"] else "없음(그대로 넘김)", route_text(doc)), file=sys.stderr)
+
+
+def plan_route(args):
+    mode = getattr(args, "route", None) or ROUTE_DEFAULT["mode"]
+    if mode != "source":
+        return {"mode": mode}
+    return {"mode": "source",
+            "source_var": getattr(args, "source_var", None) or ROUTE_DEFAULT["source_var"],
+            "idle_s": getattr(args, "idle_s", None) or ROUTE_DEFAULT["idle_s"],
+            "max_s": getattr(args, "max_s", None) or ROUTE_DEFAULT["max_s"]}
+
+
+def route_of(p):
+    """계획서의 보내는 기준. route 칸이 없는 예전 계획서는 요청 단위"""
+    r = dict(p.get("route") or {"mode": "request"})
+    if r.get("mode") == "source":
+        for k, v in ROUTE_DEFAULT.items():
+            r.setdefault(k, v)
+    return r
+
+
+def route_text(p):
+    r = route_of(p)
+    if r["mode"] != "source":
+        return "요청 단위(열쇠 든 요청만)"
+    return "출처 단위($%s, 요청 없으면 %d분, 열쇠 쓴 뒤 최대 %d분)" % (r["source_var"], r["idle_s"] // 60, r["max_s"] // 60)
 
 
 # ───────────────────────── 점검 ─────────────────────────
@@ -621,6 +656,22 @@ def check_plan(p, sv=None):
             add("warn", "nginx_version_unknown", "서비스 nginx 버전을 모름. 분기 설정(upstream ... resolve)은 nginx 1.27.3 이상이 필요")
         elif tuple(int(x) for x in ver.split(".")[:3]) < NGINX_MIN:
             add("error", "nginx_old", "서비스 nginx %s 는 분기 설정(upstream ... resolve)을 못 씀. 1.27.3 이상 필요" % ver)
+    # 보내는 기준
+    r = route_of(p)
+    if r.get("mode") not in ROUTE_MODES:
+        add("error", "route_mode", "route.mode 는 %s 중 하나 (지금 %s)" % (", ".join(ROUTE_MODES), r.get("mode")))
+    elif r["mode"] == "source":
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,40}", str(r.get("source_var"))):
+            add("error", "route_source_var", "route.source_var 는 nginx 변수 이름(앞의 $ 없이)이어야 함 (지금 %s)" % r.get("source_var"))
+        try:
+            idle, mx = int(r["idle_s"]), int(r["max_s"])
+            if not (60 <= idle <= 86400 and idle <= mx <= 7 * 86400):
+                add("error", "route_time", "route 시간은 60초 ≤ idle_s ≤ 1일, idle_s ≤ max_s ≤ 7일 (지금 %s, %s)" % (idle, mx))
+        except (TypeError, ValueError):
+            add("error", "route_time", "route.idle_s, max_s 는 초 단위 정수")
+        add("warn", "route_source", "출처 단위: 서비스 nginx가 본 $%s 로 출처를 가름. 앞에 프록시·CDN이 있는데 실제 IP 설정"
+            "(real_ip_header)이 없으면 모든 사용자가 한 출처로 보여, 열쇠를 쓴 사람 하나 때문에 전부 복제 서버로 감"
+            % r.get("source_var"))
     add("info", "builtin_secret", "앱 안에 고정된 비밀값(예: 토큰 서명 키)은 조사로 알 수 없음. 적용 후 확인에서 복제 서버 토큰이 진짜에서 통하는지 시험")
     return out
 
@@ -710,6 +761,44 @@ def write_secret_file(path, values):
         f.write("# shadow/installer.py apply 가 만든 값. 커밋하지 않음 (복제 서버 비밀값과 문지기 로그인 계정)\n")
         for k, v in values.items():
             f.write("%s=%s\n" % (k, v))
+
+
+SRC_HTTP_SOURCE = """js_import xetra_src from /etc/nginx/xetra/b/b_src.js;
+js_shared_dict_zone zone=xetra_src:1m timeout=%(max_s)ds evict;
+js_set $xetra_src_marked xetra_src.marked;
+
+# 표시된 출처 보기·지우기: 서비스 nginx 컨테이너 안에서만 (바깥 포트로 열지 않음)
+#   wget -qO- http://127.0.0.1:18081/status    wget -qO- 'http://127.0.0.1:18081/clear?source=<값>'
+server {
+    listen 127.0.0.1:18081;
+    access_log off;
+    location = /status { js_content xetra_src.status; }
+    location = /clear  { js_content xetra_src.clear; }
+}"""
+SRC_HTTP_REQUEST = """# 요청 단위: 출처를 기억하지 않음
+map $uri $xetra_src_marked {
+    default 0;
+}"""
+SRC_SERVER_SOURCE = """# 모든 요청(미끼 주소 포함)에서 먼저 계산: 열쇠를 머리글·쿠키에 넣어 왔으면 출처를 표시하고, 표시된 출처면 1
+set $xetra_src_on $xetra_src_marked;"""
+SRC_SERVER_REQUEST = "# 요청 단위: 출처를 기억하지 않음"
+B_FILES = ("b_http.conf", "b_server.conf", "b_location.conf", "b_src.js", "route.json")
+
+
+def render_b_files(p):
+    """서비스 nginx의 XETRA 폴더 b/ 에 넣을 파일 {이름: 내용}"""
+    r = route_of(p)
+    src = r["mode"] == "source"
+    files = {
+        "b_http.conf": tmpl("b_http.conf", FRONT=p["front"]["name"],
+                            SRC_HTTP=SRC_HTTP_SOURCE % r if src else SRC_HTTP_REQUEST),
+        "b_server.conf": tmpl("b_server.conf", SRC_SERVER=SRC_SERVER_SOURCE if src else SRC_SERVER_REQUEST),
+        "b_location.conf": tmpl("b_location.conf"),
+    }
+    if src:
+        files["b_src.js"] = tmpl("b_src.js")
+        files["route.json"] = json.dumps({k: r[k] for k in ("source_var", "idle_s", "max_s")}, indent=2) + "\n"
+    return files
 
 
 def render_front_conf(p):
@@ -845,6 +934,15 @@ def apply(args):
     xdir = mount_source(nc, XETRA_NGINX_DIR)
     if not xdir:
         raise SystemExit("서비스 nginx에 XETRA 설정 폴더(%s)가 붙어 있지 않음 (docs/DEPLOY.md 1절)" % XETRA_NGINX_DIR)
+    if route_of(p)["mode"] == "source":
+        full = subprocess.run(["docker", "exec", nginx, "nginx", "-T"], capture_output=True, text=True).stdout
+        if not re.search(r"(?m)^\s*load_module\s+\S*ngx_http_js_module\.so\s*;", full):
+            raise SystemExit("출처 단위로 보내려면 서비스 nginx 설정 맨 위(main)에 njs 모듈이 켜져 있어야 함:\n"
+                             "  load_module modules/ngx_http_js_module.so;\n"
+                             "(nginx 공식 이미지에는 모듈 파일이 들어 있음. 요청 단위로 하려면 plan --route request)")
+        if route_of(p)["source_var"] == "remote_addr" and "real_ip_header" not in full:
+            print("  ! 서비스 nginx에 실제 IP 설정(real_ip_header)이 없음. 앞에 프록시·CDN이 있으면 모든 사용자가 한 출처로 보임",
+                  file=sys.stderr)
     for img in [FRONT_IMAGE] + [s.get("image_id") or s["image"] for s in p["services"]]:
         if subprocess.run(["docker", "image", "inspect", img], capture_output=True).returncode != 0:
             raise SystemExit("이미지가 서버에 없음: %s (인터넷이 막힌 서버면 설치 파일에 같이 넣어야 함)" % img)
@@ -903,21 +1001,23 @@ def apply(args):
 
         # 4) 서비스 nginx에 분기 설정 넣고 검사 → 다시 읽기
         os.makedirs(bdir, exist_ok=True)
-        files = {"b_http.conf": tmpl("b_http.conf", FRONT=p["front"]["name"]),
-                 "b_server.conf": tmpl("b_server.conf"), "b_location.conf": tmpl("b_location.conf")}
+        files = render_b_files(p)
+        for n in B_FILES:                      # 예전 적용이 남긴 출처 표시 파일 등 이번에 안 쓰는 것은 지움
+            if n not in files and os.path.exists(os.path.join(bdir, n)):
+                os.remove(os.path.join(bdir, n))
         for n, text in files.items():
             with open(os.path.join(bdir, n), "w", encoding="utf-8") as f:
                 f.write(text)
         ok, err = nginx_reload(nginx)
         if not ok:
             raise RuntimeError("서비스 nginx 설정 검사 실패:\n" + err)
-        step("서비스 nginx에 분기 설정(%s/b/) 넣고 다시 읽음" % XETRA_NGINX_DIR)
+        step("서비스 nginx에 분기 설정(%s/b/) 넣고 다시 읽음. 보내는 기준: %s" % (XETRA_NGINX_DIR, route_text(p)))
     except (RuntimeError, SystemExit, OSError) as e:
         print("[적용] 실패해서 자동으로 지움: %s" % e, file=sys.stderr)
         remove(argparse.Namespace(target=p["target"]))
         return 1
     print("[적용] 끝. 이어서 자동 확인 (실패하면 자동으로 지움)", file=sys.stderr)
-    return verify(argparse.Namespace(target=p["target"], url=None, keep=args.keep,
+    return verify(argparse.Namespace(target=p["target"], url=args.url, keep=args.keep,
                                      allow_shared_signing_key=args.allow_shared_signing_key))
 
 
@@ -928,7 +1028,7 @@ def remove(args):
     a = load(os.path.join(sdir, "applied.json"))
     p = load(os.path.join(sdir, "plan.json"))
     print("[지우기] %s" % p["target"], file=sys.stderr)
-    for n in ("b_http.conf", "b_server.conf", "b_location.conf"):
+    for n in B_FILES:
         f = os.path.join(a["nginx_b_dir"], n)
         if os.path.exists(f):
             os.remove(f)
@@ -981,10 +1081,37 @@ def log_lines(path, run_id):
 
 
 def published_url(nc):
-    for port, binds in (nc["NetworkSettings"].get("Ports") or {}).items():
-        if port.startswith("80/") and binds:
-            return "http://127.0.0.1:%s" % binds[0]["HostPort"]
-    return None
+    """서비스 nginx가 바깥에 연 주소. 80을 먼저, 없으면 연 포트가 하나뿐일 때 그것"""
+    opened = [(port, binds) for port, binds in (nc["NetworkSettings"].get("Ports") or {}).items()
+              if port.endswith("/tcp") and binds]
+    pick = [x for x in opened if x[0] == "80/tcp"] or (opened if len(opened) == 1 else [])
+    if not pick:
+        return None
+    b = pick[0][1][0]
+    host = b.get("HostIp") if b.get("HostIp") not in (None, "", "0.0.0.0", "::") else "127.0.0.1"
+    return "http://%s:%s" % (host, b["HostPort"])
+
+
+def src_call(nginx, path):
+    """서비스 nginx 안의 출처 표시 상태·지우기 주소 부르기 (wget이나 curl). 실패면 None"""
+    url = SRC_STATUS + path
+    r = subprocess.run(["docker", "exec", nginx, "sh", "-c",
+                        "wget -qO- '%s' 2>/dev/null || curl -fsS '%s'" % (url, url)], capture_output=True, text=True)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return None
+
+
+def src_keys(nginx):
+    st = src_call(nginx, "/status")
+    return None if st is None else {x["source"] for x in st.get("sources") or [] if x.get("active")}
+
+
+def src_clear(nginx, keys):
+    import urllib.parse
+    for k in keys:
+        src_call(nginx, "/clear?source=" + urllib.parse.quote(k, safe=""))
 
 
 def token_headers(p, token):
@@ -1029,33 +1156,59 @@ def verify(args):
         time.sleep(5)
     add(st.get("state") == want, "front_state", "문지기 상태 %s (기대 %s)" % (st.get("state"), want))
 
-    # V2~V4 요청 보내고 XETRA 로그로 확인
+    # V2~V4 요청 보내고 XETRA 로그로 확인. 단계마다 run_id 끝을 달리해 로그 줄을 가름
+    route = route_of(p)
+    by_src = route["mode"] == "source"
     run_id = "xb-verify-%s" % os.urandom(4).hex()
-    key = {"X-Api-Key": bait_prefix(mount_source(nc, XETRA_NGINX_DIR)) + "verify" + os.urandom(4).hex(), "X-Run-Id": run_id}
-    plain = {"X-Run-Id": run_id}
-    s0, b0 = http(url + "/", plain)
+    # 열쇠 모양: 앞 글자 + 16진수 8자리 이상 (xetra_http.conf의 $xetra_used_bait_token). 발급 기록에 없는 값이라 R-094(검증)는 안 걸림
+    key = {"X-Api-Key": bait_prefix(mount_source(nc, XETRA_NGINX_DIR)) + os.urandom(16).hex()}
+
+    def rid(step_name, h=None):
+        return dict(h or {}, **{"X-Run-Id": "%s-%s" % (run_id, step_name)})
+
+    def logged(step_name):
+        time.sleep(1)
+        return [(l.get("path"), l.get("used_bait_token"), l.get("shadow"))
+                for l in log_lines(logf, run_id) if l.get("run_id") == "%s-%s" % (run_id, step_name)]
+
+    before = src_keys(a["nginx"]) if by_src else set()
+    if by_src and before is None:
+        add(False, "src_status", "서비스 nginx 안 출처 표시 상태(%s/status)를 읽지 못함" % SRC_STATUS)
+        before = set()
+    s0, b0 = http(url + "/", rid("plain"))
     for _ in range(18):                        # 복제 서버가 막 떠서 아직 준비 중일 수 있음 (최대 90초)
-        s1, b1 = http(url + "/", key)
+        s1, b1 = http(url + "/", rid("key", key))
         if s1 == s0 or s1 not in (None, 502, 503, 504):
             break
         time.sleep(5)
-    time.sleep(2)
-    lines = log_lines(logf, run_id)
-    sh = [(l.get("path"), l.get("used_bait_token"), l.get("shadow")) for l in lines]
-    add(("/", 0, 0) in sh, "real_path", "열쇠 없는 요청은 진짜로 (shadow=0), 응답 %s" % s0)
-    add(("/", 1, 1) in sh, "replica_path", "열쇠 든 요청은 복제 쪽으로 (shadow=1), 응답 %s" % s1)
+    time.sleep(1)
+    add(("/", 0, 0) in logged("plain"), "real_path", "열쇠 없는 요청은 진짜로 (shadow=0), 응답 %s" % s0)
+    add(("/", 1, 1) in logged("key"), "replica_path", "열쇠 든 요청은 복제 쪽으로 (shadow=1), 응답 %s" % s1)
     c0, c1 = strip_html_comments(b0), strip_html_comments(b1)
     same = s0 == s1 and (len(c0) == len(c1) or abs(len(c0) - len(c1)) <= max(64, 0.02 * max(len(c0), 1)))
     add(same, "same_look", "첫 화면이 진짜와 같음 (응답 %s/%s, 주석 뺀 크기 %d/%d)" % (s0, s1, len(c0), len(c1)))
     note = b"<!--" in b1 and (b"<!--" in b0)
     add(note or b"<html" not in b0.lower(), "note", "숨은 메모가 복제 쪽에도 있음" if note else "HTML이 아니라 숨은 메모 해당 없음")
 
+    # V7 출처 단위: 열쇠를 쓴 확인 출처가 표시되고, 그 출처의 열쇠 없는 다음 요청도 복제 쪽으로
+    mine = set()
+    if by_src:
+        mine = (src_keys(a["nginx"]) or set()) - before
+        add(len(mine) == 1, "src_marked", "열쇠를 쓴 출처가 표시됨 (새 표시 %d개)" % len(mine))
+        http(url + "/", rid("after"))
+        add(("/", 0, 1) in logged("after"), "src_route", "표시된 출처의 열쇠 없는 다음 요청도 복제 쪽으로 (shadow=1)")
+
     if p.get("login") and p.get("check"):
         c = p["check"]
-        sk, _ = http(url + c["path"], key, method=c.get("method", "GET"))
-        sp, _ = http(url + c["path"], plain, method=c.get("method", "GET"))
-        add(sk == c["expect_status"], "swap", "열쇠로 %s %s → %s (기대 %s, 열쇠 없이 진짜는 %s)" % (
+        sk, _ = http(url + c["path"], rid("swap", key), method=c.get("method", "GET"))
+        sp, _ = http(url + c["path"], rid("swap-plain"), method=c.get("method", "GET"))
+        add(sk == c["expect_status"], "swap", "열쇠로 %s %s → %s (기대 %s, 열쇠 없이는 %s)" % (
             c.get("method", "GET"), c["path"], sk, c["expect_status"], sp))
+        if by_src:
+            # 표시된 출처라도 열쇠 없는 요청에는 관리자 토큰을 끼우지 않음 (문지기 X-B-Key)
+            add(sp != c["expect_status"] and any(x[2] == 1 for x in logged("swap-plain")), "no_swap_without_key",
+                "표시된 출처의 열쇠 없는 %s 는 복제 쪽으로 가되 관리자가 아님 (응답 %s)" % (c["path"], sp))
+            src_clear(a["nginx"], mine)       # 아래 V5는 진짜 서버로 가야 함
         # V5 복제 서버 토큰이 진짜에서도 통하는가 (앱 안에 고정된 서명 키 등)
         env = read_env_file(os.path.join(sdir, ".env"))
         if all(env.get(k) for k in LOGIN_ENV):
@@ -1075,9 +1228,11 @@ def verify(args):
             except ValueError:
                 pass
             if tok:
-                sr, _ = http(url + c["path"], dict(plain, **token_headers(p, tok)), method=c.get("method", "GET"))
-                leak = sr == c["expect_status"]
-                if not leak:
+                sr, _ = http(url + c["path"], rid("leak", token_headers(p, tok)), method=c.get("method", "GET"))
+                went = logged("leak")
+                if went and not any(x[2] == 0 for x in went):
+                    add(False, "replica_token_on_real", "복제 서버 토큰 시험 요청이 진짜로 가지 않아 시험 못 함")
+                elif sr != c["expect_status"]:
                     add(True, "replica_token_on_real", "복제 서버 토큰은 진짜에서 안 통함 (응답 %s)" % sr)
                 elif allow_key:
                     add(False, "replica_token_on_real",
@@ -1089,6 +1244,12 @@ def verify(args):
                         "다르게 할 수 없으면 켜지 않음 (알고 켜려면 --allow-shared-signing-key)" % sr)
             else:
                 add(False, "replica_token_on_real", "복제 서버 토큰을 받지 못해 시험 못 함")
+
+    # V7 끝: 확인 출처의 표시를 지우면 다시 진짜로. 확인 요청이 남긴 표시는 남기지 않음
+    if by_src:
+        src_clear(a["nginx"], mine | ((src_keys(a["nginx"]) or set()) - before))
+        http(url + "/", rid("cleared"))
+        add(("/", 0, 0) in logged("cleared"), "src_cleared", "표시를 지운 출처는 다시 진짜로 (shadow=0)")
 
     # V6 격리: 복제망에서 바깥·진짜·서비스 nginx·문지기로 못 감, 복제 서버로만 감
     nb = "%s_%s" % (proj, p["networks"]["replica"]["name"])
@@ -1126,7 +1287,7 @@ def verify(args):
     print("[확인] %s: %s%s" % (p["target"], "통과" if ok else "실패", " (경고 %d)" % warns if warns else ""))
     for x in res:
         print("  [%s] %s" % ("통과" if x["ok"] else ("실패" if x["level"] == "error" else "경고"), x["message"]))
-    print("  (확인 요청은 XETRA 로그에 run_id=%s 로 남음)" % run_id)
+    print("  (확인 요청은 XETRA 로그에 run_id=%s-<단계> 로 남음)" % run_id)
     failed = os.path.join(STATE_ROOT, "%s.failed-verify.json" % p["target"])
     if ok and os.path.exists(failed):
         os.remove(failed)                      # 전에 실패했던 결과는 지움
@@ -1175,6 +1336,12 @@ def main(argv=None):
     a.add_argument("--survey", required=True)
     a.add_argument("--login", help="로그인 방법 파일 (login, check, token_slots). 없으면 그대로 넘김")
     a.add_argument("--subnets", help="복제망,문지기망 주소 대역을 직접 지정 (예: 10.250.77.0/24,10.250.78.0/24)")
+    a.add_argument("--route", choices=ROUTE_MODES, default=ROUTE_DEFAULT["mode"],
+                   help="복제 서버로 보내는 기준: source(열쇠를 쓴 출처의 다음 요청까지, 기본) / request(열쇠 든 요청만)")
+    a.add_argument("--source-var", default=ROUTE_DEFAULT["source_var"],
+                   help="출처를 가를 nginx 변수 (앞의 $ 없이, 기본 remote_addr)")
+    a.add_argument("--idle-s", type=int, default=ROUTE_DEFAULT["idle_s"], help="요청이 이 초 동안 없으면 표시를 지움 (기본 900)")
+    a.add_argument("--max-s", type=int, default=ROUTE_DEFAULT["max_s"], help="마지막 열쇠 사용 뒤 이 초가 지나면 표시를 지움 (기본 10800)")
     a.add_argument("--out", default="-")
     a = sub.add_parser("check", help="복제 계획서 점검")
     a.add_argument("--plan", required=True)
@@ -1184,6 +1351,7 @@ def main(argv=None):
     a.add_argument("--plan", required=True)
     a.add_argument("--survey", required=True, help="survey --nginx 로 만든 조사서")
     a.add_argument("--env-file", default=".env", help="문지기 로그인 계정(XETRA_B_LOGIN_USER/PASSWORD)을 읽을 파일 (기본 .env)")
+    a.add_argument("--url", help="확인에 쓸 서비스 주소 (기본: 서비스 nginx가 연 포트)")
     a.add_argument("--keep", action="store_true", help="확인이 실패해도 지우지 않음 (원인 볼 때)")
     a.add_argument("--allow-shared-signing-key", action="store_true",
                    help="복제 서버 토큰이 진짜에서도 통해도 켬 (앱 안에 서명 키가 고정된 서비스를 알고 켤 때만, 확인 결과에 남음)")

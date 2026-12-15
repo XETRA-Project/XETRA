@@ -1,4 +1,6 @@
 // XETRA 문지기 (복제 서버 앞 중계): 가짜 열쇠를 든 요청의 토큰을 복제 서버용 관리자 토큰으로 바꿔 끼움
+// - 서비스 nginx가 X-B-Key 머리글로 "이 요청에 가짜 열쇠가 있었나"(1/0)를 알려 줌. 1일 때만 바꿔 끼움
+//   (출처 표시로 온 열쇠 없는 요청은 받은 그대로 복제 서버로. docs/SHADOW.md 2-6). 머리글이 없으면 예전처럼 바꿔 끼움
 // - 서비스마다 다른 값(복제 서버 주소, 로그인 방법, 토큰 자리)은 복제 계획서(/etc/nginx/b_plan.json)에서 읽음
 // - 관리자 계정은 환경 변수(XETRA_B_LOGIN_USER, XETRA_B_LOGIN_PASSWORD)에서 읽음. 토큰·비밀번호는 로그에 남기지 않음
 // - 토큰이 없으면(계정 없음, 로그인 실패) 받은 요청을 그대로 복제 서버로 넘김 (3a와 같음). 진짜 서버로는 넘기지 않음
@@ -137,13 +139,19 @@ function upstream(r) {
     return plan.replica.name + ':' + plan.replica.port;
 }
 
+// 이 요청에 가짜 열쇠가 있었나. 머리글이 없으면(출처 표시 전 분기 설정) 예전처럼 열쇠 든 요청만 온 것으로 봄
+function keyed(r) {
+    const v = r.headersIn['X-B-Key'];
+    return v === undefined || v === '1';
+}
+
 // 머리글 토큰 자리 i번 (설정은 installer.py apply가 계획서의 header 자리마다 만듦, 최대 MAX_HEADER_SLOTS개)
 const MAX_HEADER_SLOTS = 4;
 function headerSlot(r, i) {
     const h = slot('header')[i];
     if (!h) return '';
     const token = dict().get('token');
-    if (token) return fill(h.format || '{token}', { token: token });
+    if (token && keyed(r)) return fill(h.format || '{token}', { token: token });
     return r.headersIn[h.name] || '';
 }
 function header0(r) { return headerSlot(r, 0); }
@@ -154,7 +162,7 @@ function header3(r) { return headerSlot(r, 3); }
 function cookie(r) {
     const token = dict().get('token');
     let c = r.headersIn['Cookie'] || '';
-    if (token) slot('cookie').forEach(s => { c = setCookie(c, s.name, token); });
+    if (token && keyed(r)) slot('cookie').forEach(s => { c = setCookie(c, s.name, token); });
     return c;
 }
 
