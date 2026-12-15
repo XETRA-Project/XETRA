@@ -50,7 +50,7 @@ _lock = threading.Lock()     # 한 번에 하나만 적용 (uvicorn 프로세스
 
 def _tool():
     if B is None:
-        raise HTTPException(503, "미끼 설정 도구(tools/bait/bait.py)를 찾지 못했습니다")
+        raise HTTPException(503, "디코이 설정 도구(tools/bait/bait.py)를 찾지 못했습니다")
     return B
 
 
@@ -91,14 +91,14 @@ def _healthy_backup() -> str:
 def control_state() -> tuple[bool, str]:
     """(화면에서 바꿀 수 있나, 못 하면 이유)"""
     if B is None:
-        return False, "미끼 설정 도구를 찾지 못함"
+        return False, "디코이 설정 도구를 찾지 못함"
     if not CONTROL:
         return False, "화면에서 바꾸기가 꺼져 있음 (XETRA_BAIT_CONTROL=1)"
     if not os.path.isdir(NGINX_DIR) or not os.access(NGINX_DIR, os.W_OK):
-        return False, "미끼 설정 폴더를 쓸 수 없음"
+        return False, "디코이 설정 폴더를 쓸 수 없음"
     # 미끼 설정 도구(apply)로 한 번 만든 폴더만 바꿈. 저장소의 nginx/xetra/ 에는 bait.json 이 없어서 바뀌지 않음
     if not os.path.exists(os.path.join(NGINX_DIR, "bait.json")):
-        return False, "미끼 설정 폴더에 적용된 계획서(bait.json)가 없음. tools/bait/bait.py apply 로 만든 폴더만 화면에서 바꿈"
+        return False, "디코이 설정 폴더에 적용된 계획서(bait.json)가 없음. tools/bait/bait.py apply 로 만든 폴더만 화면에서 바꿈"
     _, source, why = _current()
     if source == "damaged":
         return False, why
@@ -284,10 +284,10 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
         raise HTTPException(409, problem)
     ok, why = control_state()
     if not ok:
-        raise HTTPException(403, "화면에서 미끼를 바꿀 수 없습니다: " + why)
+        raise HTTPException(403, "화면에서 디코이를 바꿀 수 없습니다: " + why)
     bad = [k for k in body.on if k not in b.BAITS]
     if bad or set(body.on) != set(b.BAITS):
-        raise HTTPException(422, "미끼 묶음은 %s 다섯 개를 모두 보내야 합니다" % ", ".join(b.BAITS))
+        raise HTTPException(422, "디코이 묶음은 %s 다섯 개를 모두 보내야 합니다" % ", ".join(b.BAITS))
     if not _lock.acquire(blocking=False):
         raise HTTPException(409, "다른 적용이 진행 중입니다. 잠시 뒤 다시 시도해 주세요")
     try:

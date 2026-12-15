@@ -13,7 +13,7 @@ const REF_KINDS = new Set(["scanner_ua", "profile"]);   // 무게가 작은 근�
 const HIT_STEPS = [20, 100, 200];                       // 펼쳤을 때 요청 줄 수, "더 보기"로 늘림
 const FIELD_NAME: Record<string, string> = {
   path: "경로", path_decoded: "풀어 쓴 경로", query: "쿼리", query_decoded: "풀어 쓴 쿼리", user_agent: "UA", ip: "IP",
-  method: "메서드", used_bait_token: "미끼 토큰 사용", decoy: "디코이", token_unsigned: "서명 없는 토큰",
+  method: "메서드", used_bait_token: "디코이 토큰 사용", decoy: "디코이", token_unsigned: "서명 없는 토큰",
   bait_reuse_verified: "발급 기록과 일치", assess_client: "점검 도구 머리글",
 };
 const CLIENT_SHOWN = 40;   // 근거 줄에 붙이는 점검 도구 머리글 값 길이 (전체는 펼침의 "걸린 값")
@@ -199,7 +199,7 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
               {reuse && <><span className="muted"> · 발급 요청 </span><code>{reuse.req ?? "-"}</code><span className="muted"> · </span><Elapsed sec={reuse.sec} />
                 {e.count > 1 && <span className="muted"> (처음 걸린 요청 기준)</span>}</>}
               {client && <span className="muted"> · 보낸 쪽이 적은 값 · 확인 안 됨{e.count > 1 ? " (처음 걸린 요청 기준)" : ""}</span>}</dd></>}
-            {e.linked_ip && <><dt>연결된 IP</dt><dd><code>{e.linked_ip}</code> <span className="muted">이 미끼 토큰을 처음 받아 간 IP</span></dd></>}
+            {e.linked_ip && <><dt>연결된 IP</dt><dd><code>{e.linked_ip}</code> <span className="muted">이 디코이 토큰을 처음 받아 간 IP</span></dd></>}
             <dt>걸린 시각</dt><dd>{e.count > 1 ? `${clock(e.time, true)} ~ ${clock(e.last_time, true)} · ${ko(e.count)}회` : `${clock(e.time, true)} · 1회`}</dd>
             <dt>탐지</dt><dd>{(e.detectors ?? [e.detector]).map((d) => DETECTOR_NAME[d] ?? d).join(", ")} · 강도 {GRADE_NAME[e.grade]}
               {e.rule_ids?.length ? <> · <code>{e.rule_ids.join(", ")}</code></> : null}</dd>

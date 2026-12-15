@@ -15,7 +15,7 @@ export function isBaitRule(d: Detection, rules: Map<string, RuleInfo>): boolean 
 export const isClientEv = (d: { matched?: { field?: string } | null }) => d.matched?.field === "assess_client";
 
 // 요청 한 줄의 미끼 표시 (docs/DASHBOARD.md 5절 "원본 요청 로그"). 그 줄에 걸린 근거(evs)의 룰로 정함
-// - token: 가짜 열쇠를 넣어 보낸 요청 → "미끼 토큰 사용"
+// - token: 가짜 열쇠를 넣어 보낸 요청 → "디코이 토큰 사용"
 // - decoy: 미끼 주소로 온 요청 → "디코이 접근". logs.decoy(뼈대 디코이 R-093)가 참이면 근거가 없어도 표시
 //   가짜 열쇠를 쓴 요청은 주소가 진짜 API일 수 있어서, 주소로 걸린 미끼 근거(matched.field가 path·decoy)가 있을 때만 함께 표시
 //   점검 도구 머리글 근거(R-099)는 주소와 상관없으므로 여기서 뺌

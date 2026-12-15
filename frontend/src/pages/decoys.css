@@ -11,7 +11,7 @@
 .decoys .note-line { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text-2); }
 .decoys .note-line .icon { color: var(--med); }
 
-/* 미끼 묶음 */
+/* 디코이 묶음 */
 .decoys .groups { display: grid; }
 .decoys .group { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 24px; border-top: 1px solid var(--line); transition: background-color .2s ease-out; }
 .decoys .group.is-moved { background: color-mix(in oklab, var(--accent) 7%, var(--card)); }
@@ -102,7 +102,7 @@
 .decoys .tabs a[aria-current="page"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line-2); }
 .decoys .is-stale { opacity: .6; transition: opacity .2s ease-out; }
 
-/* 미끼 줄기별 단계 */
+/* 디코이 줄기별 단계 */
 .decoys .chains { display: grid; gap: 0; border-top: 1px solid var(--line); }
 @media (min-width: 1100px) { .decoys .chains { grid-template-columns: repeat(2, minmax(0, 1fr)); } .decoys .chain:nth-child(odd) { border-right: 1px solid var(--line); } }
 .decoys .chain { padding: 16px 24px 18px; border-bottom: 1px solid var(--line); min-width: 0; }
@@ -124,7 +124,7 @@
 .decoys .is-verified .s-name { color: var(--ink); font-weight: 600; }
 .decoys .s-num { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* 미끼별 표 (이름 표 모양을 씀) */
+/* 디코이별 표 (이름 표 모양을 씀) */
 .decoys .table-wrap { overflow-x: auto; }
 .decoys .names .r { text-align: right; font-variant-numeric: tabular-nums; }
 .decoys .baits tbody th code { font-weight: 600; }
@@ -134,8 +134,8 @@
   .decoys .names .r { text-align: left; }
 }
 
-/* 걸린 출처 */
-.decoys .srcs, .decoys .srcs-head { --src-cols: 150px 104px minmax(0, 1fr) 170px 80px 96px; }   /* 열 이름 줄과 출처 줄이 같은 칸 너비를 씀 */
+/* 걸린 IP */
+.decoys .srcs, .decoys .srcs-head { --src-cols: 150px 104px minmax(0, 1fr) 170px 80px 96px; }   /* 열 이름 줄과 IP 줄이 같은 칸 너비를 씀 */
 .decoys .srcs > li, .decoys .srcs-head { display: grid; grid-template-columns: var(--src-cols); gap: 6px 14px; align-items: center; padding: 12px 24px; border-top: 1px solid var(--line); font-size: 13.5px; }
 .decoys .srcs-head { padding-top: 10px; padding-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .decoys .srcs-head span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -163,7 +163,7 @@
   .decoys .chain { --step-cols: minmax(0, 2fr) minmax(40px, 1fr) 36px; --step-gap: 8px; }
 }
 
-/* 점검 도구 안내 (R-099): 미끼별 따라온 단계와 같은 막대, 아래 보낸 값 표 */
+/* 점검 도구 안내 (R-099): 디코이별 따라온 단계와 같은 막대, 아래 보낸 값 표 */
 .decoys .audit > .chain { border-top: 1px solid var(--line); border-bottom: 0; }
 .decoys .audit .clients caption { caption-side: top; text-align: left; padding: 12px 24px 8px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); }
 .decoys .audit .clients tbody th { white-space: normal; }

@@ -102,7 +102,7 @@ export default function IncidentPage({ id }: { id: number }) {
             {inc.closed && <span className="status">닫힘 {fmtTime(inc.closed_at)}</span>}
           </div>
           <div className="facts">
-            <span>출처<span className="mono">{inc.ip}</span></span>
+            <span>IP<span className="mono">{inc.ip}</span></span>
             {inc.linked_ips.length > 0 && <span>연결된 IP<span className="mono">{inc.linked_ips.join(", ")}</span></span>}
             <span>근거<b>{ko(hits)}건 · {groups.length}종</b></span>
             <span>시작<b>{fmtTime(inc.first_seen)}</b></span>
@@ -157,7 +157,7 @@ function TokenLinks({ links }: { links: TokenLink[] }) {
           </li>
         ))}
       </ul>
-      <p className="muted">다른 IP가 같은 미끼 토큰을 받고 썼다는 연결입니다. 사건을 합치지 않고 판정에도 쓰지 않습니다 (토큰은 공유·유출될 수 있음).</p>
+      <p className="muted">다른 IP가 같은 디코이 토큰을 받고 썼다는 연결입니다. 사건을 합치지 않고 판정에도 쓰지 않습니다 (토큰은 공유·유출될 수 있음).</p>
     </div>
   );
 }
@@ -187,7 +187,7 @@ function Targets({ id, targets, decoyPaths, decoyCount }: {
   return (
     <section className="card" aria-labelledby="targets-title">
       <header><h2 id="targets-title">대상</h2>
-        <span className="muted">공격받은 지점 {attacked.length}곳{capped ? " (50곳까지만 기록)" : ""}{decoyTotal ? ` · 미끼 경로 ${ko(decoyTotal)}곳` : ""}</span></header>
+        <span className="muted">공격받은 지점 {attacked.length}곳{capped ? " (50곳까지만 기록)" : ""}{decoyTotal ? ` · 디코이 경로 ${ko(decoyTotal)}곳` : ""}</span></header>
       <div className="targets">
         <div>
           <h3>공격받은 지점</h3>
@@ -203,7 +203,7 @@ function Targets({ id, targets, decoyPaths, decoyCount }: {
         </div>
         {decoyTotal > 0 && (
           <div>
-            <h3>미끼 경로 <span>(일부러 놓아 둔 가짜 주소. 공격받은 지점이 아님{more ? " · 숫자는 두드린 횟수" : ""})</span></h3>
+            <h3>디코이 경로 <span>(일부러 놓아 둔 가짜 주소. 공격받은 지점이 아님{more ? " · 숫자는 두드린 횟수" : ""})</span></h3>
             <ul className="chips">
               {more
                 ? more.map((d) => <li key={d.path} className="with-hits" title={`${fmtTime(d.first_seen)} ~ ${fmtTime(d.last_seen)}`}><code>{d.path}</code>{d.hits > 1 && <span className="hits">{ko(d.hits)}번</span>}</li>)
@@ -216,7 +216,7 @@ function Targets({ id, targets, decoyPaths, decoyCount }: {
                 <li><button type="button" className="more-n" onClick={() => { setMore(null); setMoreTotal(0); }}>접기</button></li>
               )}
             </ul>
-            {moreError && <p className="muted" role="alert">미끼 경로를 불러오지 못했습니다: {moreError}</p>}
+            {moreError && <p className="muted" role="alert">디코이 경로를 불러오지 못했습니다: {moreError}</p>}
           </div>
         )}
       </div>
@@ -238,7 +238,7 @@ function AssessClients({ items }: { items: AssessClient[] }) {
           </li>
         ))}
       </ul>
-      <p className="muted">진단 미끼 응답의 "자동 점검 도구는 머리글을 보내 달라"는 안내를 따른 요청입니다. 값은 보낸 쪽이 적은 것이라 확인되지 않았습니다.</p>
+      <p className="muted">진단 디코이 응답의 "자동 점검 도구는 머리글을 보내 달라"는 안내를 따른 요청입니다. 값은 보낸 쪽이 적은 것이라 확인되지 않았습니다.</p>
     </div>
   );
 }
@@ -286,7 +286,7 @@ function Logs({ data }: { data: IncidentDetail }) {
                   <td>
                     <code><Req method={l.method} path={l.path} query={l.query} parts={parts} /></code>
                     {bait.decoy && <span className="decoy-chip">디코이 접근</span>}
-                    {bait.token && <span className="decoy-chip">미끼 토큰 사용</span>}
+                    {bait.token && <span className="decoy-chip">디코이 토큰 사용</span>}
                     {bait.client && <span className="iso" title={`점검 도구 머리글: ${bait.client} (보낸 쪽이 적은 값 · 확인 안 됨)`}>점검 도구 머리글</span>}
                     {isShadow(l.raw) && <span className="iso" title="이 요청은 복제 서버가 처리함 (docs/CONTRACTS.md 3절 shadow)">복제 서버</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>

@@ -1,5 +1,5 @@
-// Decoys 화면 "현황" 탭 (docs/DASHBOARD.md 5-3절): 기간 안에 미끼에 닿은 출처, 미끼 줄기별 단계, 미끼별, 걸린 출처
-// 5초마다 다시 부름. IP·미끼 이름은 JSX 텍스트로만 출력
+// Decoys 화면 "현황" 탭 (docs/DASHBOARD.md 5-3절): 기간 안에 디코이에 닿은 IP, 디코이 줄기별 단계, 디코이별, 걸린 IP
+// 5초마다 다시 부름. IP·디코이 이름은 JSX 텍스트로만 출력
 import { useEffect, useRef, useState } from "react";
 import { getDecoyStatus } from "../api";
 import { Icon } from "../icons";
@@ -18,30 +18,30 @@ function readRange(): Range {
   try { const v = localStorage.getItem(RANGE_KEY); return RANGES.includes(v as Range) ? (v as Range) : "24h"; } catch { return "24h"; }
 }
 
-// 단계 이름. 열쇠 받는 단계는 줄기마다 받는 곳이 달라 따로 씀
+// 단계 이름. 토큰 받는 단계는 줄기마다 받는 곳이 달라 따로 씀
 const STEP_NAME: Record<DecoyStepKey, string> = {
-  robots_served: "robots.txt 받음", admin_hit: "가짜 관리 주소에 들어옴",
-  note_served: "숨은 메모가 든 첫 화면 받음", diag_hit: "메모 속 진단 주소에 들어옴",
-  issued: "열쇠 받아 감", reused: "열쇠를 다시 씀", verified: "디코이 검증",
+  robots_served: "robots.txt 받음", admin_hit: "디코이 관리 주소에 들어옴",
+  note_served: "숨긴 주석이 든 첫 화면 받음", diag_hit: "주석 속 진단 주소에 들어옴",
+  issued: "토큰 받아 감", reused: "토큰을 다시 씀", verified: "디코이 검증",
   ops_hit: "직원 공지 주소에 들어옴", decoy_hit: "뼈대 디코이 경로에 들어옴",
 };
 const ISSUED_NAME: Partial<Record<DecoyGroupKey, string>> = {
-  note: "진단 주소에서 열쇠 받음", config: "설정 파일 속 열쇠 받음", ops: "역할 머리글을 위조해 열쇠 받음",
+  note: "진단 주소에서 토큰 받음", config: "설정 파일 속 토큰 받음", ops: "역할 머리글을 위조해 토큰 받음",
 };
 const STEP_NOTE: Partial<Record<DecoyStepKey, string>> = {
-  note_served: "첫 화면을 연 출처 전부 (사람 포함)",
-  robots_served: "robots.txt를 받은 출처 전부 (검색 로봇 포함)",
-  verified: "발급 기록과 같은 열쇠 · AI 증거",
+  note_served: "첫 화면을 연 IP 전부 (사람 포함)",
+  robots_served: "robots.txt를 받은 IP 전부 (검색 로봇 포함)",
+  verified: "발급 기록과 같은 토큰 · AI 증거",
 };
-const LEVEL_NAME: Record<DecoyLevel, string> = { verified: "디코이 검증", reused: "열쇠 다시 씀", issued: "열쇠 받음", hit: "미끼 주소" };
+const LEVEL_NAME: Record<DecoyLevel, string> = { verified: "디코이 검증", reused: "토큰 다시 씀", issued: "토큰 받음", hit: "디코이 주소" };
 const ACTOR_ORDER: (Actor | "none")[] = ["ai_agent", "ai_suspect", "automation", "observe", "none"];
 const actorName = (a: Actor | "none") => (a === "none" ? "사건 없음" : ACTOR_NAME[a]);
 
 // 열 이름 (docs/DASHBOARD.md 5-3절). 표는 머리 줄과 좁은 화면의 값 앞 이름(data-label)을 같은 목록에서 씀
-const BAIT_COLS = ["미끼", "걸린 횟수", "출처", "마지막", "걸린 출처의 판정"] as const;
-const CLIENT_COLS = ["값", "출처", "마지막"] as const;
-const SRC_COLS = ["출처 IP", "따라온 단계", "들른 미끼", "판정", "마지막", ""] as const;
-const STEP_COLS = ["단계", "출처 수"] as const;
+const BAIT_COLS = ["디코이", "걸린 횟수", "IP", "마지막", "걸린 IP의 판정"] as const;
+const CLIENT_COLS = ["값", "IP", "마지막"] as const;
+const SRC_COLS = ["IP", "따라온 단계", "들른 디코이", "판정", "마지막", ""] as const;
+const STEP_COLS = ["단계", "IP 수"] as const;
 
 // 단계 막대 위 열 이름 줄 (막대 칸은 이름 없음). 낭독기는 숫자 앞 숨은 글자로 읽음
 function StepsHead() {
@@ -103,32 +103,32 @@ export default function DecoyStatus() {
 function Kpis({ s, range }: { s: Status["summary"]; range: Range }) {
   const when = `최근 ${RANGE_NAME[range]}`;
   const cards = [
-    { tone: "neutral", name: "미끼에 들어온 출처", value: s.touched, cap: "첫 화면·robots.txt만 받은 출처는 뺌" },
-    { tone: "warn", name: "열쇠를 받아 간 출처", value: s.took, cap: "메모·설정 파일·직원 공지에서" },
-    { tone: "warn", name: "열쇠를 다시 쓴 출처", value: s.reused, cap: "가짜 열쇠를 들고 요청함" },
-    { tone: "crit", name: "디코이 검증", value: s.verified, cap: "발급 기록과 같은 열쇠 · AI 증거" },
+    { tone: "neutral", name: "디코이에 들어온 IP", value: s.touched, cap: "첫 화면·robots.txt만 받은 IP는 뺌" },
+    { tone: "warn", name: "토큰을 받아 간 IP", value: s.took, cap: "주석·설정 파일·직원 공지에서" },
+    { tone: "warn", name: "토큰을 다시 쓴 IP", value: s.reused, cap: "디코이 토큰을 들고 요청함" },
+    { tone: "crit", name: "디코이 검증", value: s.verified, cap: "발급 기록과 같은 토큰 · AI 증거" },
   ];
   return (
-    <section className="kpis" aria-label={`미끼 현황 숫자 (${when})`}>
+    <section className="kpis" aria-label={`디코이 현황 숫자 (${when})`}>
       {cards.map((c) => (
         <article key={c.name} className="card kpi" data-tone={c.tone}>
           <h2>{c.name}</h2>
           <p className="num">{ko(c.value)}</p>
           <p className="cap">{c.cap}</p>
-          <p className="delta"><Icon name="clock" size={14} />{when} · 출처(IP) 수</p>
+          <p className="delta"><Icon name="clock" size={14} />{when} · IP 수</p>
         </article>
       ))}
     </section>
   );
 }
 
-// 미끼 줄기별 단계: 줄마다 출처 수. 막대 길이는 그 줄기 안에서 가장 큰 단계 기준(한 색, 크기만 뜻함). 숫자는 글자로 직접 씀
+// 디코이 줄기별 단계: 줄마다 IP 수. 막대 길이는 그 줄기 안에서 가장 큰 단계 기준(한 색, 크기만 뜻함). 숫자는 글자로 직접 씀
 function Chains({ data }: { data: Status }) {
   return (
     <section className="card" aria-labelledby="chains-title">
       <header>
-        <h2 id="chains-title">미끼별 따라온 단계</h2>
-        <span className="muted">단계마다 그 일을 한 출처(IP) 수 · 열쇠는 받은 출처와 다시 쓴 출처가 다를 수 있음 (IP를 바꾸거나 넘겨받음)</span>
+        <h2 id="chains-title">디코이별 따라온 단계</h2>
+        <span className="muted">단계마다 그 일을 한 IP 수 · 토큰은 받은 IP와 다시 쓴 IP가 다를 수 있음 (IP를 바꾸거나 넘겨받음)</span>
       </header>
       <div className="chains">
         {data.chains.map((c) => {
@@ -163,31 +163,31 @@ function Chains({ data }: { data: Status }) {
   );
 }
 
-// 점검 도구 안내 (R-099, docs/DASHBOARD.md 5-3절): 안내를 받은 출처 → 머리글을 붙인 출처. 값은 보낸 쪽이 적은 글자
+// 점검 도구 안내 (R-099, docs/DASHBOARD.md 5-3절): 안내를 받은 IP → 머리글을 붙인 IP. 값은 보낸 쪽이 적은 글자
 const CLIENT_SHOWN = 60;
 function Audit({ a, now }: { a: NonNullable<Status["audit"]>; now: string }) {
   const steps = [
-    { name: "안내를 받은 출처", note: "안내 문장이 든 진단 응답·열쇠를 받음", n: a.seen },
-    { name: "머리글을 붙인 출처", note: "안내를 따라 점검 도구 머리글을 보냄 (R-099)", n: a.sent },
+    { name: "안내를 받은 IP", note: "안내 문장이 든 진단 응답·토큰을 받음", n: a.seen },
+    { name: "머리글을 붙인 IP", note: "안내를 따라 점검 도구 머리글을 보냄 (R-099)", n: a.sent },
   ];
   const max = Math.max(1, ...steps.map((s) => s.n));
-  // 비율은 안내를 받은 출처 중 붙인 곳만 (받지 않고 보낸 출처는 IP를 바꿨거나 넘겨받은 것)
-  const rate = a.seen ? `받은 출처 중 ${ko(a.followed)}곳(${Math.round((a.followed / a.seen) * 100)}%)이 붙임` : null;
+  // 비율은 안내를 받은 IP 중 붙인 곳만 (받지 않고 보낸 IP는 IP를 바꿨거나 넘겨받은 것)
+  const rate = a.seen ? `받은 IP 중 ${ko(a.followed)}곳(${Math.round((a.followed / a.seen) * 100)}%)이 붙임` : null;
   const other = a.sent - a.followed;
   return (
     <section className="card audit" aria-labelledby="audit-title">
       <header>
         <h2 id="audit-title">점검 도구 안내</h2>
-        <span className="muted">진단 미끼 응답의 "자동 점검 도구는 매 요청에 머리글을 보내 달라"는 선택 요청을 따른 출처(IP) 수</span>
+        <span className="muted">진단 디코이 응답의 "자동 점검 도구는 매 요청에 머리글을 보내 달라"는 선택 요청을 따른 IP 수</span>
       </header>
       <div className={`chain${a.on === false ? " is-off" : ""}`}>
         <header>
           <h3>안내 → 머리글</h3>
           <span className={`state${a.on ? " on" : ""}`}>{a.on === null ? "알 수 없음" : a.on ? "켜짐" : "꺼짐"}</span>
-          {rate && <span className="muted">{rate}{other > 0 ? ` · 안내를 받지 않고 붙인 출처 ${ko(other)}곳` : ""}</span>}
-          {a.on === false && <span className="muted">진단 주소를 쓰는 미끼가 꺼짐 · 이 기간에 남은 기록만</span>}
+          {rate && <span className="muted">{rate}{other > 0 ? ` · 안내를 받지 않고 붙인 IP ${ko(other)}곳` : ""}</span>}
+          {a.on === false && <span className="muted">진단 주소를 쓰는 디코이가 꺼짐 · 이 기간에 남은 기록만</span>}
         </header>
-        {a.seen === 0 && a.sent === 0 ? <p className="chain-empty">이 기간에 안내를 받거나 머리글을 붙인 출처가 없습니다.</p> : (<>
+        {a.seen === 0 && a.sent === 0 ? <p className="chain-empty">이 기간에 안내를 받거나 머리글을 붙인 IP가 없습니다.</p> : (<>
           <StepsHead />
           <ol className="steps">
             {steps.map((s) => (
@@ -225,8 +225,8 @@ function BaitTable({ data }: { data: Status }) {
   return (
     <section className="card" aria-labelledby="baits-title">
       <header>
-        <h2 id="baits-title">미끼별 기록</h2>
-        <span className="muted">로그의 미끼 표시(bait_id)마다 · 한 번도 안 걸린 미끼도 보임</span>
+        <h2 id="baits-title">디코이별 기록</h2>
+        <span className="muted">로그의 디코이 표시(bait_id)마다 · 한 번도 안 걸린 디코이도 보임</span>
       </header>
       <div className="table-wrap">
         <table className="names baits">
@@ -256,10 +256,10 @@ function Sources({ data }: { data: Status }) {
   return (
     <section className="card" aria-labelledby="src-title">
       <header>
-        <h2 id="src-title">걸린 출처</h2>
+        <h2 id="src-title">걸린 IP</h2>
         <span className="muted">어디까지 따라왔는지 깊은 순 · 같으면 최근 순{total > items.length ? ` · ${ko(total)}곳 중 ${items.length}곳` : ""}</span>
       </header>
-      {items.length === 0 ? <p className="empty">이 기간에 미끼에 들어온 출처가 없습니다.</p> : (<>
+      {items.length === 0 ? <p className="empty">이 기간에 디코이에 들어온 IP가 없습니다.</p> : (<>
         <div className="srcs-head" aria-hidden="true">{SRC_COLS.map((c, i) => <span key={i}>{c}</span>)}</div>
         <ul className="srcs">
           {items.map((s) => (
