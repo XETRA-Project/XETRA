@@ -139,3 +139,24 @@ def test_database_row_keeps_raw_for_verification():
     values = {**request(), "source": "web"}
     row = detect._row(tuple(values.get(c) for c in detect.LOG_COLUMNS))
     assert row["raw"]["bait_token"] == TOKEN
+
+
+# 토큰 속 안 보이는 글자 (2026-12-15, docs/CONTRACTS.md 3절): 발급 토큰에 넣은 ZWJ를 어떤 모양으로 다시 써도 같은 열쇠로 대조
+ZWJ = "‍"
+MARKED = TOKEN[:16] + ZWJ + TOKEN[16:28] + ZWJ + TOKEN[28:]
+
+
+@pytest.mark.parametrize("sent", [MARKED, MARKED.replace(ZWJ, "%E2%80%8D"), MARKED.replace(ZWJ, "\\u200d"), TOKEN])
+def test_marked_token_verifies_in_every_form(sent):
+    row = request(raw={"bait_event": "token_reused", "bait_token": sent})
+    cur = Cursor(issued())
+    assert detect.verify_bait(cur, row)["issued_log_id"] == 7
+    assert row["bait_reuse_verified"] is True
+    assert cur.calls[0][1][0] == "a" * 32
+
+
+def test_mark_is_removed_only_as_whole_character():
+    # 다른 안 보이는 글자나 잘린 인코딩은 빼지 않음 → 대조 실패
+    for sent in (TOKEN[:16] + "​" + TOKEN[16:], TOKEN[:16] + "%E2%80" + TOKEN[16:]):
+        row = request(raw={"bait_event": "token_reused", "bait_token": sent})
+        assert detect.verify_bait(Cursor(issued()), row) is None

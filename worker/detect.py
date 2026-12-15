@@ -112,6 +112,15 @@ def _linked_ip(cur, row: dict):
     return None
 
 
+# 토큰 속 안 보이는 글자 ZWJ(U+200D)의 세 모양: 그대로 / URL 인코딩 / JSON 이스케이프 (docs/CONTRACTS.md 3절 bait_token_form)
+# 발급 토큰에 넣어 준 글자라 빼고 대조함. 다시 쓴 모양은 nginx가 bait_token_form 에 따로 남김
+TOKEN_MARK = re.compile(r"\u200d|%e2%80%8d|\\u200d", re.IGNORECASE)
+
+
+def plain_token(token: str) -> str:
+    return TOKEN_MARK.sub("", token)
+
+
 def verify_bait(cur, row: dict):
     """같은 호스트의 실제 발급 로그와 일치하는 재사용만 검증한다.
     발급 응답은 nginx가 직접 만들어 앱으로 넘기지 않으므로 target(testbed)이 비어 있을 수 있음 (테스트베드).
@@ -124,6 +133,7 @@ def verify_bait(cur, row: dict):
             or not isinstance(token, str)):
         return None
     # 접두어 변경을 허용하되, 전체 토큰을 발급 로그와 정확히 대조한다.
+    token = plain_token(token)
     match = re.fullmatch(r"[A-Za-z0-9_-]+_([0-9a-f]{32})", token)
     if not match:
         return None
