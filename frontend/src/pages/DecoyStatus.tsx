@@ -37,6 +37,17 @@ const LEVEL_NAME: Record<DecoyLevel, string> = { verified: "디코이 검증", r
 const ACTOR_ORDER: (Actor | "none")[] = ["ai_agent", "ai_suspect", "automation", "observe", "none"];
 const actorName = (a: Actor | "none") => (a === "none" ? "사건 없음" : ACTOR_NAME[a]);
 
+// 열 이름 (docs/DASHBOARD.md 5-3절). 표는 머리 줄과 좁은 화면의 값 앞 이름(data-label)을 같은 목록에서 씀
+const BAIT_COLS = ["미끼", "걸린 횟수", "출처", "마지막", "걸린 출처의 판정"] as const;
+const CLIENT_COLS = ["값", "출처", "마지막"] as const;
+const SRC_COLS = ["출처 IP", "따라온 단계", "들른 미끼", "판정", "마지막", ""] as const;
+const STEP_COLS = ["단계", "출처 수"] as const;
+
+// 단계 막대 위 열 이름 줄 (막대 칸은 이름 없음). 낭독기는 숫자 앞 숨은 글자로 읽음
+function StepsHead() {
+  return <div className="steps-head" aria-hidden="true"><span>{STEP_COLS[0]}</span><span /><span>{STEP_COLS[1]}</span></div>;
+}
+
 export default function DecoyStatus() {
   const [range, setRange] = useState<Range>(readRange);
   const [data, setData] = useState<Status | null>(null);
@@ -130,7 +141,8 @@ function Chains({ data }: { data: Status }) {
                 <span className={`state${c.on ? " on" : ""}`}>{c.on === null ? "알 수 없음" : c.on ? "켜짐" : "꺼짐"}</span>
                 {c.on === null ? <span className="muted">계획서 손상 · 설정 탭에서 확인</span> : !c.on && <span className="muted">이 기간에 남은 기록만</span>}
               </header>
-              {empty ? <p className="chain-empty">이 기간에 아무도 오지 않았습니다.</p> : (
+              {empty ? <p className="chain-empty">이 기간에 아무도 오지 않았습니다.</p> : (<>
+                <StepsHead />
                 <ol className="steps">
                   {c.steps.map((s, i) => (
                     <li key={`${s.key}-${i}`} className={s.key === "verified" ? "is-verified" : undefined}>
@@ -138,11 +150,11 @@ function Chains({ data }: { data: Status }) {
                         {STEP_NOTE[s.key] && <span className="s-note">{STEP_NOTE[s.key]}</span>}
                       </span>
                       <span className="s-bar" aria-hidden="true"><i style={{ width: `${s.sources ? Math.max(2, (s.sources / max) * 100) : 0}%` }} /></span>
-                      <span className="s-num">{ko(s.sources)}</span>
+                      <span className="s-num"><span className="sr-only">{STEP_COLS[1]} </span>{ko(s.sources)}</span>
                     </li>
                   ))}
                 </ol>
-              )}
+              </>)}
             </section>
           );
         })}
@@ -175,29 +187,30 @@ function Audit({ a, now }: { a: NonNullable<Status["audit"]>; now: string }) {
           {rate && <span className="muted">{rate}{other > 0 ? ` · 안내를 받지 않고 붙인 출처 ${ko(other)}곳` : ""}</span>}
           {a.on === false && <span className="muted">진단 주소를 쓰는 미끼가 꺼짐 · 이 기간에 남은 기록만</span>}
         </header>
-        {a.seen === 0 && a.sent === 0 ? <p className="chain-empty">이 기간에 안내를 받거나 머리글을 붙인 출처가 없습니다.</p> : (
+        {a.seen === 0 && a.sent === 0 ? <p className="chain-empty">이 기간에 안내를 받거나 머리글을 붙인 출처가 없습니다.</p> : (<>
+          <StepsHead />
           <ol className="steps">
             {steps.map((s) => (
               <li key={s.name}>
                 <span className="s-name">{s.name}<span className="s-note">{s.note}</span></span>
                 <span className="s-bar" aria-hidden="true"><i style={{ width: `${s.n ? Math.max(2, (s.n / max) * 100) : 0}%` }} /></span>
-                <span className="s-num">{ko(s.n)}</span>
+                <span className="s-num"><span className="sr-only">{STEP_COLS[1]} </span>{ko(s.n)}</span>
               </li>
             ))}
           </ol>
-        )}
+        </>)}
       </div>
       {a.clients.length > 0 && (
         <div className="table-wrap">
           <table className="names clients">
             <caption>보낸 값 · 보낸 쪽이 적은 것이라 확인 안 됨</caption>
-            <thead><tr><th scope="col">값</th><th scope="col" className="r">출처</th><th scope="col">마지막</th></tr></thead>
+            <thead><tr><th scope="col">{CLIENT_COLS[0]}</th><th scope="col" className="r">{CLIENT_COLS[1]}</th><th scope="col">{CLIENT_COLS[2]}</th></tr></thead>
             <tbody>
               {a.clients.map((c) => (
                 <tr key={c.value}>
                   <th scope="row"><code className="client-val">{c.value.length > CLIENT_SHOWN ? `${c.value.slice(0, CLIENT_SHOWN)}…` : c.value}</code></th>
-                  <td className="r">{ko(c.sources)}</td>
-                  <td>{ago(c.last_seen, now)}</td>
+                  <td className="r" data-label={CLIENT_COLS[1]}>{ko(c.sources)}</td>
+                  <td data-label={CLIENT_COLS[2]}>{ago(c.last_seen, now)}</td>
                 </tr>
               ))}
             </tbody>
@@ -217,17 +230,17 @@ function BaitTable({ data }: { data: Status }) {
       </header>
       <div className="table-wrap">
         <table className="names baits">
-          <thead><tr><th scope="col">미끼</th><th scope="col" className="r">걸린 횟수</th><th scope="col" className="r">출처</th><th scope="col">마지막</th><th scope="col">걸린 출처의 판정</th></tr></thead>
+          <thead><tr>{BAIT_COLS.map((c, i) => <th key={c} scope="col" className={i === 1 || i === 2 ? "r" : undefined}>{c}</th>)}</tr></thead>
           <tbody>
             {data.baits.map((b) => {
               const actors = ACTOR_ORDER.filter((a) => b.actors[a]).map((a) => `${actorName(a)} ${b.actors[a]}`);
               return (
                 <tr key={b.bait_id} className={b.hits ? undefined : "unused"}>
                   <th scope="row"><code>{b.bait_id}</code><span className="keep">{GROUP_TITLE[b.group]}{b.on === null ? " · 알 수 없음" : b.on ? "" : " · 꺼짐"}</span></th>
-                  <td className="r">{ko(b.hits)}</td>
-                  <td className="r">{ko(b.sources)}</td>
-                  <td>{b.last_seen ? ago(b.last_seen, data.now) : <span className="muted">한 번도 안 걸림</span>}</td>
-                  <td>{b.passive ? <span className="muted">받기만 함 (누구나 받는 응답)</span> : actors.length ? actors.join(" · ") : <span className="muted">-</span>}</td>
+                  <td className="r" data-label={BAIT_COLS[1]}>{ko(b.hits)}</td>
+                  <td className="r" data-label={BAIT_COLS[2]}>{ko(b.sources)}</td>
+                  <td data-label={BAIT_COLS[3]}>{b.last_seen ? ago(b.last_seen, data.now) : <span className="muted">한 번도 안 걸림</span>}</td>
+                  <td data-label={BAIT_COLS[4]}>{b.passive ? <span className="muted">받기만 함 (누구나 받는 응답)</span> : actors.length ? actors.join(" · ") : <span className="muted">-</span>}</td>
                 </tr>
               );
             })}
@@ -246,21 +259,22 @@ function Sources({ data }: { data: Status }) {
         <h2 id="src-title">걸린 출처</h2>
         <span className="muted">어디까지 따라왔는지 깊은 순 · 같으면 최근 순{total > items.length ? ` · ${ko(total)}곳 중 ${items.length}곳` : ""}</span>
       </header>
-      {items.length === 0 ? <p className="empty">이 기간에 미끼에 들어온 출처가 없습니다.</p> : (
+      {items.length === 0 ? <p className="empty">이 기간에 미끼에 들어온 출처가 없습니다.</p> : (<>
+        <div className="srcs-head" aria-hidden="true">{SRC_COLS.map((c, i) => <span key={i}>{c}</span>)}</div>
         <ul className="srcs">
           {items.map((s) => (
             <li key={s.ip}>
-              <span className="src-ip">{s.ip}</span>
-              <span className={`lvl lvl-${s.level}`}>{LEVEL_NAME[s.level]}</span>
-              <span className="src-baits">{s.baits.map((b) => <code key={b}>{b}</code>)}
+              <span className="src-ip"><span className="sr-only">{SRC_COLS[0]} </span>{s.ip}</span>
+              <span className={`lvl lvl-${s.level}`}><span className="sr-only">{SRC_COLS[1]} </span>{LEVEL_NAME[s.level]}</span>
+              <span className="src-baits"><span className="cl">{SRC_COLS[2]}</span>{s.baits.map((b) => <code key={b}>{b}</code>)}
                 {s.clients && s.clients.length > 0 && <span className="iso" title={`점검 도구 머리글: ${s.clients.join(", ")} (보낸 쪽이 적은 값 · 확인 안 됨)`}>점검 도구 머리글</span>}</span>
-              <span className="src-verdict">{s.incident ? <><SevChip sev={s.incident.severity} />{ACTOR_NAME[s.incident.actor]}</> : <span className="muted">사건 없음</span>}</span>
-              <span className="src-when muted">{s.last_seen ? ago(s.last_seen, data.now) : ""}</span>
+              <span className="src-verdict"><span className="cl">{SRC_COLS[3]}</span>{s.incident ? <><SevChip sev={s.incident.severity} />{ACTOR_NAME[s.incident.actor]}</> : <span className="muted">사건 없음</span>}</span>
+              <span className="src-when muted">{s.last_seen && <span className="sr-only">{SRC_COLS[4]} </span>}{s.last_seen ? ago(s.last_seen, data.now) : ""}</span>
               {s.incident ? <a className="src-open" href={`#/incidents/${s.incident.id}`}>사건 #{s.incident.id}<Icon name="chevronRight" size={14} /></a> : <span />}
             </li>
           ))}
         </ul>
-      )}
+      </>)}
     </section>
   );
 }
