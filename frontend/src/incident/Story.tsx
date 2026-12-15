@@ -13,9 +13,22 @@ const REF_KINDS = new Set(["scanner_ua", "profile"]);   // 무게가 작은 근�
 const HIT_STEPS = [20, 100, 200];                       // 펼쳤을 때 요청 줄 수, "더 보기"로 늘림
 const FIELD_NAME: Record<string, string> = {
   path: "경로", path_decoded: "풀어 쓴 경로", query: "쿼리", query_decoded: "풀어 쓴 쿼리", user_agent: "UA", ip: "IP",
-  method: "메서드", used_bait_token: "미끼 토큰 사용", decoy: "디코이", token_unsigned: "서명 없는 토큰",
+  method: "메서드", used_bait_token: "디코이 토큰 사용", decoy: "디코이", token_unsigned: "서명 없는 토큰",
   bait_reuse_verified: "발급 기록과 일치", assess_client: "점검 도구 머리글",
 };
+// 점수 (docs/CONTRACTS.md 5절 "점수", worker/judge.py GRADE_POINTS·score_of와 같은 값): 근거 묶음(kind + title)마다 강도 점수 하나,
+// 탐지 엔진이 2종 이상이면 +10, 최대 100. 같은 심각도 안에서 사건 순서를 정하는 데만 쓰고 판정(행위자·단계)에는 쓰지 않음
+const GRADE_POINTS = { strong: 50, medium: 20, weak: 5 } as const;
+const ENGINE_BONUS = 10, SCORE_MAX = 100;
+const ptsOf = (evs: EvidenceStep[]) => evs.reduce((a, e) => a + GRADE_POINTS[e.grade], 0);
+// 근거 목록의 열 이름 (넓을 때만 보임. 좁으면 줄이 세로로 접혀 값만 보임)
+function EvHead() {
+  return (
+    <div className="ev-head" aria-hidden="true">
+      <span /><span>시각</span><span /><span>근거 · 신호</span><span>경로 · 걸린 값</span><span className="r">횟수 · 마지막</span><span className="r">점수</span>
+    </div>
+  );
+}
 const CLIENT_SHOWN = 40;   // 근거 줄에 붙이는 점검 도구 머리글 값 길이 (전체는 펼침의 "걸린 값")
 const clientOf = (m: Matched | null | undefined) => (m?.field === "assess_client" ? valueText(m.value) : null);
 
@@ -73,12 +86,14 @@ function chaptersOf(steps: Storyline["steps"]): Chapter[] {
 
 type HitState = { limit: number; data: Hits | null; error: string };
 
-export function IncidentStory({ id, story, closed, lastSeen }: { id: number; story: Storyline; closed: boolean; lastSeen: string }) {
+export function IncidentStory({ id, story, closed, lastSeen, score }: { id: number; story: Storyline; closed: boolean; lastSeen: string; score: number }) {
   const [open, setOpen] = useState<Record<string, HitState>>({});
   const chapters = chaptersOf(story.steps);
   const groups = story.steps.filter((s): s is EvidenceStep => s.type === "evidence");
   const verdictCount = chapters.filter((c) => c.v).length;
   const start = chapters[0].v?.time ?? groups[0]?.time ?? lastSeen;
+  const base = ptsOf(groups), engines = new Set(groups.flatMap((e) => e.detectors ?? [e.detector])).size;
+  const bonus = engines >= 2 ? ENGINE_BONUS : 0, total = Math.min(SCORE_MAX, base + bonus);
 
   const load = (e: EvidenceStep, limit: number) => {
     const k = keyOf(e);
@@ -110,6 +125,12 @@ export function IncidentStory({ id, story, closed, lastSeen }: { id: number; sto
       </header>
       {groups.length === 0 && verdictCount === 0 ? <p className="empty">아직 근거가 없습니다.</p> : (
         <>
+          {groups.length > 0 && (
+            <p className="score-line">
+              <span>점수 <b>{total}</b> = 근거 {base}{bonus ? ` + 탐지 엔진 ${engines}종 ${bonus}` : ""}{base + bonus > SCORE_MAX ? ` (최대 ${SCORE_MAX})` : ""}</span>
+              <span className="muted">근거마다 강 50 · 중 20 · 약 5점 · 같은 심각도 안에서 순서를 정하는 데만 쓰고 판정에는 쓰지 않음{total !== score ? ` · 위 요약의 점수(${score})는 마지막 판정 때 계산한 값` : ""}</span>
+            </p>
+          )}
           {verdictCount > 0 && (
             <ol className="stages" style={{ ["--n" as string]: Math.min(verdictCount, 4) }} aria-label="판정 변화 요약. 누르면 그 단계로 이동">
               {chapters.map(({ v }, i) => v && (
@@ -143,18 +164,19 @@ export function IncidentStory({ id, story, closed, lastSeen }: { id: number; sto
                   </> : <h3 id={`chap-${i}`} tabIndex={-1}>판정 기록 없음</h3>}
                   <span className="when">
                     <span><span className="mono">{clock(c.v?.time ?? start, true)} ~ {clock(endIso, true)}</span>{last ? (closed ? " 닫힘" : " 마지막 활동") : ""}</span>
-                    <span>{dur((ms(endIso) - ms(c.v?.time ?? start)) / 1000)}{last && !closed ? "째 · 진행 중" : " 동안"} · 새 근거 {c.evs.length}종</span>
+                    <span>{dur((ms(endIso) - ms(c.v?.time ?? start)) / 1000)}{last && !closed ? "째 · 진행 중" : " 동안"} · 새 근거 {c.evs.length}종{c.evs.length ? ` · +${ptsOf(c.evs)}점` : ""}</span>
                     {c.v?.alerted_at && <span><Icon name="bell" size={14} />알림 보냄 {clock(c.v.alerted_at, true)}</span>}
                   </span>
                 </header>
                 {c.v?.prev_actor && c.v.prev_stage && <p className="from">{ACTOR_NAME[c.v.prev_actor]} · {STAGE_NAME[c.v.prev_stage]}에서 바뀜</p>}
                 {c.v?.reason && <p className="why">{c.v.reason}</p>}
                 {trElsewhere && <p className="from">판정을 바꾼 근거: <b>{tr!.title}</b> (앞 단계에서 처음 걸림)</p>}
-                {main.length > 0 && <ol className="flow">{main.map((e) => row(e, isTrigger(e)))}</ol>}
+                {main.length > 0 && <><EvHead /><ol className="flow">{main.map((e) => row(e, isTrigger(e)))}</ol></>}
                 {refs.length > 0 && (
                   <details className="refs" open={refs.some((e) => open[keyOf(e)] || isTrigger(e)) || undefined}>
                     <summary><Icon name="chevronRight" size={16} /><b>참고 신호 {refs.length}종</b>
                       <span>{refs.map((e) => `${e.title} ${ko(e.count)}회`).join(" · ")}</span></summary>
+                    {main.length === 0 && <EvHead />}
                     <ol className="flow">{refs.map((e) => row(e, isTrigger(e)))}</ol>
                   </details>
                 )}
@@ -190,6 +212,7 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
         </span>
         <code className="p">{path ?? (e.detail ? `${e.detail.field} = ${valueText(e.detail.value)}` : "-")}</code>
         <span className="n"><b>{ko(e.count)}회</b>{e.count > 1 && <span className="muted"> · 마지막 {clock(e.last_time, true)}</span>}</span>
+        <span className={`pts g-${e.grade}`} title={`강도 ${GRADE_NAME[e.grade]} · 점수 ${GRADE_POINTS[e.grade]}점`}>+{GRADE_POINTS[e.grade]}점</span>
       </button>
       {state && (
         <div className="ev__more" id={panel}>
@@ -199,7 +222,7 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
               {reuse && <><span className="muted"> · 발급 요청 </span><code>{reuse.req ?? "-"}</code><span className="muted"> · </span><Elapsed sec={reuse.sec} />
                 {e.count > 1 && <span className="muted"> (처음 걸린 요청 기준)</span>}</>}
               {client && <span className="muted"> · 보낸 쪽이 적은 값 · 확인 안 됨{e.count > 1 ? " (처음 걸린 요청 기준)" : ""}</span>}</dd></>}
-            {e.linked_ip && <><dt>연결된 IP</dt><dd><code>{e.linked_ip}</code> <span className="muted">이 미끼 토큰을 처음 받아 간 IP</span></dd></>}
+            {e.linked_ip && <><dt>연결된 IP</dt><dd><code>{e.linked_ip}</code> <span className="muted">이 디코이 토큰을 처음 받아 간 IP</span></dd></>}
             <dt>걸린 시각</dt><dd>{e.count > 1 ? `${clock(e.time, true)} ~ ${clock(e.last_time, true)} · ${ko(e.count)}회` : `${clock(e.time, true)} · 1회`}</dd>
             <dt>탐지</dt><dd>{(e.detectors ?? [e.detector]).map((d) => DETECTOR_NAME[d] ?? d).join(", ")} · 강도 {GRADE_NAME[e.grade]}
               {e.rule_ids?.length ? <> · <code>{e.rule_ids.join(", ")}</code></> : null}</dd>
@@ -244,14 +267,15 @@ function EvidenceTable({ groups }: { groups: EvidenceStep[] }) {
   const rows = [...groups].sort((a, b) => rank[b.grade] - rank[a.grade] || b.count - a.count);
   return (
     <details className="as-table">
-      <summary>근거 표로 보기<span className="muted">룰 이름 · 탐지 방식 · 강도</span></summary>
+      <summary>근거 표로 보기<span className="muted">룰 이름 · 탐지 방식 · 강도 · 점수</span></summary>
       <div className="table-wrap">
         <table>
-          <thead><tr><th scope="col">강도</th><th scope="col">근거</th><th scope="col">신호</th><th scope="col">탐지 · 룰</th><th scope="col">횟수</th><th scope="col">처음 ~ 마지막</th></tr></thead>
+          <thead><tr><th scope="col">강도</th><th scope="col">점수</th><th scope="col">근거</th><th scope="col">신호</th><th scope="col">탐지 · 룰</th><th scope="col">횟수</th><th scope="col">처음 ~ 마지막</th></tr></thead>
           <tbody>
             {rows.map((e) => (
               <tr key={keyOf(e)}>
                 <td><span className={`grade g-${e.grade}`}>{GRADE_NAME[e.grade]}</span></td>
+                <td>+{GRADE_POINTS[e.grade]}</td>
                 <td>{e.title}</td>
                 <td>{e.signal ?? "-"}</td>
                 <td>{(e.detectors ?? [e.detector]).map((d) => DETECTOR_NAME[d] ?? d).join(", ")}{e.rule_ids?.length ? <> · <code>{e.rule_ids.join(", ")}</code></> : null}</td>

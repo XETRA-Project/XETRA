@@ -1,6 +1,6 @@
-// Decoys 화면 "설정" 탭 (docs/DASHBOARD.md 5-3절): 미끼 묶음 켜고 끄기·이름 다시 뽑기를 바로 적용, 지금 미끼 이름, 바꾼 기록
-// 적용은 API가 미끼 설정 도구(tools/bait/bait.py)와 같은 순서로 함: 점검 → nginx 설정 쓰기 → nginx 다시 읽기, 실패하면 되돌림
-// 미끼 이름·기록 값은 JSX 텍스트로만 출력
+// Decoys 화면 "설정" 탭 (docs/DASHBOARD.md 5-3절): 디코이 묶음 켜고 끄기·이름 다시 뽑기를 바로 적용, 지금 디코이 이름, 바꾼 기록
+// 적용은 API가 디코이 설정 도구(tools/bait/bait.py)와 같은 순서로 함: 점검 → nginx 설정 쓰기 → nginx 다시 읽기, 실패하면 되돌림
+// 디코이 이름·기록 값은 JSX 텍스트로만 출력
 import { useEffect, useRef, useState } from "react";
 import { applyDecoyConfig, getDecoyConfig } from "../api";
 import { Icon } from "../icons";
@@ -13,7 +13,7 @@ type OnMap = Record<DecoyGroupKey, boolean>;
 
 // 묶음 설명 (docs/DECOY_SETUP.md 2절). impact: 켜면 서비스 응답을 얼마나 바꾸나
 const GROUPS: Record<DecoyGroupKey, { title: string; desc: string; ids: string[]; impact: "높음" | "중간" | "낮음"; impactWhy: string; names: string[] }> = {
-  robots: { title: GROUP_TITLE.robots, desc: "robots.txt 금지 줄에 가짜 관리 주소를 넣고, 들어오면 403으로 답함", ids: ["robots-1", "admin-1"],
+  robots: { title: GROUP_TITLE.robots, desc: "robots.txt 금지 줄에 디코이 관리 주소를 넣고, 들어오면 403으로 답함", ids: ["robots-1", "admin-1"],
     impact: "중간", impactWhy: "robots.txt를 XETRA가 대신 답함", names: ["admin_path"] },
   note: { title: GROUP_TITLE.note, desc: "첫 화면 HTML 주석의 진단 API 안내 → 진단 주소 → 토큰 발급", ids: ["note-1", "diag-1", "token-1"],
     impact: "높음", impactWhy: "첫 화면 HTML에 주석을 더함", names: ["diag_path", "client_header"] },
@@ -28,7 +28,7 @@ const ORDER: DecoyGroupKey[] = ["robots", "note", "config", "ops", "skeleton"];
 
 // 이름 표 (어느 묶음이 쓰는지). 이름을 다시 뽑아도 그대로인 것은 keep
 const NAMES: { key: string; label: string; groups: DecoyGroupKey[]; keep?: string }[] = [
-  { key: "admin_path", label: "가짜 관리 주소", groups: ["robots"] },
+  { key: "admin_path", label: "디코이 관리 주소", groups: ["robots"] },
   { key: "diag_path", label: "진단 주소", groups: ["note", "config"] },
   { key: "config_path", label: "설정 파일", groups: ["config"] },
   { key: "client_header", label: "점검 도구 머리글", groups: ["note", "config"] },
@@ -38,7 +38,7 @@ const NAMES: { key: string; label: string; groups: DecoyGroupKey[]; keep?: strin
   { key: "notice_id", label: "공지 번호", groups: ["ops"] },
   { key: "skeleton_path", label: "뼈대 디코이 주소", groups: ["skeleton"], keep: ".env의 DECOY_PATH와 같아야 해서 그대로" },
   { key: "skeleton_key", label: "뼈대 가짜 키", groups: ["skeleton"], keep: "그대로" },
-  { key: "token_prefix", label: "열쇠 앞 글자", groups: [], keep: "그대로. 바꾸면 이미 나간 열쇠를 며칠 더 감시해야 해서 명령으로만 바꿈" },
+  { key: "token_prefix", label: "토큰 앞 글자", groups: [], keep: "그대로. 바꾸면 이미 나간 토큰을 며칠 더 감시해야 해서 명령으로만 바꿈" },
 ];
 
 // 12-10 14:02 (기록은 며칠에 걸치므로 날짜까지)
@@ -142,19 +142,19 @@ export default function Decoys() {
           <Icon name="alert" size={18} />
           <div>
             <h2 id="ro-title">보기 전용</h2>
-            <p>이 설치에서는 화면에서 미끼를 바꿀 수 없습니다: {cfg.control_note}.</p>
+            <p>이 설치에서는 화면에서 디코이를 바꿀 수 없습니다: {cfg.control_note}.</p>
             <p className="muted">켜는 법은 <code>docs/DECOY_SETUP.md</code> 8절에 있습니다. 로그인이 아직 없어서, 화면에 닿을 수 있는 사람이 정해져 있을 때만 켜세요.</p>
           </div>
         </section>
       )}
       {cfg.source === "default" && (
-        <p className="note-line"><Icon name="alert" size={16} />적용된 미끼 계획서를 찾지 못해 저장소 기본값을 보여 줍니다. 실제 서비스의 미끼 이름과 다를 수 있습니다.</p>
+        <p className="note-line"><Icon name="alert" size={16} />적용된 디코이 계획서를 찾지 못해 저장소 기본값을 보여 줍니다. 실제 서비스의 디코이 이름과 다를 수 있습니다.</p>
       )}
 
       <section className="card" aria-labelledby="groups-title" aria-busy={busy}>
         <header>
-          <h2 id="groups-title">미끼 묶음</h2>
-          <span className="muted">켜고 끄는 단위 · 끈 미끼의 주소는 서비스가 답함 · 가짜 열쇠 감시는 늘 켜짐</span>
+          <h2 id="groups-title">디코이 묶음</h2>
+          <span className="muted">켜고 끄는 단위 · 끈 디코이의 주소는 서비스가 답함 · 디코이 토큰 감시는 늘 켜짐</span>
         </header>
         <ul className="groups">
           {ORDER.map((k) => {
@@ -173,7 +173,7 @@ export default function Decoys() {
                     <span className={`state${on ? " on" : ""}`}>{on ? "켜짐" : "꺼짐"}</span>
                     {moved && <span className="moved">{on ? "켬으로 바꿈" : "끔으로 바꿈"}</span>}
                   </div>
-                  <p id={`sw-${k}-d`} className="g-desc">{g.desc}{blocked ? " · 설정 파일 미끼를 켜야 켤 수 있음" : ""}</p>
+                  <p id={`sw-${k}-d`} className="g-desc">{g.desc}{blocked ? " · 설정 파일 디코이를 켜야 켤 수 있음" : ""}</p>
                   <p className="g-meta">
                     <span>서비스 변경 {g.impact} <span className="muted">({g.impactWhy})</span></span>
                     <span className="g-ids">{g.ids.length ? g.ids.map((id) => <code key={id}>{id}</code>) : <span className="muted">로그 decoy 칸</span>}</span>
@@ -208,11 +208,11 @@ export default function Decoys() {
 
       <section className="card" aria-labelledby="names-title">
         <header>
-          <h2 id="names-title">지금 미끼 이름</h2>
+          <h2 id="names-title">지금 디코이 이름</h2>
           <span className="muted">설치마다의 비밀 · 공격자에게 보이는 값</span>
         </header>
         <table className="names">
-          <thead><tr><th scope="col">항목</th><th scope="col">값</th><th scope="col">쓰는 미끼</th></tr></thead>
+          <thead><tr><th scope="col">항목</th><th scope="col">값</th><th scope="col">쓰는 디코이</th></tr></thead>
           <tbody>
             {NAMES.map((n) => {
               const used = n.groups.length === 0 || n.groups.some((g) => current[g]);
@@ -222,14 +222,14 @@ export default function Decoys() {
                   <td>
                     <code>{nameText(cfg.names[n.key])}</code>
                     {n.key === "token_prefix" && cfg.old_prefixes.map((o) => (
-                      <span key={o.prefix} className="keep">예전 앞 글자 <code>{o.prefix}</code>도 {o.until}까지 감시 (이미 나간 열쇠)</span>
+                      <span key={o.prefix} className="keep">예전 앞 글자 <code>{o.prefix}</code>도 {o.until}까지 감시 (이미 나간 토큰)</span>
                     ))}
                     {cfg.old_names.filter((o) => o.key === n.key).map((o) => (
                       <span key={o.value} className="keep">예전 이름 <code>{o.value}</code>도 {o.until}까지 감시</span>
                     ))}
                     {n.keep && <span className="keep">이름 다시 뽑기: {n.keep}</span>}
                   </td>
-                  <td>{n.groups.length === 0 ? "가짜 열쇠 전부" : n.groups.map((g) => GROUPS[g].title).join(", ")}{!used && <span className="muted"> · 꺼짐</span>}</td>
+                  <td>{n.groups.length === 0 ? "디코이 토큰 전부" : n.groups.map((g) => GROUPS[g].title).join(", ")}{!used && <span className="muted"> · 꺼짐</span>}</td>
                 </tr>
               );
             })}
@@ -240,14 +240,14 @@ export default function Decoys() {
       {history}
 
       <dialog ref={dialog} className="confirm" aria-labelledby="cf-title" aria-describedby="cf-desc">
-        <h2 id="cf-title">미끼 설정을 바로 적용할까요?</h2>
+        <h2 id="cf-title">디코이 설정을 바로 적용할까요?</h2>
         <div id="cf-desc">
           <ul className="cf-list">
             {d.on.length > 0 && <li><b>켬</b>{d.on.join(", ")}</li>}
             {d.off.length > 0 && <li><b>끔</b>{d.off.join(", ")}</li>}
-            {rename && <li><b>이름 다시 뽑기</b>주소·역할 머리글·공지 번호가 바뀜. 예전 주소와 머리글도 7일 동안 똑같이 답하고 감시함. 뼈대 디코이와 열쇠 앞 글자는 그대로</li>}
+            {rename && <li><b>이름 다시 뽑기</b>주소·역할 머리글·공지 번호가 바뀜. 예전 주소와 머리글도 7일 동안 똑같이 답하고 감시함. 뼈대 디코이와 토큰 앞 글자는 그대로</li>}
           </ul>
-          <p>nginx 설정을 바꾸고 다시 읽습니다. 끈 미끼의 주소(예전 주소 포함)는 서비스가 답합니다. 이미 나간 열쇠는 미끼를 꺼도 계속 감시합니다. 실패하면 이전 설정으로 되돌립니다.</p>
+          <p>nginx 설정을 바꾸고 다시 읽습니다. 끈 디코이의 주소(예전 주소 포함)는 서비스가 답합니다. 이미 나간 토큰은 디코이를 꺼도 계속 감시합니다. 실패하면 이전 설정으로 되돌립니다.</p>
         </div>
         <div className="cf-actions">
           <button type="button" className="btn" onClick={() => dialog.current?.close()} autoFocus>취소</button>

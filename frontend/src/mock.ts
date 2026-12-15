@@ -51,11 +51,20 @@ export function mockDecoyPaths(id: number, limit: number, offset: number): Decoy
     ...d, first_seen: iso((s.firstMin - (k % 10) / 10) * MIN), last_seen: iso(s.lastMin * MIN) })) };
 }
 
+// 점수는 실제 판정(worker/judge.py score_of)과 같은 규칙으로 목업 근거 묶음에서 계산: 사건 페이지 스토리라인의 합계와 맞게
+const MOCK_POINTS = { strong: 50, medium: 20, weak: 5 } as const;
+function scoreOf(s: Seed): number {
+  const gs = richOf(s.id)?.groups ?? [];
+  if (!gs.length) return s.score;
+  const engines = new Set(gs.flatMap((g) => g.detectors ?? [g.detector])).size;
+  return Math.min(100, gs.reduce((a, g) => a + MOCK_POINTS[g.grade], 0) + (engines >= 2 ? 10 : 0));
+}
+
 function incident(s: Seed): Incident {
   const st = notes[s.id] ?? { status: s.status, note: null };
   return {
     id: s.id, ip: s.ip, linked_ips: s.linked ? [s.linked] : [], first_seen: iso(s.firstMin * MIN), last_seen: iso(s.lastMin * MIN),
-    actor: s.actor, stage: s.stage, severity: s.sev, score: s.score, targets: s.targets.map((path) => ({ path })),
+    actor: s.actor, stage: s.stage, severity: s.sev, score: scoreOf(s), targets: s.targets.map((path) => ({ path })),
     decoy_paths: s.targets.filter(isDecoy),   // 실제 API처럼 targets 중 미끼 주소만 (docs/DASHBOARD.md 3절)
     decoy_path_count: decoyAll(s).length,
     status: st.status, note: st.note, closed: false, closed_at: null, created_at: iso(s.firstMin * MIN), updated_at: iso(s.lastMin * MIN),

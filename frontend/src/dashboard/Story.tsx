@@ -57,7 +57,7 @@ export function StoryCard({ inc, story, now }: { inc: Incident | null; story: St
         <span className="mono">사건 #{inc.id}</span>
       </div>
       <div className="facts">
-        <span>출처<span className="mono">{inc.ip}</span></span>
+        <span>IP<span className="mono">{inc.ip}</span></span>
         {inc.linked_ips.length > 0 && <span>연결된 IP<span className="mono">{inc.linked_ips.join(", ")}</span></span>}
         <span>근거<b>{ko(inc.hits ?? 0)}건</b></span>
         <span>마지막 활동<b>{ago(inc.last_seen, now)}</b></span>

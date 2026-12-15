@@ -41,6 +41,19 @@
 .dash .plot .chart {overflow-x: auto;}
 /* 좁은 화면: 그래프를 줄이지 않고 그래프 안에서만 옆으로 밀기 */
 .dash .plot .chart svg {display: block; width: 100%; min-width: 680px; height: auto;}
+/* 칸별 숫자 툴팁 (TrendChart.tsx): 안내선과 두 선의 점을 강조하고, 몸통은 안내선 옆(오른쪽 절반이면 왼쪽)에 둠 */
+.dash .plot .chart:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px;}
+.dash .plot .chart-in {position: relative; min-width: 680px;}   /* 위치(%) 기준을 그래프 너비로: 좁은 화면에서 그래프가 옆으로 밀려도 툴팁이 칸을 따라감 */
+.dash .plot .chart svg {cursor: crosshair;}
+.dash .guide {stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 3 3;}
+.dash .trend-tip {position: absolute; z-index: 5; left: var(--tx, 0); top: var(--ty, 0); transform: translateX(14px); width: max-content; max-width: 240px; padding: 9px 12px; border-radius: 10px; background: var(--ink); color: var(--card); box-shadow: 0 10px 24px -6px rgb(0 0 0 / .5); display: grid; gap: 3px; font-size: 12.5px; line-height: 1.45; pointer-events: none;}
+.dash .trend-tip.left {transform: translateX(calc(-100% - 14px));}
+.dash .trend-tip em {font: 600 12px var(--font-mono); font-style: normal; opacity: .8;}
+.dash .trend-tip b {font-weight: 700; font-variant-numeric: tabular-nums;}
+.dash .trend-tip .sw {display: inline-block; width: 12px; height: 3px; margin-right: 7px; border-radius: 2px; vertical-align: middle;}
+.dash .trend-tip .sw.a {background: var(--accent);}
+.dash .trend-tip .sw.b {background: var(--line2);}
+.dash .trend-tip .inc {margin-top: 2px; padding-top: 5px; border-top: 1px solid color-mix(in oklab, var(--card) 28%, transparent); font-weight: 600;}
 .dash .tk {font: 400 12px var(--font-mono); fill: var(--muted);}
 .dash .tk.a {fill: var(--accent);}
 .dash .tk.b {fill: var(--line2);}

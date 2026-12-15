@@ -68,7 +68,7 @@
 
 /* 근거 한 줄: 누르면 펼침. 좁으면 시각·경로가 제목 아래로 */
 .inc .flow {display: grid; margin: 10px -12px 6px;}
-.inc .ev__row {width: 100%; display: grid; grid-template-columns: 16px 13px minmax(0, 1fr) auto; grid-template-areas: "chev dot t n" ". . sub sub"; align-items: center; gap: 2px 10px; padding: 8px 12px; min-height: 44px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; transition: background-color .2s ease-out;}
+.inc .ev__row {width: 100%; display: grid; grid-template-columns: 16px 13px minmax(0, 1fr) auto; grid-template-areas: "chev dot t n" ". . sub pts"; align-items: center; gap: 2px 10px; padding: 8px 12px; min-height: 44px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; transition: background-color .2s ease-out;}
 .inc .ev__row:hover, .inc .ev.open > .ev__row {background: var(--fill);}
 .inc .ev__row:focus-visible {outline-offset: -3px;}
 .inc .ev__row > .icon {grid-area: chev; color: var(--muted); transition: transform .15s ease-out;}
@@ -82,8 +82,22 @@
 .inc .ev__row .n {grid-area: n; font-size: 13px; text-align: right; white-space: nowrap;}
 .inc .ev__row .n b {font-weight: 600;}
 .inc .ev__row .n .muted {display: none;}
+/* 점수: 근거 묶음마다 강도 점수 (Story.tsx GRADE_POINTS). 강은 진하게 */
+.inc .ev__row .pts {grid-area: pts; font: 500 12.5px var(--font-mono); text-align: right; white-space: nowrap; color: var(--muted);}
+.inc .ev__row .pts.g-strong {font-weight: 700; color: var(--ink);}
+.inc .ev__row .pts.g-medium {color: var(--text-2);}
+/* 열 이름 줄 (2026-12-15): 넓을 때만. 근거 줄과 같은 칸 너비 */
+.inc .ev-head {display: none; gap: 2px 10px; align-items: end; margin: 12px -12px 0; padding: 0 12px 6px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--muted);}
+.inc .ev-head .r {text-align: right;}
+.inc .ev-head + .flow {margin-top: 4px;}
+.inc .refs .ev-head {margin: 0 2px;}
+.inc .story .score-line {display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; padding: 0 24px 14px; font-size: 13.5px;}
+.inc .story .score-line b {font-weight: 700; font-variant-numeric: tabular-nums;}
+.inc .story .score-line .muted {font-size: 12.5px;}
 @container story (min-width: 860px) {
-  .inc .ev__row {grid-template-columns: 16px 62px 13px minmax(220px, 1.1fr) minmax(0, 1fr) 172px; grid-template-areas: "chev time dot t p n";}
+  .inc .ev__row, .inc .ev-head {grid-template-columns: 16px 62px 13px minmax(220px, 1.1fr) minmax(0, 1fr) 160px 52px;}
+  .inc .ev__row {grid-template-areas: "chev time dot t p n pts";}
+  .inc .ev-head {display: grid;}
   .inc .ev__row time {grid-area: time; font-size: 12.5px;}
   .inc .ev__row .p {grid-area: p; margin-left: 0;}
   .inc .ev__row .n .muted {display: inline;}
