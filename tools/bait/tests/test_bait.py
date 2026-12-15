@@ -532,6 +532,99 @@ class Damaged(unittest.TestCase):
                 self.assertEqual(os.listdir(d), ["bait.json"])
 
 
+class TokenMark(unittest.TestCase):
+    """토큰 속 안 보이는 글자 (2026-12-15, CHeaT T3.2): 켰을 때만 발급 토큰에 ZWJ, 다시 쓴 토큰의 모양을 남김"""
+
+    def marked(self):
+        return B.make_plan(default(), mark="zwj")
+
+    def test_off_by_default_and_files_unchanged(self):
+        self.assertNotIn("token_mark", B.make_plan())
+        self.assertNotIn("token_mark", B.make_plan(default(), mark="off"))
+        text = " ".join(B.render(default()).values())
+        for x in ("xetra_issue_token", "bait_mark", "bait_token_form", B.ZWJ):
+            self.assertNotIn(x, text)
+
+    def test_plan_carries_and_checks_mark(self):
+        p = self.marked()
+        self.assertEqual(p["token_mark"], "zwj")
+        self.assertEqual(B.make_plan(p)["token_mark"], "zwj")                 # --base 로 이어받음
+        self.assertEqual(B.make_plan(p, random=True)["token_mark"], "zwj")    # 이름을 다시 뽑아도
+        self.assertNotIn("token_mark", B.make_plan(p, mark="off"))
+        self.assertEqual(errors(B.check_plan(p)), [])
+        bad = dict(p, token_mark="zwsp")
+        self.assertTrue(any("token_mark" in m for m in B.plan_problems(bad)))
+
+    def test_issued_tokens_carry_zwj(self):
+        files = B.render(self.marked())
+        server, http = files["xetra_server.conf"], files["xetra_http.conf"]
+        self.assertEqual(server.count("$xetra_issue_token"), 3)           # 진단 토큰, 설정 파일, 직원 공지
+        self.assertNotIn("m4xw_$request_id", server)
+        self.assertIn('"m4xw_$xetra_t1%s$xetra_t2%s$xetra_t3"' % (B.ZWJ, B.ZWJ), http)
+        self.assertIn('token_issued "m4xw_$request_id";', http)              # 발급 줄 로그는 글자 없는 원래 값
+        self.assertIn('"bait_mark":"$xetra_bait_mark","bait_token_form":"$xetra_bait_token_form"', http)
+        # 16진수 8·12·12 사이에 ZWJ (request_id 32자리)
+        self.assertIn("(?<xetra_t1>[0-9a-f]{8})(?<xetra_t2>[0-9a-f]{12})(?<xetra_t3>[0-9a-f]{12})$", http)
+
+    def test_reuse_patterns_take_whole_token_in_every_form(self):
+        http = B.render(self.marked())["xetra_http.conf"]
+        pat = re.search(r'\$xetra_bait_token \{\n    "~\*(.*?)" ', http).group(1)
+        rx = re.compile(pat.replace("(?<", "(?P<").encode(), re.I)   # nginx PCRE처럼 바이트 단위 (이름 붙은 묶음만 파이썬식)
+        rows = re.findall(r'\n    "(~\*?)(.*?)"\s+(\w+);', http.split("$xetra_bait_token_form {", 1)[1].split("\n}", 1)[0])
+        forms = [(re.compile(p.encode(), re.I if ci == "~*" else 0), v) for ci, p, v in rows]
+
+        def form(tok):
+            key = b"token_reused|" + tok
+            return next((v for r, v in forms if r.search(key)), "")
+
+        a, b, c = "0123abcd", "4567ef0123ab", "cdef45678901"
+        cases = {"kept": (a + B.ZWJ + b + B.ZWJ + c).encode(), "encoded": (a + "%E2%80%8D" + b + "%e2%80%8d" + c).encode(),
+                 "escaped": (a + "\\u200d" + b + "\\u200d" + c).encode(), "plain": (a + b + c).encode()}
+        for want, body in cases.items():
+            tok = b"m4xw_" + body
+            got = rx.search(b"Bearer " + tok + b"|||/x")
+            self.assertEqual(got.group("xetra_bt"), tok, want)
+            self.assertEqual(form(tok), want)
+        self.assertEqual(form(b"m4xw_0123abcd45"), "partial")
+        self.assertEqual(form((b"m4xw_0123abcd" + B.ZWJ.encode() + b"4")), "kept")
+
+    def test_verify_checks_mark_and_sends_utf8_header(self):
+        sent = []
+        tok = "m4xw_0123abcd" + B.ZWJ + "4567ef0123ab" + B.ZWJ + "cdef45678901"
+
+        def send(url, headers):
+            sent.append(headers)
+            if url.endswith("/token"):
+                return 200, json.dumps({"token": tok})
+            return 404, ""
+        _, checks, _ = B.verify_checks(self.marked(), "http://x", send)
+        self.assertTrue(any(c[2].startswith("토큰 속 안 보이는 글자") and c[1] for c in checks))
+        self.assertTrue(any(h.get("Authorization") == "Bearer " + tok for h in sent))
+
+    def test_http_encodes_non_latin1_header_as_utf8(self):
+        seen = {}
+
+        class Resp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b"ok"
+
+        def urlopen(req, timeout=0):
+            seen.update(req.header_items())
+            return Resp()
+        with mock.patch("urllib.request.urlopen", urlopen):
+            B.http("http://x/", {"Authorization": "Bearer a" + B.ZWJ + "b", "User-Agent": "u"})
+        self.assertEqual(seen["Authorization"], ("Bearer a" + B.ZWJ + "b").encode("utf-8"))
+        self.assertEqual(seen["User-agent"], "u")
+
+
 class Verify(unittest.TestCase):
     def test_warns_before_sending(self):
         import contextlib

@@ -389,6 +389,7 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
 # ───────────────────────── 미끼 현황 (docs/DASHBOARD.md 5-3절 "현황") ─────────────────────────
 # 로그의 미끼 표시(raw bait_event·bait_id·bait_token, docs/CONTRACTS.md 3절)와 디코이 검증 근거(kind decoy_verified)를 셈.
 # 읽기만 함. 다시 쓴 열쇠가 어느 미끼에서 나왔는지는 같은 기간 안의 발급 로그와 열쇠 값을 맞춰 봄(기간 전에 받은 열쇠는 모름)
+# 열쇠 값은 안 보이는 글자 ZWJ(그대로·URL 인코딩·JSON 이스케이프, docs/CONTRACTS.md 3절 bait_token_form)를 빼고 맞춤
 
 from datetime import timedelta  # noqa: E402
 from typing import Literal  # noqa: E402
@@ -409,7 +410,7 @@ LEVELS = {"hit": 1, "issued": 2, "reused": 3, "verified": 4}
 BAIT_ROWS = f"""
 WITH b AS (
     SELECT l.time, l.ip, COALESCE(l.raw->>'bait_event', '') AS ev, NULLIF(l.raw->>'bait_id', '') AS bid,
-           NULLIF(l.raw->>'bait_token', '') AS tok, l.decoy
+           NULLIF(regexp_replace(l.raw->>'bait_token', '\\u200d|%%e2%%80%%8d|\\\\u200d', '', 'gi'), '') AS tok, l.decoy
     FROM logs l
     WHERE l.source = 'web' AND l.time >= %(start)s AND l.ip IS NOT NULL
       AND (COALESCE(l.raw->>'bait_event', '') <> '' OR l.decoy)
