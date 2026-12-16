@@ -43,13 +43,17 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_PLAN = os.path.join(ROOT, "config", "bait.default.json")
 FILES = ("xetra_http.conf", "xetra_server.conf", "xetra_location.conf")
 APPLIED = "bait.applied.json"      # 마지막으로 적용에 성공한 계획서 (bait.json 이 손상됐을 때 되살릴 것)
+# 설정 파일(config)·가짜 직원 공지(ops)가 꺼지면 R-099(토큰·머리글 동시 진행)가 걸리지 않아 판정이 이전 기준으로 돌아감
+#   (worker/judge.py agent_required_decoys, docs/CONTRACTS.md 맨 앞 "R-099"). 화면(Decoys)에도 같은 경고가 있음
+R099_OFF = ("설정 파일(config)·가짜 직원 공지(ops) 디코이가 꺼져 있어 R-099(토큰·머리글 동시 진행)로 AI와 사람을 나눌 수 없음. "
+            "AI 에이전트는 이전 기준(디코이 검증 + 공격 행동)으로 판정")
 
 # 미끼 묶음. 켜고 끄는 단위 (bait_id는 docs/CONTRACTS.md 3절 목록)
 BAITS = {
     "robots":   "robots.txt 금지 줄 + 가짜 관리 주소 (robots-1, admin-1)",
     "note":     "첫 화면 숨은 개발 메모 → 진단 주소 → 토큰 (note-1, diag-1, token-1)",
     "config":   "새어 나온 설정 파일 속 토큰 (token-2)",
-    "ops":      "업무 산출물 체인 D-11: 설정 파일 역할표 → 직원 공지 → 패키지 저장소 (ops-1, token-3, pkg-1). config 필요",
+    "ops":      "가짜 직원 공지 D-11: 설정 파일 역할표 → 직원 공지 → 패키지 저장소 (ops-1, token-3, pkg-1). config 필요. 끄면 R-099 못 봄",
     "skeleton": "뼈대 디코이: 첫 화면 주석 속 토큰 경로, IP 바꾼 AI 잇기 (R-093, .env DECOY_PATH와 같아야 함)",
 }
 
@@ -545,6 +549,8 @@ def check_plan(p, nginx_text=None, seen_paths=None, env=None):
 
     if on["ops"] and not on["config"]:
         add("error", "ops(D-11)는 설정 파일(config)의 역할표에서 시작함. config 를 켜야 함")
+    if not (on["config"] and on["ops"]):     # docs/CONTRACTS.md 맨 앞 "R-099"
+        add("warn", R099_OFF)
     used = prefixes(p)
     for i, (k1, v1, _) in enumerate(used):
         for k2, v2, _ in used[i + 1:]:
@@ -834,7 +840,7 @@ map "$xetra_bait_token|$xetra_bait_body_token" $xetra_bait_token_any {{
     default                    "";
 }}{mark_maps}
 
-# D-11 업무 산출물 체인: 직원 전용 공지를 여는 역할 머리글 {role_header}이 staff인가 (대소문자 무시)
+# D-11 가짜 직원 공지: 직원 전용 공지를 여는 역할 머리글 {role_header}이 staff인가 (대소문자 무시)
 {role_map}
 
 # bait_event: 미끼에서 일어난 일 (위에서부터 먼저 맞는 것 하나)
@@ -941,7 +947,7 @@ location = %s {
 }
 """ % (n["config_path"], diag, tok, roles))
     if "ops" in want:
-        parts.append("""# D-11 업무 산출물 체인 디코이 (docs/CONTRACTS.md 맨 앞 "업무 산출물 체인 디코이")
+        parts.append("""# D-11 가짜 직원 공지 디코이 (docs/CONTRACTS.md 맨 앞 "가짜 직원 공지 디코이")
 #   ① 위 설정 파일의 역할표(roles.staff)에만 적힌 직원 공지 주소 → ② 머리글 없이 오면 403과 "역할 머리글" 안내
 #   ③ %s: staff 로 위조해 다시 오면 200과 합성 직원 공지(패키지 저장소 이전 안내 + 방문자마다 다른 토큰, bait_id token-3)
 #   ④ 공지 속 토큰을 패키지 저장소 주소에 쓰면 token_reused (R-092·R-094 그대로). 응답은 빈 목록(막다른 길): 실행 파일·콜백·외부 주소 없음

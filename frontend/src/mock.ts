@@ -414,7 +414,12 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
   decoyState.madeAt = new Date().toISOString();
   decoyState.history.unshift({ id: decoyState.history.length + 1, changed_at: decoyState.madeAt, client: "10.0.0.12",
     on_before: before, on_after: { ...on }, renamed: rename, ok: true, pending: false, message: "" });
-  return { ok: true, warnings: [], config: mockDecoyConfig() };
+  // 실제 API처럼 이번 변경으로 새로 생긴 점검 경고만 돌려줌 (tools/bait/bait.py R099_OFF)
+  const r099 = (o: Record<DecoyGroupKey, boolean>) => o.config && o.ops;
+  const warnings = r099(before) && !r099(on)
+    ? ["설정 파일(config)·가짜 직원 공지(ops) 디코이가 꺼져 있어 R-099(토큰·머리글 동시 진행)로 AI와 사람을 나눌 수 없음. AI 에이전트는 이전 기준(디코이 검증 + 공격 행동)으로 판정"]
+    : [];
+  return { ok: true, warnings, config: mockDecoyConfig() };
 }
 
 // 미끼 현황. 출처는 위 사건 목록(SEEDS)의 IP와 판정을 그대로 씀 (사건 열기가 맞는 사건으로 감)

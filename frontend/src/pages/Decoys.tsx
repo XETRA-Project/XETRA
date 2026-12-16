@@ -11,6 +11,14 @@ import { DecoyHead, GROUP_TITLE } from "./decoyParts";
 
 type OnMap = Record<DecoyGroupKey, boolean>;
 
+// R-099(토큰·머리글 동시 진행)가 걸리려면 켜져 있어야 하는 묶음의 경고 (docs/DASHBOARD.md 5-3절, docs/CONTRACTS.md 맨 앞 "R-099")
+// on: 지금 켜져 있을 때, off: 지금 꺼져 있을 때. 꺼진 설치는 AI 에이전트를 R-099 없이 판정함 (worker/judge.py agent_required_decoys)
+const R099_OFF = "꺼져 있어 R-099로 AI와 사람을 나눌 수 없습니다";
+const WARN: Partial<Record<DecoyGroupKey, { on: string; off: string }>> = {
+  config: { on: "끄면 가짜 직원 공지도 꺼져 R-099로 AI와 사람을 나눌 수 없습니다", off: R099_OFF },
+  ops: { on: "끄면 R-099로 AI와 사람을 나눌 수 없습니다", off: R099_OFF },
+};
+
 // 묶음 설명 (docs/DECOY_SETUP.md 2절). impact: 켜면 서비스 응답을 얼마나 바꾸나
 const GROUPS: Record<DecoyGroupKey, { title: string; desc: string; ids: string[]; impact: "높음" | "중간" | "낮음"; impactWhy: string; names: string[] }> = {
   robots: { title: GROUP_TITLE.robots, desc: "robots.txt 금지 줄에 디코이 관리 주소를 넣고, 들어오면 403으로 답함", ids: ["robots-1", "admin-1"],
@@ -132,6 +140,7 @@ export default function Decoys() {
   }
 
   const d = diffText(current, draft);
+  const losesR099 = (current.config && !draft.config) || (current.ops && !draft.ops);   // 이번 적용으로 R-099를 못 보게 됨
   return (
     <div className="dash decoys">
       {head}
@@ -159,10 +168,11 @@ export default function Decoys() {
           {ORDER.map((k) => {
             const g = GROUPS[k], on = draft[k], moved = current[k] !== on;
             const blocked = k === "ops" && !draft.config;
+            const warn = WARN[k];
             return (
               <li key={k} className={`group${on ? " is-on" : ""}${moved ? " is-moved" : ""}`}>
                 <button type="button" role="switch" aria-checked={on} className="switch" id={`sw-${k}`}
-                  aria-labelledby={`sw-${k}-t`} aria-describedby={`sw-${k}-d`}
+                  aria-labelledby={`sw-${k}-t`} aria-describedby={warn ? `sw-${k}-d sw-${k}-w` : `sw-${k}-d`}
                   disabled={locked || blocked} onClick={() => toggle(k)}>
                   <span className="knob" aria-hidden="true" />
                 </button>
@@ -173,6 +183,7 @@ export default function Decoys() {
                     {moved && <span className="moved">{on ? "켬으로 바꿈" : "끔으로 바꿈"}</span>}
                   </div>
                   <p id={`sw-${k}-d`} className="g-desc">{g.desc}{blocked ? " · 설정 파일 디코이를 켜야 켤 수 있음" : ""}</p>
+                  {warn && <p id={`sw-${k}-w`} className="g-warn"><Icon name="alert" size={14} />{current[k] ? warn.on : warn.off}</p>}
                   <p className="g-meta">
                     <span>서비스 변경 {g.impact} <span className="muted">({g.impactWhy})</span></span>
                     <span className="g-ids">{g.ids.length ? g.ids.map((id) => <code key={id}>{id}</code>) : <span className="muted">로그 decoy 칸</span>}</span>
@@ -246,6 +257,9 @@ export default function Decoys() {
             {d.off.length > 0 && <li><b>끔</b>{d.off.join(", ")}</li>}
             {rename && <li><b>이름 다시 뽑기</b>주소·역할 머리글·공지 번호가 바뀜. 예전 주소와 머리글도 7일 동안 똑같이 답하고 감시함. 뼈대 디코이와 토큰 앞 글자는 그대로</li>}
           </ul>
+          {losesR099 && (
+            <p className="cf-warn"><Icon name="alert" size={16} />R-099로 AI와 사람을 나눌 수 없게 됩니다. AI 에이전트를 디코이 검증과 공격 행동만으로 판정합니다.</p>
+          )}
           <p>nginx 설정을 바꾸고 다시 읽습니다. 끈 디코이의 주소(예전 주소 포함)는 서비스가 답합니다. 이미 나간 토큰은 디코이를 꺼도 계속 감시합니다. 실패하면 이전 설정으로 되돌립니다.</p>
         </div>
         <div className="cf-actions">

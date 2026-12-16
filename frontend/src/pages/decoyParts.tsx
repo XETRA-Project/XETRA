@@ -6,7 +6,7 @@ export const GROUP_TITLE: Record<DecoyGroupKey, string> = {
   robots: "robots.txt와 디코이 관리 주소",
   note: "첫 화면 숨긴 주석",
   config: "새어 나온 설정 파일",
-  ops: "업무 산출물 체인 (D-11)",
+  ops: "가짜 직원 공지",   // D-11 (2026-12-16 "업무 산출물 체인"에서 이름 변경)
   skeleton: "뼈대 디코이",
 };
 
