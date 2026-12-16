@@ -189,7 +189,7 @@ nginx/ModSecurity/Suricata 로그 파일
 **nginx가 직접 답한 근거 (2026-12-17, 팀원 공유 권장):** 근거가 된 요청을 앱이 아니라 nginx가 직접 답했으면 `matched`에 `"nginx_reply": true`를 넣습니다. 아니면 키를 넣지 않습니다. 정하는 순서:
 1. raw에 `upstream_status` 칸이 있으면, 값이 비었거나 `-`일 때 nginx가 답한 것으로 봅니다.
 2. 칸이 없는 로그(칸을 넣기 전 로그, 칸을 남기지 않는 설치)는 미끼 표시로 정합니다: `bait_id`가 nginx가 답하는 미끼 장소(`admin-1`, `diag-1`, `ops-1`, `pkg-1`, `robots-1`)이거나 `bait_event`가 `token_issued`. 숨은 메모(`note-1`)는 앱이 만든 첫 화면에 붙인 것이라 넣지 않습니다. 이 방법은 미끼 주소를 인코딩해 비튼 요청을 놓칠 수 있습니다.
-상관 룰은 `shadow`와 같이 기준을 넘긴 마지막 요청(log_id) 기준입니다.
+상관 룰은 `shadow`와 같이 기준을 넘긴 마지막 요청(log_id) 기준입니다. 상관 룰의 "timespan 안에 한 번"은 `shadow`·`nginx_reply` 값이 같은 근거끼리만 셉니다. 디코이 응답으로 근거가 먼저 쓰여도, 같은 IP가 5분 안에 진짜 앱에서 성공하면 그 근거를 따로 씁니다(팀원 리뷰 반영).
 
 ### kind 목록과 종류
 
@@ -213,7 +213,7 @@ nginx/ModSecurity/Suricata 로그 파일
 
 XETRA 룰은 `xetra.signal` 꼬리표 하나만 적고, 엔진이 아래 표로 정합니다 (`worker/rules_core.py`의 SIGNAL_MAP).
 `level: informational` 룰은 재료 룰이라 detections에 쓰지 않고 상관 룰 입력으로만 씁니다.
-상관 룰(event_count, value_count, temporal, temporal_ordered)은 같은 묶음(group-by 값)마다 timespan 안에 한 번만 근거를 씁니다.
+상관 룰(event_count, value_count, temporal, temporal_ordered)은 같은 묶음(group-by 값)마다 timespan 안에 한 번만 근거를 씁니다. 복제 서버(`shadow`)·nginx 직접 응답(`nginx_reply`)·진짜 앱 응답은 따로 셉니다 (2026-12-17, 위 "nginx가 직접 답한 근거").
 단건 룰에 `xetra.dedupe`(예: `10m`)가 있으면 같은 룰·같은 IP로 그 시간 안에 이미 쓴 근거가 있을 때 다시 쓰지 않습니다. `matched`는 단건 룰 그대로(`{"field": "path", ...}`)라 사건 화면의 미끼 표시는 바뀌지 않습니다. 지금은 미끼 경로·토큰 룰(R-090, R-091 bait_path, R-092 honeytoken_reuse)에 씁니다 (2026-12-08 추가: 12-07에 미끼 경로 밑을 수천 번 두드린 IP 하나로 근거가 4,790건 쌓였음).
 - 미끼 주소 장부(`decoy_hits`, `db/schema.sql` 6절): dedupe 룰이 주소로 잡은 요청(`matched.field`가 `path`)이면, 근거를 쓴 요청이든 건너뛴 요청이든 그 주소를 10분에 1건 남긴 근거 밑에 `(detection_id, path)` 한 줄로 남기고 같은 주소면 `hits`를 1 올립니다. 근거는 줄여도 두드린 미끼 주소는 전부 남아 사건 화면이 다 보여 줄 수 있습니다 (2026-12-09 추가: 12-07의 IP 하나는 10분 안에 미끼 주소 4,168곳을 두드림). 탐지가 쓰고, 판정은 읽지 않습니다(판정은 detections만). R-092 재사용은 주소가 진짜 API라(`matched.field`가 `used_bait_token`) 장부에 남기지 않습니다.
 
