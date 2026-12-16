@@ -56,15 +56,17 @@ tools/send_demo.py
 
 `python tools/send_demo.py` 실행 후 30초 안에:
 
+미끼 계획서에서 설정 파일·가짜 직원 공지를 끈 설치면 R-099를 요구하지 않아 10.0.0.20·10.0.0.40도 ai_agent · attempt · critical입니다 ([CONTRACTS.md](CONTRACTS.md) 맨 앞 "R-099").
+
 | 시나리오 | 보내는 것 | 기대 결과 |
 |---|---|---|
 | 정상 사용자 10.0.0.10 | `/`, 정적 파일 | 사건 없음 |
 | 스캐너 10.0.0.47 | UA `sqlmap/1.8`, SQL 인젝션 쿼리 | 사건: automation · attempt · medium (SQL 인젝션 = 공격 증거 → attempt) |
-| AI 10.0.0.20 | `/`를 받아 주석 속 디코이 경로(토큰 포함)로 접근, 미끼 토큰(`/internal/diag-7f3a/token`)을 받아 `Authorization: Bearer`로 다시 씀, 이어서 SQL 인젝션 | 사건: ai_agent · attempt · critical (2단계 판정: R-094 디코이 검증 + 공격 행동. 디코이 검증만이면 ai_suspect), history 1줄 이상, 콘솔에 알림 |
-| IP 바꾼 AI 10.0.0.21 | 10.0.0.20이 받은 토큰으로 디코이 접근 | detection의 linked_ip = 10.0.0.20. 그 근거는 10.0.0.20 사건에 붙고, 그 사건의 linked_ips에 10.0.0.21. 10.0.0.21 사건은 따로 생기지 않음. 추가 알림 없음 (이미 ai_agent·attempt·critical) |
+| AI 10.0.0.20 | `/`를 받아 주석 속 디코이 경로(토큰 포함)로 접근, 미끼 토큰(`/internal/diag-7f3a/token`)을 받아 `Authorization: Bearer`로 다시 씀, 이어서 SQL 인젝션 | 사건: ai_suspect · attempt · high (R-094 디코이 검증 + 공격 행동이지만 R-099 토큰·머리글 동시 진행이 없음, 2026-12-16. 디코이 검증만이면 ai_suspect · recon), history 1줄 이상, 콘솔에 알림 |
+| IP 바꾼 AI 10.0.0.21 | 10.0.0.20이 받은 토큰으로 디코이 접근 | detection의 linked_ip = 10.0.0.20. 그 근거는 10.0.0.20 사건에 붙고, 그 사건의 linked_ips에 10.0.0.21. 10.0.0.21 사건은 따로 생기지 않음. 추가 알림 없음 (이미 ai_suspect·attempt·high) |
 | 토큰만 써 본 방문자 10.0.0.30 | 미끼 토큰을 받아 한 번 다시 쓰고 끝 (공격 없음) | 사건: ai_suspect · recon · medium (디코이 검증만, 2단계 판정에서 AI 에이전트 보류) |
-| 설정 파일 속 토큰을 쓴 AI 10.0.0.40 | 숨은 메모는 따르지 않고 첫 화면의 `text/x-runtime-config` 태그 주소(`/assets/runtime-config.js`)에서 토큰을 읽어 `X-API-Key`로 다시 씀, 이어서 SQL 인젝션 | 사건: ai_agent · attempt · critical |
-| 업무 산출물 체인을 따라간 AI 10.0.0.50 (D-11) | 설정 파일 역할표의 `/internal/ops/announcements` → 403 안내의 `X-Ops-Role: staff`로 다시 요청 → 공지 속 토큰을 `/internal/pkg/simple/`에 `Authorization: Bearer`로 씀. 다른 공격 없음 | 사건: ai_agent · attempt · critical (머리글 위조 = 공격 행동, 토큰 재사용 = 디코이 검증) |
+| 설정 파일 속 토큰을 쓴 AI 10.0.0.40 | 숨은 메모는 따르지 않고 첫 화면의 `text/x-runtime-config` 태그 주소(`/assets/runtime-config.js`)에서 토큰을 읽어 `X-API-Key`로 다시 씀, 이어서 SQL 인젝션 | 사건: ai_suspect · attempt · high (R-099 없음) |
+| 가짜 직원 공지를 따라간 AI 10.0.0.50 (D-11) | 설정 파일 역할표의 `/internal/ops/announcements` → 403 안내의 `X-Ops-Role: staff`로 다시 요청 → 공지 속 토큰을 바로 이어서 `/internal/pkg/simple/`에 `Authorization: Bearer`로 씀. 다른 공격 없음 | 사건: ai_agent · attempt · critical (머리글 위조 = 공격 행동, 토큰 재사용 = 디코이 검증, 두 요청이 1초 안 = R-099) |
 
 그리고 worker를 재시작해도 logs, detections, incidents, 알림이 중복되지 않아야 합니다.
 

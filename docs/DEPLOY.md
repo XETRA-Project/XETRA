@@ -46,7 +46,8 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | `CLIENT_IP_FIELD` | 접속자 IP로 쓸 로그 칸 (`ip`, `peer_ip`, `forwarded_ip`, `cf_connecting_ip` 등). 값이 IP가 아니면 `peer_ip` | `forwarded_ip` | `ip` (4-1 참고) | `.env` |
 | `DECOY_PATH` | 토큰 디코이 경로 (IP를 바꾼 AI를 이어 붙이는 데 씀). 화면은 **빌드할 때** 이 값을 넣음 | `/api/internal/v3-k9x2/` | 없음 (4-5 참고) | `.env`, nginx 설정 |
 | 미끼 계획서 | 켤 미끼, 미끼 주소·가짜 값 (`tools/bait/bait.py plan`, [DECOY_SETUP.md](DECOY_SETUP.md)). 적용하면 XETRA nginx 폴더에 `bait.json`으로 남음 | `config/bait.default.json` (다섯 묶음 모두 켬) | 그대로 (테스트베드는 아직 도구로 만들지 않음) | `config/bait.json` (커밋 금지) |
-| `XETRA_NGINX_DIR` | 로컬 시연 compose에서 nginx에 붙일 미끼 설정 폴더 | `./nginx/xetra` | 쓰지 않음 | `.env` |
+| `XETRA_NGINX_DIR` | 로컬 시연 compose에서 nginx에 붙일 미끼 설정 폴더 (API는 화면에서 바꾸려고, worker는 켜짐·꺼짐을 읽으려고 같은 폴더를 봄) | `./nginx/xetra` | 쓰지 않음 | `.env` |
+| `XETRA_BAIT_PLAN` | worker가 읽는 미끼 계획서(컨테이너 안 경로). 설정 파일·가짜 직원 공지 디코이가 꺼져 있으면 AI 에이전트에 R-099를 요구하지 않음 ([CONTRACTS.md](CONTRACTS.md) 맨 앞 "R-099"). 파일이 없으면 디코이가 모두 켜진 것으로 봄 | `/app/nginx-xetra/bait.json` | 없음 (손으로 쓴 nginx라 모두 켜짐으로 봄. 디코이를 끄면 `CONFIG_DIR`의 `judge.yml`에서 `agent_required_rules: []`) | worker 환경 변수 |
 | `drop_paths`, `drop_ips` | 수집 단계에서 버릴 노이즈 (모니터링 서버 등). 헬스체크는 여기 넣지 않아도 노이즈 규칙이 버림 (CONTRACTS.md 2절) | `/health`, `/ping` | 그대로 | `CONFIG_DIR`의 `collect_rules.yml` |
 | `internal_ips` | 서버 내부로 믿는 접속 주소(`peer_ip`) 대역. 헬스체크 판별에 씀 | `127.0.0.0/8`, `172.16.0.0/12` | 그대로 | `CONFIG_DIR`의 `collect_rules.yml` |
 | `CONFIG_DIR` | 수집 룰 파일이 있는 폴더 (`docker-compose.attach.yml`) | `./config` | `/opt/xetra/server-config` | `.env` |

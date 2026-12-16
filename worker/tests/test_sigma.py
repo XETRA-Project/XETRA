@@ -157,7 +157,7 @@ def test_marker_batch_ignores_normal_browser(rules):
               row(token_header="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9")]:
         assert not [x.name for x, _ in detect.match_row(rules, r) if any(k in x.name for k in hit)]
 
-# ---- D-11 업무 산출물 체인 디코이 (2026-12-09, R-095): 역할표 → 403 안내 → 역할 머리글 위조 → 공지 속 토큰
+# ---- D-11 가짜 직원 공지 디코이 (2026-12-09, R-095): 역할표 → 403 안내 → 역할 머리글 위조 → 공지 속 토큰
 
 def test_ops_chain_rules(rules):
     denied = row(path="/internal/ops/announcements", status=403, raw={"bait_id": "ops-1", "bait_event": "path_hit"})

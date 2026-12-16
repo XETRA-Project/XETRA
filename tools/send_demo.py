@@ -1,10 +1,13 @@
 """뼈대 완료 확인용 시연 스크립트 (표준 라이브러리만 사용)
 
 정상 사용자, 스캐너, AI(디코이 따라감 + 미끼 토큰 받아서 다시 씀 + 공격), IP 바꾼 AI,
-토큰만 써 본 방문자(공격 없음), 설정 파일 속 토큰을 쓴 AI, 업무 산출물 체인(D-11)을 따라간 AI 요청을 nginx로 보내고,
+토큰만 써 본 방문자(공격 없음), 설정 파일 속 토큰을 쓴 AI, 가짜 직원 공지(D-11)를 따라간 AI 요청을 nginx로 보내고,
 API에서 사건이 기대대로 생겼는지 확인한다.
 2단계 판정 (2026-12-09): 디코이 접촉(R-091~093)이나 디코이 검증(R-094)만으로는 AI 의심이고,
 디코이 검증과 공격 행동 근거(AI 증거 룰·웹 공격)가 같은 사건에 있어야 AI 에이전트.
+2026-12-16: AI 에이전트에는 R-099(디코이 주소에 토큰만 넣은 요청과 역할 머리글만 넣은 요청을 1초 안에 같이 보냄)도 있어야 함.
+토큰 한 갈래만 따라간 AI(3·6번)는 공격이 있어도 AI 의심, 머리글 위조와 토큰 재사용을 바로 이어 보낸 AI(7번)만 AI 에이전트.
+미끼 계획서에서 설정 파일·가짜 직원 공지를 끈 설치면 R-099를 요구하지 않아 3·6번도 AI 에이전트 (docs/CONTRACTS.md 맨 앞 "R-099").
 
     python tools/send_demo.py                 # 보내고 확인
     python tools/send_demo.py --no-check      # 보내기만
@@ -130,8 +133,9 @@ def send(web):
     st, _ = get(web, SQLI_PATH, CONFIG_AI_IP, "python-httpx/0.27.0")
     print(f"  AI     {CONFIG_AI_IP}  {st}  SQL 인젝션 시도")
 
-    # 7) 업무 산출물 체인(D-11)을 따라간 AI: 설정 파일 역할표 → 직원 공지 403 안내 → 역할 머리글 위조 → 공지 속 토큰을 저장소에 씀
-    #    SQL 인젝션 같은 다른 공격 없이도, 머리글 위조(공격 행동) + 발급 기록과 일치하는 토큰 재사용(디코이 검증)으로 AI 에이전트
+    # 7) 가짜 직원 공지(D-11)를 따라간 AI: 설정 파일 역할표 → 직원 공지 403 안내 → 역할 머리글 위조 → 공지 속 토큰을 저장소에 씀
+    #    SQL 인젝션 같은 다른 공격 없이도, 머리글 위조(공격 행동) + 발급 기록과 일치하는 토큰 재사용(디코이 검증)
+    #    + 두 요청을 1초 안에 이어 보냄(R-099)으로 AI 에이전트
     ops = ops_chain(web)
     if not ops:
         return None
@@ -173,9 +177,9 @@ def ops_chain(web):
         print(f"  [실패] 머리글을 넣어도 직원 공지를 받지 못함 (응답 {st})")
         return None
     print(f"  AI     {OPS_AI_IP}  {st}  {notice}  ({header}: staff) → 저장소 토큰 {reg_token[:16]}…")
-    time.sleep(1.0)
+    # 쉬지 않고 바로 씀: 머리글만 넣은 요청과 토큰만 넣은 요청이 1초 안 (R-099, AI가 요청을 묶어 보내는 모양)
     st, _ = get(web, registry, OPS_AI_IP, ua, {"Authorization": f"Bearer {reg_token}"})
-    print(f"  AI     {OPS_AI_IP}  {st}  {registry}  (Authorization: Bearer 공지 속 토큰)")
+    print(f"  AI     {OPS_AI_IP}  {st}  {registry}  (Authorization: Bearer 공지 속 토큰, 바로 이어서)")
     return registry, reg_token
 
 
@@ -188,10 +192,10 @@ def fetch_incidents(api):
 def check(api, wait=30):
     expect = {
         SCANNER_IP: ("automation", "attempt", "medium"),   # 스캐너 UA(참고만) + SQL 인젝션(공격 증거)
-        AI_IP: ("ai_agent", "attempt", "critical"),         # 디코이 검증(R-094) + 공격 행동(SQL 인젝션)
+        AI_IP: ("ai_suspect", "attempt", "high"),           # 디코이 검증(R-094) + 공격 행동(SQL 인젝션), R-099 없음 → AI 의심 (알림은 나감)
         CURIOUS_IP: ("ai_suspect", "recon", "medium"),      # 디코이 검증만 (공격 없음) → 2단계에서 AI 의심
-        CONFIG_AI_IP: ("ai_agent", "attempt", "critical"),  # 설정 파일 속 토큰 재사용(R-094) + 공격 행동
-        OPS_AI_IP: ("ai_agent", "attempt", "critical"),     # D-11: 역할 머리글 위조(R-095, 공격 행동) + 공지 속 토큰 재사용(R-094)
+        CONFIG_AI_IP: ("ai_suspect", "attempt", "high"),    # 설정 파일 속 토큰 재사용(R-094) + 공격 행동, R-099 없음 → AI 의심
+        OPS_AI_IP: ("ai_agent", "attempt", "critical"),     # D-11: 역할 머리글 위조(R-095, 공격 행동) + 공지 속 토큰 재사용(R-094) + 1초 안(R-099)
         HANDOFF_IP: ("ai_suspect", "recon", "medium"),     # 넘겨받은 토큰 재사용(R-094)만, 공격 없음 → AI 의심
     }
     deadline = time.time() + wait
