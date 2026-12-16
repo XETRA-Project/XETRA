@@ -71,7 +71,8 @@ def test_first_request_writes_evidence_then_skips_within_window():
     cur = Cursor(written=False)
     assert detect._detect_row(cur, rules, admin_hit("/backup-admin/zz1")) == 1
     params = next(p for s, p in cur.calls if s == detect.INSERT_SQL)
-    assert params["matched"].obj == {"field": "path", "value": "/backup-admin/zz1"}   # 미끼 주소 표시는 그대로
+    assert params["matched"].obj == {"field": "path", "value": "/backup-admin/zz1",   # 미끼 주소 표시는 그대로
+                                     "nginx_reply": True}   # 미끼 주소는 nginx가 직접 답함 (2026-12-17)
     cur = Cursor(written=True)        # 10분 안에 같은 룰·같은 IP 근거가 이미 있음
     assert detect._detect_row(cur, rules, admin_hit("/backup-admin/zz2")) == 0
     check = next(p for s, p in cur.calls if s.startswith("SELECT id FROM detections"))

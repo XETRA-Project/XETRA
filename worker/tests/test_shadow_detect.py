@@ -51,3 +51,36 @@ def test_original_matched_not_changed():
     m = {"field": "path", "value": "/x"}
     matched_of(row(1), m)
     assert m == {"field": "path", "value": "/x"}
+
+
+# ---- nginx가 직접 답한 요청: matched.nginx_reply (docs/CONTRACTS.md 4절, 2026-12-17)
+
+def raw_row(**raw):
+    return {"id": 2, "ip_obj": "10.0.0.9", "time": datetime(2026, 12, 17, tzinfo=timezone.utc), "raw": raw}
+
+
+def test_empty_upstream_status_marks_nginx_reply():
+    """앱에 넘기지 않고 nginx가 답함: 미끼 주소 변형의 200, ModSecurity 403, 본문 크기 초과 413"""
+    for v in ("", "-", None):
+        m = matched_of(raw_row(upstream_status=v, bait_event="token_reused", bait_id="token-1"), {"field": "ip", "value": "x"})
+        assert m["nginx_reply"] is True
+
+
+def test_app_response_has_no_nginx_reply():
+    for raw in ({"upstream_status": "200"}, {"upstream_status": "502"},
+                {"upstream_status": "200", "bait_id": "diag-1"}):     # 칸이 있으면 칸이 기준
+        assert "nginx_reply" not in matched_of(raw_row(**raw), {"field": "path", "value": "/x"})
+
+
+def test_without_upstream_status_uses_bait_marks():
+    """칸이 없는 로그: nginx가 답하는 미끼 장소이거나 열쇠 발급이면 nginx가 답한 것"""
+    for raw in ({"bait_id": "diag-1", "bait_event": "path_hit"}, {"bait_id": "pkg-1", "bait_event": "token_reused"},
+                {"bait_id": "robots-1", "bait_event": "robots_served"}, {"bait_id": "token-2", "bait_event": "token_issued"}):
+        assert matched_of(raw_row(**raw), {"field": "path", "value": "/x"})["nginx_reply"] is True
+    for raw in ({}, {"bait_id": "note-1", "bait_event": "note_served"}, {"bait_id": "token-1", "bait_event": "token_reused"}):
+        assert "nginx_reply" not in matched_of(raw_row(**raw), {"field": "path", "value": "/x"})
+
+
+def test_shadow_and_nginx_reply_together():
+    m = matched_of(raw_row(shadow=1, upstream_status="200"), {"field": "path", "value": "/x"})
+    assert m.get("shadow") is True and "nginx_reply" not in m

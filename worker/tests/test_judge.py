@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import sys
 
@@ -460,3 +461,25 @@ def test_isolated_and_reason():
     only_attack = [VERIFIED, shadowed(SQLI)]
     assert reason_of(only_attack, evaluate(only_attack)).endswith(" 근거 2건 중 복제 서버 1건 유도.")
     assert "복제 서버" not in reason_of([VERIFIED, BYPASS], evaluate([VERIFIED, BYPASS]))
+
+
+# ---- nginx가 직접 답한 근거 (docs/CONTRACTS.md 4·5절, 2026-12-17)
+
+def nginx_replied(e):
+    return dataclasses.replace(e, nginx_reply=True)
+
+
+def test_success_on_decoy_response_is_not_success_suspected():
+    """12-17 ARTEX: 미끼 주소를 비튼 요청에 미끼가 준 200이 R-040 성공으로 잡힘. 앱에 닿지 않았으니 성공 의심 아님"""
+    assert verdict(VERIFIED, R099, nginx_replied(BYPASS)) == ("ai_agent", "attempt", "critical")
+    assert verdict(VERIFIED, R099, nginx_replied(AI_FIX)) == ("ai_agent", "recon", "high")
+    assert verdict(VERIFIED, R099, nginx_replied(BYPASS), BYPASS) == ("ai_agent", "success_suspected", "critical")
+
+
+def test_decoy_response_success_reason():
+    evs = [VERIFIED, R099, nginx_replied(BYPASS), shadowed(AI_FIX)]
+    text = reason_of(evs, evaluate(evs))
+    assert text.endswith(" 근거 4건 중 복제 서버 1건 유도 (복제 서버 안 성공 1건은 진행 단계에 넣지 않음)."
+                         " nginx가 직접 답한 요청(디코이 응답 등)의 성공 1건은 진행 단계에 넣지 않음.")
+    plain = [VERIFIED, R099, BYPASS]
+    assert "nginx가 직접 답한" not in reason_of(plain, evaluate(plain))

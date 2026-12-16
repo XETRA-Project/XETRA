@@ -2,7 +2,8 @@
 
 - 룰 판정은 rules_core.py (DB 없이 도는 순수 함수)
 - 단일 룰: 줄마다 바로 판정. 상관 룰: 같은 IP의 최근 요청(timespan 안)을 DB에서 다시 읽어 판정
-  같은 (룰, 묶음 값)은 timespan 안에 한 번만 씀 (검증 숫자의 "알림 단위"와 같음)
+  같은 (룰, 묶음 값)은 timespan 안에 한 번만 씀 (검증 숫자의 "알림 단위"와 같음).
+  단, 복제 서버·nginx 직접 응답·진짜 앱 응답은 서로 따로 셈 (2026-12-17)
 - kind/grade/detector: 꼬리표(xetra.signal) → docs/CONTRACTS.md 4절 대응표
 - level이 informational인 룰(재료)은 detections에 쓰지 않음
 - 뼈대 디코이 토큰으로 원래 IP(linked_ip) 찾기
@@ -227,10 +228,15 @@ def _note_decoy_path(cur, rule, m: dict, row: dict, detection_id) -> None:
 
 
 def _recent_alert(cur, c, row: dict, key: str) -> bool:
-    """같은 (상관 룰, 묶음 값)으로 timespan 안에 이미 쓴 근거가 있는가"""
+    """같은 (상관 룰, 묶음 값)으로 timespan 안에 이미 쓴 근거가 있는가.
+    응답을 만든 곳(복제 서버 shadow·nginx 직접 응답 nginx_reply)이 같은 근거만 봄. 판정이 이 둘의 성공을 빼므로,
+    디코이 응답 근거가 먼저 있어도 뒤따른 진짜 앱 근거는 따로 씀 (2026-12-17, docs/CONTRACTS.md 4절)"""
     cur.execute("SELECT 1 FROM detections WHERE rule_id = %s AND ip = %s AND matched->>'value' = %s "
-                "AND time >= %s AND time <= %s LIMIT 1",
-                (c.name, row["ip_obj"], key, row["time"] - timedelta(seconds=c.timespan), row["time"]))
+                "AND time >= %s AND time <= %s "
+                "AND COALESCE((matched->>'nginx_reply')::boolean, false) = %s "
+                "AND COALESCE((matched->>'shadow')::boolean, false) = %s LIMIT 1",
+                (c.name, row["ip_obj"], key, row["time"] - timedelta(seconds=c.timespan), row["time"],
+                 _nginx_reply(row), _shadow(row)))
     return cur.fetchone() is not None
 
 
@@ -267,6 +273,8 @@ def _insert(cur, rule, row, matched, linked=None, win=None) -> int:
     detector, kind, grade = rule.meta
     if _shadow(row) and isinstance(matched, dict):
         matched = {**matched, "shadow": True}   # 복제 서버가 처리한 요청 (docs/CONTRACTS.md 4절)
+    if _nginx_reply(row) and isinstance(matched, dict):
+        matched = {**matched, "nginx_reply": True}   # 앱이 아니라 nginx가 직접 답한 요청 (docs/CONTRACTS.md 4절)
     cur.execute(INSERT_SQL, {
         "log_id": row["id"], "ip": row["ip_obj"], "time": row["time"],
         "detector": detector, "rule_id": rule.name, "title": rule.title, "grade": grade, "kind": kind,
@@ -282,6 +290,19 @@ def _shadow(row: dict) -> bool:
     """nginx raw의 shadow 칸: 복제 서버로 넘긴 요청이면 1"""
     v = (row.get("raw") or {}).get("shadow")
     return v in (1, "1", True)
+
+
+# nginx가 직접 답하는 미끼 장소 (CONTRACTS.md 3절 bait_id). note-1은 앱이 만든 첫 화면에 메모를 붙인 것이라 뺌
+NGINX_BAIT_PLACES = frozenset({"admin-1", "diag-1", "ops-1", "pkg-1", "robots-1"})
+
+
+def _nginx_reply(row: dict) -> bool:
+    """앱(업스트림)이 아니라 nginx가 직접 답한 요청인가 (docs/CONTRACTS.md 4절, 2026-12-17)
+    raw에 upstream_status 칸이 있으면 빈 값일 때. 칸이 없는 로그는 미끼 표시로 (미끼 장소이거나 열쇠 발급)"""
+    raw = row.get("raw") or {}
+    if "upstream_status" in raw:
+        return str(raw.get("upstream_status") or "").strip() in ("", "-")
+    return raw.get("bait_id") in NGINX_BAIT_PLACES or raw.get("bait_event") == "token_issued"
 
 
 def _insert_id(cur, rule, row, matched, linked=None):
