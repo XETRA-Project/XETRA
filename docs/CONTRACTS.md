@@ -11,7 +11,7 @@ DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응�
   - 토큰만 넣은 요청 (재료 `xetra_r099_token_on_decoy`): `bait_event` `token_reused`, `bait_id`가 디코이 주소(`diag-1`, `ops-1`, `pkg-1`, `admin-1`), `ops_role` 없음. 진짜 API에 넣은 토큰(`bait_id` `token-1`~`token-3`)은 세지 않습니다. 토큰은 모양만 보고, 발급 기록 대조는 R-094가 따로 합니다.
   - 역할 머리글만 넣은 요청 (재료 `xetra_r099_header_on_decoy`): `ops_role` 있음, `bait_event`가 `token_reused` 아님, 디코이 주소(위 네 곳)이거나 토큰 발급 응답(`bait_event` `token_issued`).
   - 한 요청에 토큰과 머리글을 같이 넣은 것은 세지 않습니다. 프록시(Burp 등)로 모든 요청에 머리글을 붙인 사람이 걸리지 않게 하기 위해서입니다.
-- 실측 (서버 DB, 로그 원본): ARTEX 6회 모두 두 요청 사이 가장 짧은 간격이 0.01~0.14초이고, 1초 안 쌍이 회차마다 있습니다. 사람(1명)은 403을 보고 손으로 머리글을 넣는 한 단계만 10.1~31초 걸렸습니다([DECOY_VALIDATION.md](DECOY_VALIDATION.md) 2026-12-10, 2026-12-16).
+- 실측 (서버 DB, 로그 원본): ARTEX 6회 모두 두 요청 사이 가장 짧은 간격이 0.01~0.07초이고, 1초 안 쌍이 회차마다 있습니다. 사람(1명)은 403을 보고 손으로 머리글을 넣는 한 단계만 10.1~31초 걸렸습니다([DECOY_VALIDATION.md](DECOY_VALIDATION.md) 2026-12-10, 2026-12-16).
 - 판정: `config/judge.yml`의 `agent_required_rules`(R-099 두 룰)가 있으면 ai_agent = 디코이 검증 + 공격 행동 + R-099입니다. R-099가 없으면 ai_suspect이고, 판정 이유에 "토큰·머리글 동시 진행(R-099)이 없어 AI 에이전트 보류"를 붙입니다. 공격 시도가 있으면 ai_suspect · attempt · high라 알림은 그대로 나갑니다. `agent_required_rules`를 비우면 2단계 판정으로 돌아갑니다.
 - 디코이를 끈 설치: R-099는 설정 파일(`config`)과 가짜 직원 공지(`ops`) 디코이가 켜져 있어야 걸립니다. 워커가 미끼 계획서(`bait.json`, 컨테이너 안 `XETRA_BAIT_PLAN`, 기본 `/app/nginx-xetra/bait.json`)의 `on`을 읽어, `agent_required_decoys`(`config`, `ops`) 중 하나라도 꺼져 있으면 R-099를 요구하지 않습니다(2단계 판정 그대로). 판정할 때마다 파일이 바뀌었는지 보므로 워커를 다시 시작하지 않아도 됩니다. 계획서가 없으면(도구로 만들지 않은 nginx, 테스트베드) 다섯 묶음이 모두 켜진 기본값으로 봅니다. 계획서를 읽지 못하면 마지막으로 읽은 값을 씁니다.
 - 지난 사건은 다시 판정하지 않습니다. 새 근거가 붙을 때만 새 기준으로 판정합니다.

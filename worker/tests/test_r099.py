@@ -88,7 +88,7 @@ def test_config_names_the_two_rules(rules):
 
 
 def test_artex_batch_both_orders(rules):
-    # ARTEX: 머리글 위조와 토큰 재사용을 묶어 보냄 (가장 짧은 간격 0.01~0.14초)
+    # ARTEX: 머리글 위조와 토큰 재사용을 묶어 보냄 (가장 짧은 간격 0.01~0.07초)
     assert r099(rules, [forged_notice(100.0), token_at_registry(100.08)]) == ["xetra_r099_header_then_token"]
     assert r099(rules, [token_at_diag(200.0), wrong_role(200.14)]) == ["xetra_r099_token_then_header"]
 
