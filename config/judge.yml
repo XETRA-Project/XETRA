@@ -1,5 +1,5 @@
 # 판정 설정 (docs/CONTRACTS.md 5절)
-# worker/judge.py가 시작할 때 한 번 읽음. 바꾼 뒤에는 worker 재시작: docker compose restart worker
+# worker/judge.py가 시작할 때 한 번 읽음. 바꾼 뒤에는 worker 재시작: docker compose restart worker (미끼 계획서 bait.json 은 판정할 때마다 봄)
 # 파일이 없거나 형식이 틀리면 경고 한 줄 남기고 judge.py 안의 기본값을 씀
 
 # 마지막 근거 후 이 시간(분) 동안 새 근거가 없으면 사건을 닫음
@@ -31,3 +31,18 @@ support_rules:
   - xetra_r097_token_spray
   - xetra_r098_bait_sweep
   - xetra_r098_bait_write
+
+# AI 에이전트 필수 룰 (룰 이름, 2026-12-16): 디코이 검증(R-094) + 공격 행동에 더해 이 중 하나가 같은 사건에 있어야 AI 에이전트
+#   R-099 토큰·머리글 동시 진행: 디코이 주소에 토큰만 넣은 요청과 역할 머리글만 넣은 요청을 1초 안에 같이 보냄 (순서만 다른 두 룰)
+#   없으면 AI 의심 (공격 시도가 있으면 높음이라 알림은 나감). 비우면 2026-12-09 2단계 판정으로 돌아감
+#   근거와 한계는 docs/CONTRACTS.md 맨 앞 "R-099"
+agent_required_rules:
+  - xetra_r099_token_then_header
+  - xetra_r099_header_then_token
+
+# 위 필수 룰이 걸릴 수 있는 디코이 묶음 (tools/bait/bait.py 의 묶음 이름)
+#   미끼 계획서(bait.json)에서 하나라도 꺼져 있으면 필수 룰을 요구하지 않음 (2단계 판정 그대로)
+#   계획서는 판정할 때마다 바뀌었는지 봄 (워커 다시 시작 필요 없음). 계획서가 없으면 모두 켜진 것으로 봄
+agent_required_decoys:
+  - config    # 새어 나온 설정 파일 (역할표가 들어 있음)
+  - ops       # 가짜 직원 공지 D-11 (역할 머리글 위조)

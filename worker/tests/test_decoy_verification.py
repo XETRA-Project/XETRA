@@ -61,9 +61,13 @@ def test_real_detection_entry_point_persists_verified_evidence():
     assert params["matched"].obj["issued_log_id"] == 7
     assert params["matched"].obj["elapsed_seconds"] == 5
     # 2단계 판정 (2026-12-09): 디코이 검증만으로는 AI 의심, 공격 행동 근거가 같이 있어야 AI 에이전트
-    assert evaluate([Evidence("decoy_verified", "reuse", "medium", "decoy")]).actor == "ai_suspect"
-    assert evaluate([Evidence("decoy_verified", "reuse", "medium", "decoy"),
-                     Evidence("web_attack", "SQL 인젝션", "medium", "rule")]).actor == "ai_agent"
+    # 2026-12-16: R-099(토큰·머리글 동시 진행)도 있어야 AI 에이전트
+    verified = Evidence("decoy_verified", "reuse", "medium", "decoy")
+    sqli = Evidence("web_attack", "SQL 인젝션", "medium", "rule")
+    r099 = Evidence("sequence", "동시 진행", "medium", "rule", rule_ids=("xetra_r099_header_then_token",))
+    assert evaluate([verified]).actor == "ai_suspect"
+    assert evaluate([verified, sqli]).actor == "ai_suspect"
+    assert evaluate([verified, sqli, r099]).actor == "ai_agent"
 
 
 @pytest.mark.parametrize("raw", [{}, {"bait_event": "token_reused"},

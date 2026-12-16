@@ -314,12 +314,14 @@ VERIFIED = ev("decoy_verified", "xetra_r094_verified_bait_reuse", detector="deco
 
 
 R096 = ev("sequence", "xetra_r096_denied_then_token")
+R099 = ev("sequence", "xetra_r099_token_then_header")   # 2026-12-16 AI 에이전트 필수 조건
 SUPPORT = [ev("web_attack", "xetra_r097_token_spray"), ev("web_attack", "xetra_r098_bait_sweep"),
            ev("web_attack", "xetra_r098_bait_write")]
 
 
 def test_r096_completes_two_stage():
-    assert judge.evaluate([VERIFIED, R096]).actor == "ai_agent"
+    assert judge.evaluate([VERIFIED, R096, R099]).actor == "ai_agent"
+    assert judge.evaluate([VERIFIED, R096]).actor == "ai_suspect"      # R-099 없음
 
 
 @pytest.mark.parametrize("new", [[e] for e in SUPPORT] + [SUPPORT])
@@ -332,7 +334,7 @@ def test_support_rules_do_not_complete_two_stage(new):
 @pytest.mark.parametrize("attack", [R096, ev("web_attack", "xetra_r030_sqli")])
 def test_support_rules_with_real_attack(attack):
     # 다른 공격 근거가 있으면 지금처럼 ai_agent, 보강 룰은 점수를 더함
-    alone, both = judge.evaluate([VERIFIED, attack]), judge.evaluate([VERIFIED, attack, *SUPPORT])
+    alone, both = judge.evaluate([VERIFIED, attack, R099]), judge.evaluate([VERIFIED, attack, R099, *SUPPORT])
     assert alone.actor == both.actor == "ai_agent" and both.score > alone.score
 
 
