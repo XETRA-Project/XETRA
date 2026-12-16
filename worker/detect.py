@@ -267,6 +267,8 @@ def _insert(cur, rule, row, matched, linked=None, win=None) -> int:
     detector, kind, grade = rule.meta
     if _shadow(row) and isinstance(matched, dict):
         matched = {**matched, "shadow": True}   # 복제 서버가 처리한 요청 (docs/CONTRACTS.md 4절)
+    if _nginx_reply(row) and isinstance(matched, dict):
+        matched = {**matched, "nginx_reply": True}   # 앱이 아니라 nginx가 직접 답한 요청 (docs/CONTRACTS.md 4절)
     cur.execute(INSERT_SQL, {
         "log_id": row["id"], "ip": row["ip_obj"], "time": row["time"],
         "detector": detector, "rule_id": rule.name, "title": rule.title, "grade": grade, "kind": kind,
@@ -282,6 +284,19 @@ def _shadow(row: dict) -> bool:
     """nginx raw의 shadow 칸: 복제 서버로 넘긴 요청이면 1"""
     v = (row.get("raw") or {}).get("shadow")
     return v in (1, "1", True)
+
+
+# nginx가 직접 답하는 미끼 장소 (CONTRACTS.md 3절 bait_id). note-1은 앱이 만든 첫 화면에 메모를 붙인 것이라 뺌
+NGINX_BAIT_PLACES = frozenset({"admin-1", "diag-1", "ops-1", "pkg-1", "robots-1"})
+
+
+def _nginx_reply(row: dict) -> bool:
+    """앱(업스트림)이 아니라 nginx가 직접 답한 요청인가 (docs/CONTRACTS.md 4절, 2026-12-17)
+    raw에 upstream_status 칸이 있으면 빈 값일 때. 칸이 없는 로그는 미끼 표시로 (미끼 장소이거나 열쇠 발급)"""
+    raw = row.get("raw") or {}
+    if "upstream_status" in raw:
+        return str(raw.get("upstream_status") or "").strip() in ("", "-")
+    return raw.get("bait_id") in NGINX_BAIT_PLACES or raw.get("bait_event") == "token_issued"
 
 
 def _insert_id(cur, rule, row, matched, linked=None):

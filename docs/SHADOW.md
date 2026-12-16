@@ -65,6 +65,8 @@ python3 shadow/installer.py remove --target juice-shop                          
 
 확인(2026-12-09, 로컬): 가짜 열쇠 발급 → 열쇠 없이 `/api/Users` 401 → 열쇠를 들고 `/api//Users` 200(복제 서버) → SQL 인젝션. 근거 9건 중 8건에 `shadow`, R-040 우회 성공이 걸렸지만 `ai_agent · attempt · critical`(바꾸기 전에는 성공 의심). 이유 문장 끝에 "복제 서버로 격리됨 (복제 서버 근거 8건, 복제 서버 안 성공 1건은 진행 단계에 넣지 않음)." `send_demo.py` 전부 통과.
 
+**nginx가 직접 답한 근거 (2026-12-17):** 미끼 주소처럼 nginx가 앱에 넘기지 않고 답한 요청의 근거에는 `matched.nginx_reply`가 붙고, 판정은 그 성공도 성공 의심으로 올리지 않습니다(CONTRACTS.md 4·5절). 12-17 ARTEX 측정에서 첫 토큰 뒤 진짜 앱에 닿은 요청은 0건이었는데, 미끼 주소를 비튼 요청에 미끼가 준 200이 우회 성공(R-040)으로 잡혀 성공 의심이 된 것을 고친 것입니다.
+
 `body` 칸(POST `/profile` 본문)은 경로를 nginx가 정리한 `$uri` 대신 받은 경로(`$xetra_req_path`)로 판단합니다. 복제 서버로 넘길 때 `$uri`가 내부 주소로 바뀌기 때문입니다.
 
 ### 2-4. 확인 (2026-12-08, 로컬 Docker, 문지기 추가 전)

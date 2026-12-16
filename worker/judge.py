@@ -160,6 +160,7 @@ class Evidence:
     rule_ids: tuple = ()      # 이 묶음에 걸린 룰 이름들 (AI 증거 개수 세기, 성공 의심 룰 찾기)
     from_scanner: bool = False  # 스캐너 UA로 온 요청에서 나온 근거 (AI 증거 개수에서 뺌)
     shadow: bool = False        # 복제 서버가 처리한 요청에서 나온 근거 (matched.shadow, 성공 의심에서 뺌)
+    nginx_reply: bool = False   # nginx가 직접 답한 요청(디코이 응답 등)에서 나온 근거 (matched.nginx_reply, 성공 의심에서 뺌, 2026-12-17)
 
 
 @dataclass(frozen=True)
@@ -237,11 +238,17 @@ def _is_success(e, cfg) -> bool:
     return e.kind == "success_suspected" or bool(set(e.rule_ids) & cfg["success_rules"])
 
 
+def _real_success(e, cfg) -> bool:
+    """진짜 서버의 앱이 답한 성공 근거. 복제 서버가 처리했거나 nginx가 직접 답한(디코이 응답 등) 근거는 빼고"""
+    return _is_success(e, cfg) and not e.shadow and not e.nginx_reply
+
+
 def stage_of(evs: list, cfg: dict = None) -> str:
-    """복제 서버가 처리한 근거의 성공은 진짜 피해가 아니라서 성공 의심으로 올리지 않음. 공격 시도는 그대로 셈"""
+    """복제 서버가 처리한 근거, nginx가 직접 답한 근거(디코이 응답 등)의 성공은 진짜 피해가 아니라서
+    성공 의심으로 올리지 않음 (CONTRACTS.md 5절). 공격 시도는 그대로 셈"""
     cfg = cfg or CONFIG
     kinds = {e.kind for e in evs}
-    if any(_is_success(e, cfg) and not e.shadow for e in evs):
+    if any(_real_success(e, cfg) for e in evs):
         return "success_suspected"
     if "web_attack" in kinds:
         return "attempt"
@@ -330,6 +337,9 @@ def reason_of(evs: list, v: Verdict, linked_ips=(), strict: bool = None, cfg: di
         ok = sum(e.count for e in evs if e.shadow and _is_success(e, cfg))
         text += f" 근거 {total}건 중 복제 서버 {n}건 유도" + (
             f" (복제 서버 안 성공 {ok}건은 진행 단계에 넣지 않음)" if ok else "") + "."
+    nr = sum(e.count for e in evs if e.nginx_reply and not e.shadow and _is_success(e, cfg))
+    if nr:
+        text += f" nginx가 직접 답한 요청(디코이 응답 등)의 성공 {nr}건은 진행 단계에 넣지 않음."
     return text
 
 
@@ -362,10 +372,11 @@ def _evidence(cur, incident_id, scanner_rules=None) -> list:
         "SELECT d.kind, d.title, d.grade, d.detector, count(*) AS count, min(d.time) AS first, "
         "max(d.time) AS last, array_agg(DISTINCT d.rule_id) AS rule_ids, "
         "COALESCE((d.matched->>'shadow')::boolean, false) AS shadow, "
+        "COALESCE((d.matched->>'nginx_reply')::boolean, false) AS nginx_reply, "
         "EXISTS (SELECT 1 FROM detections s WHERE s.rule_id = ANY(%s) AND s.ip = d.ip "
         "AND COALESCE(s.log_id, 0) = d.log_id) AS from_scanner "
         "FROM detections d WHERE d.incident_id = %s "
-        "GROUP BY d.kind, d.title, d.grade, d.detector, from_scanner, shadow",
+        "GROUP BY d.kind, d.title, d.grade, d.detector, from_scanner, shadow, nginx_reply",
         (list(scanner_rules), incident_id),
     )
     return [Evidence(**{**r, "rule_ids": tuple(r["rule_ids"] or ())}) for r in cur.fetchall()]
