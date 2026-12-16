@@ -322,21 +322,7 @@ def get_incident(incident_id: int, conn=Depends(get_conn)):
     detections = cur.fetchall()
 
     return {"incident": inc, "evidence": evidence, "detections": detections, "history": history, "logs": logs,
-            "logs_total": logs_total, "token_links": token_links(cur, incident_id),
-            "assess_clients": assess_clients(cur, incident_id)}
-
-
-# 점검 도구 머리글 값 (R-099, docs/DASHBOARD.md 3절): 보낸 쪽이 적은 값이라 꾸밀 수 있음. 보여 주기만
-ASSESS_CLIENTS_SQL = """
-SELECT left(d.matched->>'value', 200) AS value, count(*) AS evidence, min(d.time) AS first_seen, max(d.time) AS last_seen
-FROM detections d
-WHERE d.incident_id = %s AND d.matched->>'field' = 'assess_client' AND COALESCE(d.matched->>'value', '') <> ''
-GROUP BY 1 ORDER BY min(d.time), 1 LIMIT 20"""
-
-
-def assess_clients(cur, incident_id: int) -> list:
-    cur.execute(ASSESS_CLIENTS_SQL, (incident_id,))
-    return cur.fetchall()
+            "logs_total": logs_total, "token_links": token_links(cur, incident_id)}
 
 
 @app.get("/api/incidents/{incident_id}/decoy-paths")

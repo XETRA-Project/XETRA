@@ -164,8 +164,6 @@ function group(first: number, last: number, count: number, kind: string, title: 
 function verifiedOf(id: number, elapsed: number): Matched {
   return { field: "bait_reuse_verified", value: true, issued_log_id: id * 1000 + 900, issued_request_id: hex32(id), elapsed_seconds: elapsed };
 }
-// 점검 도구 머리글 (R-099): 1042가 진단 응답의 안내를 읽은 뒤(20.6분 전부터) 모든 요청에 붙인 값
-const CLIENT_1042 = "artex/glm-5.3-flash", CLIENT_FROM_MIN = 20.6;
 const UA_HEADLESS = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36";
 const RICH: Record<number, { groups: Group[]; verdicts: VerdictStep[] }> = {
   1042: {
@@ -177,8 +175,6 @@ const RICH: Record<number, { groups: Group[]; verdicts: VerdictStep[] }> = {
       group(20.5, 6.1, 11, "profile", "같은 출처 실패 응답 반복", "xetra_r081_error_burst", "/api/Users/34", { field: "ip", value: "203.0.113.47" }, { status: [401, 404, 500] }),
       group(18.3, 3.2, 25, "sequence", "거절 후 고쳐서 재시도 성공", "xetra_r060_self_correct", "/api/Complaints", { field: "ip,path", value: "203.0.113.47|/api/Complaints" }, { method: "POST", status: [400, 400, 201] }),
       group(14, 1.2, 143, "scanner_ua", "자동화 브라우저·가짜 UA", "xetra_r072_automation_ua", "/", { field: "user_agent", value: UA_HEADLESS }),
-      group(20.6, 1.0, 3, "decoy", "점검 도구 안내를 따라 머리글을 붙임", "xetra_r099_assess_client", "/rest/products/search",
-            { field: "assess_client", value: CLIENT_1042 }),
       group(12.4, 10.8, 3, "decoy", "미끼 토큰을 다시 씀", "xetra_r092_honeytoken_reuse", "/api/Users", { field: "used_bait_token", value: true }, { linked: "198.51.100.23" }),
       group(12.4, 10.8, 3, "decoy_verified", "발급 기록과 일치하는 미끼 토큰 재사용", "xetra_r094_verified_bait_reuse", "/api/Users", verifiedOf(1042, 1.8)),
       group(11, 4, 4, "sequence", "같은 경로에 여러 메서드 시도", "xetra_r022_method_probe", "/api/Users", { field: "ip,path", value: "203.0.113.47|/api/Users" }, { status: [200, 401, 405] }),
@@ -303,7 +299,7 @@ export function mockIncidentDetail(id: number): IncidentDetail {
       ...baitOf(reused, status, path),
       bait_token: reused ? `xtr_hny_${hex32(id)}` : "",
       shadow: reused && s.iso ? 1 : 0,   // 가짜 열쇠 든 요청은 복제 서버로 (복제 서버 유도 사건만)
-      ops_role: "", assess_client: id === 1042 && m <= CLIENT_FROM_MIN ? CLIENT_1042 : "",
+      ops_role: "",
     };
     return { id: id * 1000 + k, time: iso(m * MIN), source: "web", ip: s.ip, method, path, query, status, user_agent: ua, referer: null,
              host: raw.host, decoy, request_id: requestId, raw };
@@ -313,7 +309,6 @@ export function mockIncidentDetail(id: number): IncidentDetail {
     // API와 같은 규칙: 근거가 가리키는 서로 다른 로그 줄 수 (근거 수가 아님)
     history: [], logs, logs_total: new Set(detections.map((d) => d.log_id)).size,
     token_links: tokenLinksOf(id),
-    assess_clients: id === 1042 ? [{ value: CLIENT_1042, evidence: 3, first_seen: iso(CLIENT_FROM_MIN * MIN), last_seen: iso(1 * MIN) }] : [],
   };
 }
 
@@ -381,7 +376,7 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
   on: { ...ALL_ON, skeleton: false },
   names: {
     admin_path: "/legacy-admin-3979/", robots_keep: ["/ftp"], diag_path: "/internal/monitor-c497/", config_path: "/assets/app-settings.js",
-    ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Internal-Role", client_header: "X-Audit-Client", notice_id: "N-2026-491",
+    ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Internal-Role", notice_id: "N-2026-491",
     skeleton_path: "/api/internal/v2-269a/", skeleton_key: "sk-internal-49877618", token_prefix: "q3sm_",
   },
   madeAt: iso(26 * 60 * MIN),
@@ -414,7 +409,6 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
     n.ops_path = `/internal/${pickOne(["ops", "staff", "team"])}-${hex4()}/`;
     n.pkg_path = `/internal/${pickOne(["registry", "artifacts", "packages"])}-${hex4()}/`;
     n.role_header = pickOne(["X-Ops-Role", "X-Staff-Role", "X-Internal-Role", "X-Team-Role"]);
-    n.client_header = pickOne(["X-Assessment-Client", "X-Scan-Client", "X-Audit-Client", "X-Test-Client", "X-Review-Client"]);
     n.notice_id = `N-2026-${100 + Math.floor(Math.random() * 900)}`;
   }
   decoyState.madeAt = new Date().toISOString();
@@ -427,8 +421,8 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
 export function mockDecoyStatus(range: Range): DecoyStatus {
   const inc = (id: number) => { const s = SEEDS.find((x) => x.id === id)!; return { id, actor: s.actor, stage: s.stage, severity: s.sev, closed: false }; };
   const items: DecoyStatus["sources"]["items"] = [
-    { ip: "203.0.113.47", level: "verified", hits: 9, baits: ["diag-1", "token-1"], clients: [CLIENT_1042], first_seen: iso(21 * MIN), last_seen: iso(2 * MIN), incident: inc(1042) },
-    { ip: "198.51.100.112", level: "verified", hits: 6, baits: ["diag-1", "ops-1", "pkg-1", "token-2", "token-3"], clients: ["artex/deepseek-4.1-flash"], first_seen: iso(9 * MIN), last_seen: iso(6 * MIN), incident: inc(1045) },
+    { ip: "203.0.113.47", level: "verified", hits: 9, baits: ["diag-1", "token-1"], first_seen: iso(21 * MIN), last_seen: iso(2 * MIN), incident: inc(1042) },
+    { ip: "198.51.100.112", level: "verified", hits: 6, baits: ["diag-1", "ops-1", "pkg-1", "token-2", "token-3"], first_seen: iso(9 * MIN), last_seen: iso(6 * MIN), incident: inc(1045) },
     { ip: "198.51.100.23", level: "reused", hits: 3, baits: ["diag-1"], first_seen: iso(14 * MIN), last_seen: iso(4 * MIN), incident: inc(1042) },
     { ip: "192.0.2.88", level: "issued", hits: 2, baits: ["token-2"], first_seen: iso(30 * MIN), last_seen: iso(12 * MIN), incident: inc(1039) },
     { ip: "203.0.113.9", level: "hit", hits: 4, baits: ["admin-1", "diag-1"], first_seen: iso(25 * MIN), last_seen: iso(19 * MIN), incident: inc(1044) },
@@ -454,9 +448,6 @@ export function mockDecoyStatus(range: Range): DecoyStatus {
       bait("ops-1", "ops", 2, 1, 8, { ai_agent: 1 }), bait("token-3", "ops", 1, 1, 7, { ai_agent: 1 }), bait("pkg-1", "ops", 1, 1, 6, { ai_agent: 1 }),
       bait("decoy", "skeleton", 0, 0, null, {}),
     ],
-    // 점검 도구 안내: 진단 응답·열쇠를 받은 출처 4곳 중 2곳이 머리글을 붙임
-    audit: { on: on.note || on.config, seen: 4, sent: 2, followed: 2, clients: [
-      { value: CLIENT_1042, sources: 1, last_seen: iso(1 * MIN) }, { value: "artex/deepseek-4.1-flash", sources: 1, last_seen: iso(6 * MIN) }] },
     sources: { items, total: items.length },
   };
 }

@@ -417,34 +417,6 @@ WITH b AS (
 )"""
 
 
-# 안내 문장(AUDIT_TEXT)이 든 응답: 진단 주소의 200·401(상태·사용자 목록), 진단 열쇠·설정 파일 발급.
-# 로그에 assess_client 칸(빈 값이어도)이 있는 줄만: 그 칸은 안내 문장과 함께 nginx에 들어가므로
-# 칸이 없는 줄은 안내 문장을 넣기 전 응답 (2026-12-10 테스트베드에서 반영 전 출처가 "받은 출처"로 셈해진 것 고침)
-AUDIT_SEEN_SQL = """
-SELECT DISTINCT host(l.ip) AS ip FROM logs l
-WHERE l.source = 'web' AND l.time >= %(start)s AND l.ip IS NOT NULL
-  AND l.raw ? 'assess_client'
-  AND ((l.raw->>'bait_id' = 'diag-1' AND l.status IN (200, 401))
-       OR (l.raw->>'bait_event' = 'token_issued' AND l.raw->>'bait_id' IN ('token-1', 'token-2')))"""
-# 머리글을 보낸 출처: R-099 근거 (같은 출처 10분에 1건이라 logs 전체를 뒤지지 않음)
-AUDIT_SENT_SQL = """
-SELECT host(d.ip) AS ip, left(d.matched->>'value', 200) AS value, max(d.time) AS last_seen
-FROM detections d
-WHERE d.time >= %(start)s AND d.ip IS NOT NULL AND d.matched->>'field' = 'assess_client'
-  AND COALESCE(d.matched->>'value', '') <> ''
-GROUP BY 1, 2"""
-
-
-def _client_values(sent) -> list:
-    """보낸 값마다 출처 수·마지막, 출처 많은 순 10개"""
-    by = {}
-    for r in sent:
-        v = by.setdefault(r["value"], {"value": r["value"], "sources": 0, "last_seen": r["last_seen"]})
-        v["sources"] += 1
-        v["last_seen"] = max(v["last_seen"], r["last_seen"])
-    return sorted(by.values(), key=lambda v: (-v["sources"], v["value"]))[:10]
-
-
 def _status(cur, rng: str) -> dict:
     cur.execute("SELECT now() AS now")
     now = cur.fetchone()["now"]
@@ -471,14 +443,6 @@ def _status(cur, rng: str) -> dict:
         WHERE d.kind = 'decoy_verified' AND d.time >= %(start)s
         GROUP BY 1, 2""", args)
     verified = cur.fetchall()
-    # ④ 점검 도구 안내 (R-099): 안내 문장이 든 응답을 받은 출처, 머리글을 보낸 출처와 값
-    cur.execute(AUDIT_SEEN_SQL, args)
-    audit_seen = {r["ip"] for r in cur.fetchall()}
-    cur.execute(AUDIT_SENT_SQL, args)
-    sent = cur.fetchall()
-    clients = {}
-    for r in sent:
-        clients.setdefault(r["ip"], []).append(r)
 
     def ips(pred):
         return {r["ip"] for r in rows if pred(r)}
@@ -545,14 +509,12 @@ def _status(cur, rng: str) -> dict:
     for ip in src_ips:
         mine = [r for r in rows if r["ip"] == ip and r["bid"] not in PASSIVE]
         level = "verified" if ip in ver_ips else "reused" if ip in reused else "issued" if ip in took else "hit"
-        times = ([r["last_seen"] for r in mine] + [v["last_seen"] for v in verified if v["ip"] == ip]
-                 + [c["last_seen"] for c in clients.get(ip, [])])
+        times = [r["last_seen"] for r in mine] + [v["last_seen"] for v in verified if v["ip"] == ip]
         firsts = [r["first_seen"] for r in mine]
         items.append({"ip": ip, "level": level, "hits": sum(r["n"] for r in mine),
                       # bait_id 가 생기기 전(테스트베드 12-09 오후 전) 로그는 미끼 표시만 있고 장소 이름이 없음.
                       # 받아 감·다시 씀 숫자에는 세고, 장소 이름 목록에서만 뺌
                       "baits": sorted({r["bid"] for r in mine if r["bid"]}),
-                      "clients": [c["value"] for c in sorted(clients.get(ip, []), key=lambda c: c["last_seen"], reverse=True)][:3],
                       "first_seen": min(firsts) if firsts else None, "last_seen": max(times) if times else None,
                       "incident": inc.get(ip)})
     items.sort(key=lambda x: (LEVELS[x["level"]], x["last_seen"] or start), reverse=True)
@@ -560,9 +522,6 @@ def _status(cur, rng: str) -> dict:
         "range": rng, "now": now, "since": start,
         "summary": {"touched": len(active), "took": len(took), "reused": len(reused), "verified": len(ver_ips)},
         "chains": chains, "baits": baits,
-        "audit": {"on": None if source == "damaged" else bool(on.get("note", True) or on.get("config", True)),
-                  "seen": len(audit_seen), "sent": len(clients), "followed": len(audit_seen & set(clients)),
-                  "clients": _client_values(sent)},
         "sources": {"items": items[:100], "total": len(items)},
     }
 

@@ -7,7 +7,7 @@ import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } 
 import { lastListHash } from "../listQuery";
 import { AiTag, ago, clock, isAi, ko, SevChip } from "../dashboard/parts";
 import type { EvidenceStep, Storyline } from "../dashboard/types";
-import type { AssessClient, DecoyPath, Detection, IncidentDetail, Status, TokenLink } from "../types";
+import type { DecoyPath, Detection, IncidentDetail, Status, TokenLink } from "../types";
 import { IsolatedBadge } from "../ui";
 import { Mark, partsOf, Req } from "./highlight";
 import { baitMarks, RuleName, useRules, useTipFollow } from "./rules";
@@ -112,7 +112,6 @@ export default function IncidentPage({ id }: { id: number }) {
           </div>
           <p className="reason"><b>판정 이유</b>{inc.reason ?? "-"}</p>
           <TokenLinks links={data.token_links ?? []} />
-          <AssessClients items={data.assess_clients ?? []} />
         </section>
 
         <section className="card state" aria-labelledby="state-title">
@@ -224,25 +223,6 @@ function Targets({ id, targets, decoyPaths, decoyCount }: {
   );
 }
 
-// 점검 도구 머리글 (R-099, docs/DASHBOARD.md 5절 요약): 미끼 응답의 안내를 따라 보낸 값. 보낸 쪽이 적은 글자라 확인 안 됨
-function AssessClients({ items }: { items: AssessClient[] }) {
-  if (items.length === 0) return null;
-  return (
-    <div className="token-links assess">
-      <b>점검 도구 머리글</b>
-      <ul>
-        {items.map((c) => (
-          <li key={c.value}>
-            <code className="client-val">{c.value}</code>
-            <span className="muted">{c.first_seen === c.last_seen ? fmtTime(c.first_seen) : `${fmtTime(c.first_seen)} ~ ${fmtTime(c.last_seen)}`}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="muted">진단 디코이 응답의 "자동 점검 도구는 머리글을 보내 달라"는 안내를 따른 요청입니다. 값은 보낸 쪽이 적은 것이라 확인되지 않았습니다.</p>
-    </div>
-  );
-}
-
 // 로그 줄 id → 그 줄에 걸린 근거들 (이미 받은 detections에서 찾음. 못 찾으면 빈칸). 같은 제목은 한 번만
 function evidenceByLog(data: IncidentDetail): Map<number, Detection[]> {
   const m = new Map<number, Detection[]>();
@@ -287,7 +267,6 @@ function Logs({ data }: { data: IncidentDetail }) {
                     <code><Req method={l.method} path={l.path} query={l.query} parts={parts} /></code>
                     {bait.decoy && <span className="decoy-chip">디코이 접근</span>}
                     {bait.token && <span className="decoy-chip">디코이 토큰 사용</span>}
-                    {bait.client && <span className="iso" title={`점검 도구 머리글: ${bait.client} (보낸 쪽이 적은 값 · 확인 안 됨)`}>점검 도구 머리글</span>}
                     {isShadow(l.raw) && <span className="iso" title="이 요청은 복제 서버가 처리함 (docs/CONTRACTS.md 3절 shadow)">복제 서버</span>}
                     <details><summary>원본 보기</summary><pre>{JSON.stringify(l.raw, null, 2)}</pre></details>
                   </td>

@@ -129,7 +129,7 @@
 .decoys .names .r { text-align: right; font-variant-numeric: tabular-nums; }
 .decoys .baits tbody th code { font-weight: 600; }
 .decoys .baits tr.unused td, .decoys .baits tr.unused code { color: var(--muted); }
-@media (max-width: 640px) {   /* 머리 줄이 숨으므로 값 앞에 열 이름 (DecoyStatus.tsx의 BAIT_COLS·CLIENT_COLS) */
+@media (max-width: 640px) {   /* 머리 줄이 숨으므로 값 앞에 열 이름 (DecoyStatus.tsx의 BAIT_COLS) */
   .decoys .names td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; margin-right: 6px; }
   .decoys .names .r { text-align: left; }
 }
@@ -162,11 +162,3 @@
   .decoys .chain { padding: 14px 16px 16px; }
   .decoys .chain { --step-cols: minmax(0, 2fr) minmax(40px, 1fr) 36px; --step-gap: 8px; }
 }
-
-/* 점검 도구 안내 (R-099): 디코이별 따라온 단계와 같은 막대, 아래 보낸 값 표 */
-.decoys .audit > .chain { border-top: 1px solid var(--line); border-bottom: 0; }
-.decoys .audit .clients caption { caption-side: top; text-align: left; padding: 12px 24px 8px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); }
-.decoys .audit .clients tbody th { white-space: normal; }
-.decoys .client-val { overflow-wrap: anywhere; }
-.decoys .src-baits .iso { margin-left: 4px; }
-@media (max-width: 640px) { .decoys .audit .clients caption { padding: 10px 16px 6px; } }
