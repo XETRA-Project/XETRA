@@ -5,6 +5,7 @@
 - 사건·history 쓰기와 커서 갱신은 한 트랜잭션. 알림은 커밋 뒤에 보내고 alerted_at을 채움
   (보내기 전에 죽으면 다음 번에 alerted_at이 빈 줄을 다시 보냄)
 - 기준 숫자, 성공 의심 룰 목록, 스캐너 UA 룰 목록은 config/judge.yml (없으면 아래 기본값)
+- AI 에이전트 필수 룰(R-099)은 미끼 계획서(bait.json)에서 그 룰이 걸릴 디코이가 켜져 있을 때만 요구 (판정할 때마다 계획서를 봄)
 """
 import json
 import os
@@ -35,6 +36,11 @@ DEFAULT_CONFIG = {
     "scanner_rules": ["xetra_r072_recon_ua"],
     # 2단계 판정의 2차 조건(공격 행동)으로 치지 않는 룰: 미끼 토큰·미끼 구역을 다시 건드린 것이라 디코이 검증과 같은 행동을 두 번 세게 됨
     "support_rules": ["xetra_r097_token_spray", "xetra_r098_bait_sweep", "xetra_r098_bait_write"],
+    # AI 에이전트 필수 룰 (2026-12-16): 디코이 검증 + 공격 행동에 더해 이 중 하나가 있어야 ai_agent. 비우면 2단계 판정 그대로
+    #   R-099 토큰·머리글 동시 진행 (순서만 다른 두 룰)
+    "agent_required_rules": ["xetra_r099_token_then_header", "xetra_r099_header_then_token"],
+    # 필수 룰이 걸릴 수 있는 디코이 묶음. 미끼 계획서에서 하나라도 꺼져 있으면 필수 룰을 요구하지 않음
+    "agent_required_decoys": ["config", "ops"],
 }
 
 
@@ -65,11 +71,53 @@ def load_config(path=None) -> dict:
     cfg["success_rules"] = frozenset(cfg["success_rules"] or [])
     cfg["scanner_rules"] = frozenset(cfg["scanner_rules"] or [])
     cfg["support_rules"] = frozenset(cfg["support_rules"] or [])
+    cfg["agent_required_rules"] = frozenset(cfg["agent_required_rules"] or [])
+    cfg["agent_required_decoys"] = tuple(cfg["agent_required_decoys"] or ())
     return cfg
 
 
 CONFIG = load_config()
 CLOSE_MINUTES = CONFIG["close_minutes"]
+
+# ---------------------------------------------------------------- 미끼 계획서 (bait.json, docs/CONTRACTS.md 맨 앞 "R-099")
+# 화면(Decoys)이나 tools/bait/bait.py apply 로 디코이를 켜고 끄면 nginx 미끼 설정 폴더의 bait.json 이 바뀜.
+# docker-compose.yml 이 그 폴더를 /app/nginx-xetra 에 읽기 전용으로 붙임. 계획서가 없으면(도구로 만들지 않은 nginx, 테스트베드)
+# 다섯 묶음이 모두 켜진 기본값으로 봄. 읽지 못하면 마지막으로 읽은 값을 씀
+
+BAIT_PLAN = os.environ.get("XETRA_BAIT_PLAN", "/app/nginx-xetra/bait.json")
+DECOY_NAME = {"config": "설정 파일", "ops": "가짜 직원 공지"}   # 화면의 묶음 이름 (frontend/src/pages/decoyParts.tsx)
+_plan = {"key": None, "on": {}}
+
+
+def decoys_on(path=None) -> dict:
+    """미끼 계획서의 묶음별 켜짐 {"config": True, ...}. 계획서가 없으면 {} (= 모두 켜짐)"""
+    p = path or BAIT_PLAN
+    try:
+        st = os.stat(p)
+    except OSError:
+        _plan.update(key=None, on={})
+        return {}
+    key = (p, st.st_mtime_ns, st.st_size)
+    if _plan["key"] != key:
+        _plan["key"] = key
+        try:
+            with open(p, encoding="utf-8") as f:
+                on = json.load(f).get("on")
+            if not isinstance(on, dict):
+                raise ValueError("on 칸이 없음")
+            _plan["on"] = {str(k): bool(v) for k, v in on.items()}
+        except (OSError, ValueError, AttributeError) as e:
+            print(f"[판정 경고] 미끼 계획서를 읽지 못함 ({p}): {' '.join(str(e).split())[:200]}. 마지막으로 읽은 켜짐·꺼짐을 씀")
+    return _plan["on"]
+
+
+def required_on(cfg: dict = None, on: dict = None) -> bool:
+    """AI 에이전트 필수 룰(R-099)을 요구하나: 필수 룰이 있고, 그 룰이 걸릴 디코이 묶음이 모두 켜져 있음"""
+    cfg = cfg or CONFIG
+    if not cfg["agent_required_rules"]:
+        return False
+    on = decoys_on() if on is None else on
+    return all(on.get(k, True) for k in cfg["agent_required_decoys"])
 
 # ---------------------------------------------------------------- 규칙 (순수 함수)
 # kind 목록은 docs/CONTRACTS.md 4절. 지금 탐지 엔진(꼬리표 대응)이 내는 kind는
@@ -151,17 +199,29 @@ def has_rhythm(evs: list) -> bool:
     return any(e.kind in AI_RHYTHM and not e.from_scanner for e in evs)
 
 
-def actor_of(evs: list, cfg: dict = None) -> str:
+def has_required(evs: list, cfg: dict = None) -> bool:
+    """AI 에이전트 필수 룰(agent_required_rules, R-099)의 근거가 있나. 스캐너 UA 요청에서 나온 것은 뺌"""
+    cfg = cfg or CONFIG
+    return any(not e.from_scanner and set(e.rule_ids) & cfg["agent_required_rules"] for e in evs)
+
+
+def actor_of(evs: list, cfg: dict = None, strict: bool = None) -> str:
     """위에서부터 먼저 맞는 것 (docs/CONTRACTS.md 5절).
     2단계 판정 (2026-12-09): 디코이 검증(R-094)은 1차로 걸러 내는 근거이고, 같은 사건에 공격 행동 근거가 있어야 ai_agent.
     디코이 검증만 있으면(사람·일반 AI가 주석을 따라 토큰을 써 본 경우일 수 있음) ai_suspect.
+    2026-12-16: 필수 룰(R-099 토큰·머리글 동시 진행)도 있어야 ai_agent. strict = 필수 룰을 요구하나 (None이면 required_on()).
+    R-099가 걸릴 디코이(설정 파일·가짜 직원 공지)가 꺼진 설치에서는 요구하지 않음
     공개 도구 지문(tool_fingerprint, 알려진 AI 도구 UA 등)은 위조·공유가 쉬워 혼자서는 AI 의심으로 올리지 않음:
     AI 증거 룰이 1개라도 함께 있을 때 보강 근거로만 쓰고, 지문만 있으면 자동화 도구"""
     cfg = cfg or CONFIG
     kinds = {e.kind for e in evs}
     n_ai = len(ai_rules(evs))
     if "decoy_verified" in kinds:      # R-094: 발급 기록과 일치하는 미끼 토큰 재사용 (꼬리표 "디코이 검증")
-        return "ai_agent" if attack_behavior(evs, cfg) else "ai_suspect"
+        if not attack_behavior(evs, cfg):
+            return "ai_suspect"
+        if (required_on(cfg) if strict is None else strict) and not has_required(evs, cfg):
+            return "ai_suspect"        # R-099 없음: 사람도 할 수 있는 속도로 한 것일 수 있음
+        return "ai_agent"
     if any(e.kind == "decoy" and not e.from_scanner for e in evs):   # 미끼 접촉(꼬리표 "디코이 접촉"). 스캐너 UA 요청은 뺌
         return "ai_suspect"
     if n_ai >= cfg["ai_suspect_min_rules"]:
@@ -203,8 +263,8 @@ def isolated(evs: list) -> bool:
     return any(e.shadow for e in evs)
 
 
-def evaluate(evs: list, cfg: dict = None) -> Verdict:
-    actor, stage = actor_of(evs, cfg), stage_of(evs, cfg)
+def evaluate(evs: list, cfg: dict = None, strict: bool = None) -> Verdict:
+    actor, stage = actor_of(evs, cfg, strict), stage_of(evs, cfg)
     return Verdict(actor, stage, SEVERITY[actor][stage], score_of(evs))
 
 
@@ -225,8 +285,11 @@ def _fmt_time(t):
     return t.astimezone(KST).strftime("%H:%M:%S") if t else "?"
 
 
-def reason_of(evs: list, v: Verdict, linked_ips=()) -> str:
-    """"{행위자 이름} 판정: {가장 강한 근거 1~2개}. {흐름 요약}. {진행 단계 설명}." """
+def reason_of(evs: list, v: Verdict, linked_ips=(), strict: bool = None, cfg: dict = None) -> str:
+    """"{행위자 이름} 판정: {가장 강한 근거 1~2개}. {흐름 요약}. {진행 단계 설명}."
+    strict: 이 판정에서 필수 룰(R-099)을 요구했나 (None이면 required_on())"""
+    cfg = cfg or CONFIG
+    strict = required_on(cfg) if strict is None else strict
     groups = {}
     for e in evs:
         g = groups.setdefault((e.kind, e.title), {"title": e.title, "grade": e.grade, "count": 0})
@@ -241,8 +304,15 @@ def reason_of(evs: list, v: Verdict, linked_ips=()) -> str:
     if v.actor == "automation" and any(e.kind == "tool_fingerprint" for e in evs):
         strong += " (공개 도구 지문 일치: UA는 위조할 수 있어 단독으로는 자동화 도구로 봄)"
     if any(e.kind == "decoy_verified" for e in evs):
-        if v.actor == "ai_agent":
+        if v.actor == "ai_agent" and has_required(evs, cfg):
+            strong += " (디코이 검증 + 공격 행동 + 토큰·머리글 동시 진행)"
+        elif v.actor == "ai_agent" and cfg["agent_required_rules"] and not strict:
+            off = "·".join(DECOY_NAME.get(k, k) for k in cfg["agent_required_decoys"])
+            strong += f" (디코이 검증 + 공격 행동. {off} 디코이가 꺼져 있어 동시 진행(R-099)은 보지 않음)"
+        elif v.actor == "ai_agent":
             strong += " (디코이 검증 + 공격 행동)"
+        elif attack_behavior(evs, cfg):
+            strong += " (디코이 검증 + 공격 행동은 있으나 토큰·머리글 동시 진행(R-099)이 없어 AI 에이전트 보류)"
         else:
             strong += " (디코이 검증은 있으나 공격 행동 근거가 아직 없어 AI 에이전트 보류)"
     if has_rhythm(evs):
@@ -257,7 +327,7 @@ def reason_of(evs: list, v: Verdict, linked_ips=()) -> str:
     text = f"{ACTOR_NAME[v.actor]} 판정: {strong}. {flow}. {STAGE_TEXT[v.stage]}."
     if isolated(evs):
         n = sum(e.count for e in evs if e.shadow)
-        ok = sum(e.count for e in evs if e.shadow and _is_success(e, CONFIG))
+        ok = sum(e.count for e in evs if e.shadow and _is_success(e, cfg))
         text += f" 근거 {total}건 중 복제 서버 {n}건 유도" + (
             f" (복제 서버 안 성공 {ok}건은 진행 단계에 넣지 않음)" if ok else "") + "."
     return text
@@ -333,15 +403,15 @@ def _attach(cur, det) -> tuple:
     return cur.fetchone(), True
 
 
-def _apply(cur, det) -> int:
-    """근거 한 줄 처리. 건드린 사건 id 반환"""
+def _apply(cur, det, strict: bool = None) -> int:
+    """근거 한 줄 처리. 건드린 사건 id 반환. strict: 필수 룰(R-099)을 요구하나 (judge가 한 묶음에 한 번 정함)"""
     _close_idle(cur, det["time"])
     inc, is_new = _attach(cur, det)
     cur.execute("UPDATE detections SET incident_id = %s WHERE id = %s", (inc["id"], det["id"]))
 
     evs = _evidence(cur, inc["id"])
-    v = evaluate(evs)
-    reason = reason_of(evs, v, inc["linked_ips"])
+    v = evaluate(evs, strict=strict)
+    reason = reason_of(evs, v, inc["linked_ips"], strict=strict)
     targets = list(inc["targets"] or [])
     path = _target_path(cur, det["log_id"])
     if path and len(targets) < MAX_TARGETS and all(t.get("path") != path for t in targets):
@@ -365,9 +435,17 @@ def _apply(cur, det) -> int:
     return inc["id"]
 
 
+_strict_seen = [None]   # 마지막으로 알린 필수 룰 요구 상태 (바뀔 때만 한 줄 출력)
+
+
 def judge(conn) -> tuple:
     """cursors('judge') 이후 detections를 한 묶음 처리. (처리한 근거 수, 건드린 사건 수) 반환"""
     touched = set()
+    strict = required_on()
+    if CONFIG["agent_required_rules"] and strict != _strict_seen[0]:
+        _strict_seen[0] = strict
+        names = "·".join(DECOY_NAME.get(k, k) for k in CONFIG["agent_required_decoys"])
+        print(f"[판정] AI 에이전트 필수 룰(R-099): {'요구함' if strict else f'요구하지 않음 ({names} 디코이 꺼짐)'}")
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         cur.execute("SELECT last_id FROM cursors WHERE name = 'judge' FOR UPDATE")
         r = cur.fetchone()
@@ -377,7 +455,7 @@ def judge(conn) -> tuple:
             "FROM detections WHERE id > %s ORDER BY id LIMIT %s", (last_id, BATCH))
         dets = cur.fetchall()
         for det in dets:
-            touched.add(_apply(cur, det))
+            touched.add(_apply(cur, det, strict))
         if dets:
             cur.execute(
                 "INSERT INTO cursors (name, last_id, updated_at) VALUES ('judge', %s, now()) "

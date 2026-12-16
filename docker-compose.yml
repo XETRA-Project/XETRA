@@ -51,6 +51,7 @@ services:
       - ./rules:/app/rules:ro
       - ./config:/app/config:ro
       - ./db/schema.sql:/app/schema.sql:ro    # 워커가 시작할 때 적용 (worker/db.py apply_schema. 기존 DB에도 새 표가 생김)
+      - ${XETRA_NGINX_DIR:-./nginx/xetra}:/app/nginx-xetra:ro   # 미끼 계획서 bait.json: 설정 파일·가짜 직원 공지 디코이가 꺼지면 R-099를 요구하지 않음 (judge.py)
 
   api:
     build: ./api

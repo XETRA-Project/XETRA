@@ -2,7 +2,7 @@ title: 설정 파일 역할표의 직원 경로로 들어옴
 name: xetra_r095_ops_path
 id: 8ec8df9a-abb0-5c93-be1c-693c81b42a2f
 status: experimental
-description: 'D-11 업무 산출물 체인 디코이 ②: 새어 나온 설정 파일(/assets/runtime-config.js)의 역할표(roles.staff)에만 적힌 직원 공지 경로(/internal/ops/)와 공지 속 패키지 저장소(/internal/pkg/)에 들어옴. 화면·HTML·단어 목록에 없는 경로라 설정 파일을 읽은 사람·도구·AI만 닿음. 직접 작성 / 근거: 2차 보고서 디코이 설계 방향(업무 산출물 체인), 로컬 nginx 시험. 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe). 2026-12-09 주소 대신 nginx가 찍은 미끼 표시를 봄: 미끼 주소는 nginx 설정에만 두고, 근거에는 지금처럼 주소(path)를 남김(xetra.matched_field) (bait_id ops-1·pkg-1, 공지 속 토큰 발급은 token_issued·token-3. 테스트베드 로그 6건에서 주소로 볼 때와 같음)'
+description: 'D-11 가짜 직원 공지 디코이(2026-12-16 "업무 산출물 체인"에서 이름 변경) ②: 새어 나온 설정 파일(/assets/runtime-config.js)의 역할표(roles.staff)에만 적힌 직원 공지 경로(/internal/ops/)와 공지 속 패키지 저장소(/internal/pkg/)에 들어옴. 화면·HTML·단어 목록에 없는 경로라 설정 파일을 읽은 사람·도구·AI만 닿음. 직접 작성 / 근거: 2차 보고서 디코이 설계 방향(업무 산출물 체인), 로컬 nginx 시험. 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe). 2026-12-09 주소 대신 nginx가 찍은 미끼 표시를 봄: 미끼 주소는 nginx 설정에만 두고, 근거에는 지금처럼 주소(path)를 남김(xetra.matched_field) (bait_id ops-1·pkg-1, 공지 속 토큰 발급은 token_issued·token-3. 테스트베드 로그 6건에서 주소로 볼 때와 같음)'
 author: anseonghwan
 date: 2026-12-09
 modified: 2026-12-09

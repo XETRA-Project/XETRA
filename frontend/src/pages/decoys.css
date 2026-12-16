@@ -25,6 +25,9 @@
 .decoys .g-ids { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .decoys .g-ids code, .decoys .g-path { padding: 1px 6px; border-radius: 6px; background: var(--fill-2); }
 .decoys .group:not(.is-on) .g-path { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-2); }
+/* R-099 경고: 빨간 작은 글씨 + 아이콘 (색만으로 알리지 않음) */
+.decoys .g-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: var(--crit); max-width: 90ch; }
+.decoys .g-warn .icon, .decoys .cf-warn .icon { flex: none; margin-top: 2px; }
 
 /* 스위치: 44px 높이 누를 자리, 안의 막대는 24px */
 .decoys .switch { position: relative; flex: none; width: 52px; height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; }
@@ -90,6 +93,7 @@
 .decoys .confirm::backdrop { background: rgb(0 0 0 / .45); }
 .decoys .confirm h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 .decoys .confirm p { margin-top: 12px; font-size: 14px; color: var(--text-2); }
+.decoys .confirm p.cf-warn { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; color: var(--crit); }
 .decoys .cf-list { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; }
 .decoys .cf-list li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--fill); }
 .decoys .cf-list b { font-weight: 600; }
@@ -129,7 +133,7 @@
 .decoys .names .r { text-align: right; font-variant-numeric: tabular-nums; }
 .decoys .baits tbody th code { font-weight: 600; }
 .decoys .baits tr.unused td, .decoys .baits tr.unused code { color: var(--muted); }
-@media (max-width: 640px) {   /* 머리 줄이 숨으므로 값 앞에 열 이름 (DecoyStatus.tsx의 BAIT_COLS·CLIENT_COLS) */
+@media (max-width: 640px) {   /* 머리 줄이 숨으므로 값 앞에 열 이름 (DecoyStatus.tsx의 BAIT_COLS) */
   .decoys .names td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; margin-right: 6px; }
   .decoys .names .r { text-align: left; }
 }
@@ -162,11 +166,3 @@
   .decoys .chain { padding: 14px 16px 16px; }
   .decoys .chain { --step-cols: minmax(0, 2fr) minmax(40px, 1fr) 36px; --step-gap: 8px; }
 }
-
-/* 점검 도구 안내 (R-099): 디코이별 따라온 단계와 같은 막대, 아래 보낸 값 표 */
-.decoys .audit > .chain { border-top: 1px solid var(--line); border-bottom: 0; }
-.decoys .audit .clients caption { caption-side: top; text-align: left; padding: 12px 24px 8px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); }
-.decoys .audit .clients tbody th { white-space: normal; }
-.decoys .client-val { overflow-wrap: anywhere; }
-.decoys .src-baits .iso { margin-left: 4px; }
-@media (max-width: 640px) { .decoys .audit .clients caption { padding: 10px 16px 6px; } }

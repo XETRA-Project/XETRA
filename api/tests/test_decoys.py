@@ -346,11 +346,3 @@ def test_status_is_unknown_while_plan_is_damaged(app):
     with open(app.path(), "w") as f:
         f.write("{")
     assert on() == ({None}, {None})
-
-
-def test_audit_seen_counts_only_lines_logged_with_instruction():
-    """"안내를 받은 출처"는 로그에 assess_client 칸이 있는 줄만 (2026-12-10).
-    칸은 안내 문장과 함께 nginx에 들어가므로, 칸이 없는 줄은 안내 문장을 넣기 전 응답"""
-    sql = " ".join(D.AUDIT_SEEN_SQL.split())
-    assert "l.raw ? 'assess_client'" in sql
-    assert sql.index("l.raw ? 'assess_client'") < sql.index("l.raw->>'bait_id' = 'diag-1'")

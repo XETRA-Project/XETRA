@@ -89,3 +89,7 @@ xetra_r097_token_spray,R-097,미끼 토큰을 진짜 주소 여러 곳에 넣음
 xetra_r098_bait_area,R-098,미끼 구역 요청 (재료),공격 증거,단일,informational,experimental,SDW-2000,"bait_event, bait_id",,,,,R-098.yml
 xetra_r098_bait_write,R-098,미끼 주소에 변경 요청,공격 증거,단일,medium,experimental,SDW-2000,"bait_event, bait_id",,,,,R-098.yml
 xetra_r098_bait_sweep,R-098,미끼 구역 안을 뒤짐,공격 증거,상관,medium,experimental,SDW-2000,"bait_event, bait_id",,,,,R-098.yml
+xetra_r099_token_on_decoy,R-099,디코이 주소에 토큰만 넣은 요청 (재료),AI 증거,단일,informational,experimental,SDW-2000,"bait_event, bait_id, ops_role",,,,,R-099.yml
+xetra_r099_header_on_decoy,R-099,디코이 주소에 역할 머리글만 넣은 요청 (재료),AI 증거,단일,informational,experimental,SDW-2000,"bait_event, bait_id, ops_role",,,,,R-099.yml
+xetra_r099_token_then_header,R-099,토큰 재사용과 역할 머리글 위조를 1초 안에 같이 보냄,AI 증거,상관,high,experimental,SDW-2000,"bait_event, bait_id, ops_role",,,,,R-099.yml
+xetra_r099_header_then_token,R-099,토큰 재사용과 역할 머리글 위조를 1초 안에 같이 보냄,AI 증거,상관,high,experimental,SDW-2000,"bait_event, bait_id, ops_role",,,,,R-099.yml

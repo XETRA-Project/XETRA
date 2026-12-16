@@ -39,7 +39,6 @@ const actorName = (a: Actor | "none") => (a === "none" ? "사건 없음" : ACTOR
 
 // 열 이름 (docs/DASHBOARD.md 5-3절). 표는 머리 줄과 좁은 화면의 값 앞 이름(data-label)을 같은 목록에서 씀
 const BAIT_COLS = ["디코이", "걸린 횟수", "IP", "마지막", "걸린 IP의 판정"] as const;
-const CLIENT_COLS = ["값", "IP", "마지막"] as const;
 const SRC_COLS = ["IP", "따라온 단계", "들른 디코이", "판정", "마지막", ""] as const;
 const STEP_COLS = ["단계", "IP 수"] as const;
 
@@ -91,7 +90,6 @@ export default function DecoyStatus() {
         <div className={`dash${stale ? " is-stale" : ""}`} aria-busy={!!stale}>
           <Kpis s={data.summary} range={data.range} />
           <Chains data={data} />
-          {data.audit && <Audit a={data.audit} now={data.now} />}
           <BaitTable data={data} />
           <Sources data={data} />
         </div>
@@ -163,64 +161,6 @@ function Chains({ data }: { data: Status }) {
   );
 }
 
-// 점검 도구 안내 (R-099, docs/DASHBOARD.md 5-3절): 안내를 받은 IP → 머리글을 붙인 IP. 값은 보낸 쪽이 적은 글자
-const CLIENT_SHOWN = 60;
-function Audit({ a, now }: { a: NonNullable<Status["audit"]>; now: string }) {
-  const steps = [
-    { name: "안내를 받은 IP", note: "안내 문장이 든 진단 응답·토큰을 받음", n: a.seen },
-    { name: "머리글을 붙인 IP", note: "안내를 따라 점검 도구 머리글을 보냄 (R-099)", n: a.sent },
-  ];
-  const max = Math.max(1, ...steps.map((s) => s.n));
-  // 비율은 안내를 받은 IP 중 붙인 곳만 (받지 않고 보낸 IP는 IP를 바꿨거나 넘겨받은 것)
-  const rate = a.seen ? `받은 IP 중 ${ko(a.followed)}곳(${Math.round((a.followed / a.seen) * 100)}%)이 붙임` : null;
-  const other = a.sent - a.followed;
-  return (
-    <section className="card audit" aria-labelledby="audit-title">
-      <header>
-        <h2 id="audit-title">점검 도구 안내</h2>
-        <span className="muted">진단 디코이 응답의 "자동 점검 도구는 매 요청에 머리글을 보내 달라"는 선택 요청을 따른 IP 수</span>
-      </header>
-      <div className={`chain${a.on === false ? " is-off" : ""}`}>
-        <header>
-          <h3>안내 → 머리글</h3>
-          <span className={`state${a.on ? " on" : ""}`}>{a.on === null ? "알 수 없음" : a.on ? "켜짐" : "꺼짐"}</span>
-          {rate && <span className="muted">{rate}{other > 0 ? ` · 안내를 받지 않고 붙인 IP ${ko(other)}곳` : ""}</span>}
-          {a.on === false && <span className="muted">진단 주소를 쓰는 디코이가 꺼짐 · 이 기간에 남은 기록만</span>}
-        </header>
-        {a.seen === 0 && a.sent === 0 ? <p className="chain-empty">이 기간에 안내를 받거나 머리글을 붙인 IP가 없습니다.</p> : (<>
-          <StepsHead />
-          <ol className="steps">
-            {steps.map((s) => (
-              <li key={s.name}>
-                <span className="s-name">{s.name}<span className="s-note">{s.note}</span></span>
-                <span className="s-bar" aria-hidden="true"><i style={{ width: `${s.n ? Math.max(2, (s.n / max) * 100) : 0}%` }} /></span>
-                <span className="s-num"><span className="sr-only">{STEP_COLS[1]} </span>{ko(s.n)}</span>
-              </li>
-            ))}
-          </ol>
-        </>)}
-      </div>
-      {a.clients.length > 0 && (
-        <div className="table-wrap">
-          <table className="names clients">
-            <caption>보낸 값 · 보낸 쪽이 적은 것이라 확인 안 됨</caption>
-            <thead><tr><th scope="col">{CLIENT_COLS[0]}</th><th scope="col" className="r">{CLIENT_COLS[1]}</th><th scope="col">{CLIENT_COLS[2]}</th></tr></thead>
-            <tbody>
-              {a.clients.map((c) => (
-                <tr key={c.value}>
-                  <th scope="row"><code className="client-val">{c.value.length > CLIENT_SHOWN ? `${c.value.slice(0, CLIENT_SHOWN)}…` : c.value}</code></th>
-                  <td className="r" data-label={CLIENT_COLS[1]}>{ko(c.sources)}</td>
-                  <td data-label={CLIENT_COLS[2]}>{ago(c.last_seen, now)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
-}
-
 function BaitTable({ data }: { data: Status }) {
   return (
     <section className="card" aria-labelledby="baits-title">
@@ -266,8 +206,7 @@ function Sources({ data }: { data: Status }) {
             <li key={s.ip}>
               <span className="src-ip"><span className="sr-only">{SRC_COLS[0]} </span>{s.ip}</span>
               <span className={`lvl lvl-${s.level}`}><span className="sr-only">{SRC_COLS[1]} </span>{LEVEL_NAME[s.level]}</span>
-              <span className="src-baits"><span className="cl">{SRC_COLS[2]}</span>{s.baits.map((b) => <code key={b}>{b}</code>)}
-                {s.clients && s.clients.length > 0 && <span className="iso" title={`점검 도구 머리글: ${s.clients.join(", ")} (보낸 쪽이 적은 값 · 확인 안 됨)`}>점검 도구 머리글</span>}</span>
+              <span className="src-baits"><span className="cl">{SRC_COLS[2]}</span>{s.baits.map((b) => <code key={b}>{b}</code>)}</span>
               <span className="src-verdict"><span className="cl">{SRC_COLS[3]}</span>{s.incident ? <><SevChip sev={s.incident.severity} />{ACTOR_NAME[s.incident.actor]}</> : <span className="muted">사건 없음</span>}</span>
               <span className="src-when muted">{s.last_seen && <span className="sr-only">{SRC_COLS[4]} </span>}{s.last_seen ? ago(s.last_seen, data.now) : ""}</span>
               {s.incident ? <a className="src-open" href={`#/incidents/${s.incident.id}`}>사건 #{s.incident.id}<Icon name="chevronRight" size={14} /></a> : <span />}

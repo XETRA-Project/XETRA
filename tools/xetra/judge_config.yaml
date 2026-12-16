@@ -25,6 +25,10 @@ signals:
 # 보강 룰: 디코이 검증과 함께여도 공격 행동으로 치지 않음 (config/judge.yml의 support_rules와 같게)
 support_rules: [xetra_r097_token_spray, xetra_r098_bait_sweep, xetra_r098_bait_write]
 
+# AI 확정에 꼭 있어야 하는 룰: 디코이 검증 + 공격 행동에 더해 이 중 하나 (config/judge.yml의 agent_required_rules와 같게)
+#   R-099 토큰·머리글 동시 진행. 이 도구는 디코이 켜짐·꺼짐을 모르므로 늘 요구함. 미끼 표시가 없는 예전 로그에서는 디코이 검증도 안 걸려 결과가 같음
+agent_required_rules: [xetra_r099_token_then_header, xetra_r099_header_then_token]
+
 # 판정에 넣는 룰 등급 (informational = 재료 룰이라 판정에 직접 안 씀)
 ai_levels: [medium, high, critical]      # AI 증거 룰은 이 등급만 AI 근거로 셈 (low인 API 문서 조회는 스캐너도 함)
 attack_levels: [low, medium, high, critical]
@@ -36,3 +40,4 @@ changelog:
   - "2026-12-08: 공개 도구 지문(UA)은 단독으로 AI 의심이 아님 (UA는 위조·공유 쉬움, MS 2026-11-25 ARTEX 안내). 참고만은 판정을 올리지 않음을 유지. 워커도 tool_fingerprint 단독은 automation, AI 증거 룰과 함께일 때만 ai_suspect로 맞춤"
   - "2026-12-09: 2단계 판정. 디코이 검증만 → AI 의심, 디코이 검증 + 공격 행동(AI 증거·공격 증거) → AI 확정 (워커 ai_suspect / ai_agent와 맞춤). 꼬리표 AI 리듬(R-084) 추가: 보강 근거"
   - "2026-12-10: R-097·R-098은 보강 룰. 디코이 검증과 함께여도 AI 확정으로 올리지 않음 (워커 support_rules와 맞춤)"
+  - "2026-12-16: AI 확정에 R-099(토큰·머리글 동시 진행)도 있어야 함. 없으면 AI 의심 (워커 agent_required_rules와 맞춤)"

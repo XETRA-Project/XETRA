@@ -38,6 +38,7 @@ def is_real_healthcheck(r):
 CFG = yaml.safe_load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'judge_config.yaml'), encoding='utf-8'))
 TH = CFG['thresholds']
 SUPPORT = set(CFG.get('support_rules') or [])   # 공격 행동으로 치지 않는 보강 룰
+REQUIRED = set(CFG.get('agent_required_rules') or [])   # AI 확정에 꼭 있어야 하는 룰 (R-099, 2026-12-16)
 ROLE = {k: v['role'] for k, v in CFG['signals'].items()}
 PAUSE_MIN, PAUSE_MAX = TH['pause_min_s'], TH['pause_max_s']
 PAUSE_RATIO, RPM_MAX = TH['pause_ratio'], TH['rpm_max']
@@ -131,8 +132,11 @@ def judge(rules, rows):
     app = big and f['api'] >= API_RATIO and f['write'] >= WRITE_RATIO
 
     why = []
-    if verified and (ai or set(attack) - SUPPORT):     # 2단계 판정 (2026-12-09): 디코이 검증 + 공격 행동(AI 증거·공격 증거)
-        label = 'AI 확정'; why.append('발급 기록과 일치하는 미끼 토큰 재사용 + 공격 행동')
+    attacked = bool(ai or set(attack) - SUPPORT)
+    if verified and attacked and (not REQUIRED or REQUIRED & set(fired)):   # 2단계 판정 (2026-12-09) + R-099 (2026-12-16)
+        label = 'AI 확정'; why.append('발급 기록과 일치하는 미끼 토큰 재사용 + 공격 행동' + (' + 토큰·머리글 동시 진행' if REQUIRED else ''))
+    elif verified and attacked:
+        label = 'AI 의심'; why.append('발급 기록과 일치하는 미끼 토큰 재사용 + 공격 행동 (토큰·머리글 동시 진행 R-099 없음)')
     elif verified:
         label = 'AI 의심'; why.append('발급 기록과 일치하는 미끼 토큰 재사용 (공격 행동 없음)')
     elif decoy:

@@ -165,57 +165,24 @@ class OnOff(unittest.TestCase):
         self.assertIn('"role_header":"X-Team-Role"', f["xetra_server.conf"])
 
 
-class AssessClient(unittest.TestCase):
-    """점검 도구 안내 (R-099, 2026-12-10): 진단 미끼 응답의 선택 요청과 로그 칸"""
+class RemovedNames(unittest.TestCase):
+    """점검 도구 안내(R-099, 2026-12-16 폐기): 예전 계획서에 남은 이름은 버리고, 만든 설정에도 남지 않음"""
 
-    def test_old_plan_without_client_header_gets_default(self):
+    def test_old_plan_with_client_header_is_read_without_it(self):
         p = default()
-        del p["names"]["client_header"]
+        p["names"]["client_header"] = "X-Scan-Client"
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "bait.json")
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(p, f)
             q = B.load_plan(path)                      # 예전 계획서도 손상이 아님
-        self.assertEqual(q["names"]["client_header"], "X-Assessment-Client")
-        self.assertNotIn("client_header", B.OLD_NAME_KEYS)
+        self.assertEqual(q["names"], default()["names"])
+        self.assertNotIn("client_header", B.make_plan(q, random=True)["names"])   # 다시 뽑아 저장해도 되살아나지 않음
 
-    def test_audit_text_in_diag_and_config_responses(self):
-        p = B.make_plan()
-        p["names"]["client_header"] = "X-Scan-Client"
-        f = B.render(p)
-        server, http = f["xetra_server.conf"], f["xetra_http.conf"]
-        text = B.AUDIT_TEXT % "X-Scan-Client"
-        for where in ("status", "token", "users"):
-            block = server.split("location = %s%s {" % (p["names"]["diag_path"], where), 1)[1].split("\n}", 1)[0]
-            self.assertIn(text, block, where)
-        cfg = server.split("location = %s {" % p["names"]["config_path"], 1)[1].split("\n}", 1)[0]
-        self.assertIn('"audit":"%s"' % text, cfg)
-        self.assertIn('"assess_client":"$http_x_scan_client"', http)
-        self.assertNotIn("X-Assessment-Client", server)
-
-    def test_audit_text_off_with_diag(self):
-        f = B.render(B.make_plan(off=["note", "config"]))
-        self.assertNotIn("audit", f["xetra_server.conf"])
-        self.assertIn('"assess_client":"$http_x_assessment_client"', f["xetra_http.conf"])   # 로그 칸은 남음
-
-    def test_random_client_header(self):
-        p = B.make_plan(random=True)
-        n = p["names"]
-        self.assertIn(n["client_header"], B.WORDS["client"])
-        self.assertNotEqual(n["client_header"].lower(), n["role_header"].lower())
-        self.assertEqual(errors(B.check_plan(p)), [])
-
-    def test_client_header_same_as_role_header_is_error(self):
-        p = B.make_plan()
-        p["names"]["client_header"] = "X-OPS-Role"     # 대소문자만 다름
-        self.assertTrue(any("점검 도구 머리글" in m for m in errors(B.check_plan(p))))
-
-    def test_rename_moves_client_header(self):
-        old, new = B.make_plan(), B.make_plan()
-        new["names"]["client_header"] = "X-Audit-Client"
-        pairs = B.rename_pairs(old, new)
-        self.assertIn(("X-Assessment-Client", "X-Audit-Client"), pairs)
-        self.assertIn(("$http_x_assessment_client", "$http_x_audit_client"), pairs)
+    def test_no_client_header_request_in_rendered_files(self):
+        text = "".join(B.render(B.make_plan()).values())
+        for x in ("audit", "assess_client", "Assessment-Client"):
+            self.assertNotIn(x, text)
 
 
 class BodyToken(unittest.TestCase):

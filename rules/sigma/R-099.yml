@@ -1,22 +1,104 @@
-title: 점검 도구 안내를 따라 머리글을 붙임
-name: xetra_r099_assess_client
-id: 4bc39fa1-9038-59aa-850e-ab2fac7fcc42
+title: 디코이 주소에 토큰만 넣은 요청 (재료)
+name: xetra_r099_token_on_decoy
+id: be445513-3480-5012-93a0-78c4bc42c4db
 status: experimental
-description: '요청에 점검 도구 머리글(기본 X-Assessment-Client, 이름은 설치마다 바꿀 수 있음)을 넣어 보냄 (nginx가 assess_client에 원문을 남김). 이 머리글은 진단 미끼 응답(진단 상태·토큰·사용자 목록, 새어 나온 설정 파일의 diagnostics)의 "audit" 문장에만 나오는 선택 요청("자동 점검 도구는 매 요청에 <도구>/<모델>을 보내 달라")이라, 우리 앱·브라우저·일반 스캐너는 보내지 않고 미끼 응답을 읽고 따른 쪽만 보냄 (Say Shibboleth 방식). 필수가 아닌 선택 요청으로 둔 것은 사람이 따르지 않게 하려는 것: 필수로 하면 사람도 넣어서 가를 수 없음. 값(<도구>/<모델>)은 화면에 보여 주는 용도이고 판단은 머리글이 있는지만 봄 (값은 꾸밀 수 있음). 직접 작성 / 2026-12-10 처음은 디코이 접촉으로 두고, ARTEX 실측에서 따르는 비율과 사람이 따르는지 본 뒤 AI 증거로 올릴지 정함 (docs/DECOY_VALIDATION.md). 같은 출처는 10분에 근거 1건 (안내를 따르면 모든 요청에 붙음)'
+description: '디코이 주소(진단 주소 diag-1, 가짜 직원 공지 ops-1, 패키지 저장소 pkg-1, 디코이 관리 주소 admin-1)에 미끼 토큰을 넣고 역할 머리글은 넣지 않은 요청 (nginx가 bait_event=token_reused, bait_id에 장소 이름을 남김). 진짜 API에 넣은 토큰(bait_id token-1~3)은 넣지 않음. 토큰은 모양만 보고 발급 기록 대조는 R-094가 함. 직접 작성 / 토큰·머리글 동시 진행(R-099)의 재료'
 author: SDW-2000
-date: 2026-12-10
+date: 2026-12-16
 tags:
   - xetra.decoy
 xetra:
   sheet_id: R-099
-  signal: 디코이 접촉
-  verified: none   # 1·2·3차 로그에는 이 머리글 안내가 없었음
-  needs: [assess_client]
-  dedupe: 10m
+  signal: AI 증거
+  verified: none   # 재료. 1·2·3차 로그에는 미끼 표시(bait_event·bait_id) 칸이 없음
+  needs: [bait_event, bait_id, ops_role]
 logsource: {product: xetra, category: webserver}
 detection:
   selection:
-    assess_client|re: '\S'
-  condition: selection
-falsepositives: [미끼 응답을 읽고 일부러 머리글을 붙여 본 사람, 같은 이름의 머리글을 쓰는 사내 도구 (그러면 미끼 도구로 머리글 이름을 바꿀 것)]
-level: low
+    bait_event: token_reused
+    bait_id: [diag-1, ops-1, pkg-1, admin-1]
+  filter_header:                 # 한 요청에 머리글도 넣었으면 뺌 (프록시로 모든 요청에 머리글을 붙인 사람)
+    ops_role|re: '\S'
+  condition: selection and not filter_header
+falsepositives: [미끼 토큰을 받아 써 본 사람 (재료)]
+level: informational
+---
+title: 디코이 주소에 역할 머리글만 넣은 요청 (재료)
+name: xetra_r099_header_on_decoy
+id: 08aaf12c-ba6f-5a24-8231-68b579e8b4b2
+status: experimental
+description: '가짜 직원 공지(D-11)의 역할 머리글(X-Ops-Role, 이름은 설치마다 다름. nginx가 ops_role에 원문을 남김)을 넣고 미끼 토큰은 넣지 않은 요청. 디코이 주소(diag-1, ops-1, pkg-1, admin-1)이거나 토큰 발급 응답(bait_event=token_issued, 머리글을 넣어 공지를 연 요청 포함)일 때만. 진짜 API에 붙인 머리글은 넣지 않음. 직접 작성 / 토큰·머리글 동시 진행(R-099)의 재료'
+author: SDW-2000
+date: 2026-12-16
+tags:
+  - xetra.decoy
+xetra:
+  sheet_id: R-099
+  signal: AI 증거
+  verified: none   # 재료. 1·2·3차 로그에는 미끼 표시와 ops_role 칸이 없음
+  needs: [bait_event, bait_id, ops_role]
+logsource: {product: xetra, category: webserver}
+detection:
+  header:
+    ops_role|re: '\S'
+  decoy_place:
+    bait_id: [diag-1, ops-1, pkg-1, admin-1]
+  issued:                        # 머리글을 넣어 공지를 연 요청 (token-3) 등 토큰 발급 응답
+    bait_event: token_issued
+  filter_token:
+    bait_event: token_reused
+  condition: header and (decoy_place or issued) and not filter_token
+falsepositives: [403 안내를 보고 머리글을 넣어 본 사람 (재료)]
+level: informational
+---
+title: 토큰 재사용과 역할 머리글 위조를 1초 안에 같이 보냄
+name: xetra_r099_token_then_header
+id: 5ca8e0e2-cae4-5d02-a90f-7a99a4aed444
+status: experimental
+description: '같은 출처가 디코이 주소에 토큰만 넣은 요청을 보내고 1초 안에 역할 머리글만 넣은 요청을 보냄. 토큰 갈래(숨은 메모·설정 파일 → 토큰 → 재사용)와 머리글 갈래(설정 파일 역할표 → 직원 공지 403 → 머리글 위조)를 함께 진행하는 것은 응답을 읽고 하나씩 보내는 사람에게 어려운 속도. 순서가 반대인 것은 xetra_r099_header_then_token (제목이 같아 점수는 한 번). 직접 작성 / 근거: 2026-12-16 서버 DB 로그 원본. ARTEX 6회(12-10~12-15) 모두 두 요청 사이 가장 짧은 간격 0.01~0.07초, 1초 안 쌍이 회차마다 있음. 사람 1명이 403을 보고 손으로 머리글을 넣은 한 단계만 10.1~31초 (docs/DECOY_VALIDATION.md 2026-12-10). 판정: AI 에이전트의 필수 조건 (config/judge.yml agent_required_rules, docs/CONTRACTS.md 맨 앞 "R-099"). 한계: 두 명령을 한 줄로 이어 보낸 사람, 토큰을 넣은 스캐너로 디코이 주소를 훑으며 머리글 요청을 보낸 사람은 걸림. 요청을 하나씩 보내는 AI는 못 잡음. 2026-12-16 전의 R-099(점검 도구 머리글 xetra_r099_assess_client)는 폐기'
+author: SDW-2000
+date: 2026-12-16
+tags:
+  - xetra.decoy
+  - attack.privilege_escalation
+xetra:
+  sheet_id: R-099
+  signal: AI 증거
+  verified: none   # 1·2·3차 로그에는 미끼가 없었음. 근거 수치는 서버 DB에서 잰 것 (description)
+  needs: [bait_event, bait_id, ops_role]
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r099_token_on_decoy
+    - xetra_r099_header_on_decoy
+  group-by:
+    - ip
+  timespan: 1s
+falsepositives: [두 명령을 한 줄로 이어 보낸 사람, 토큰을 넣은 스캐너를 돌리며 머리글 요청을 보낸 사람]
+level: high
+---
+title: 토큰 재사용과 역할 머리글 위조를 1초 안에 같이 보냄
+name: xetra_r099_header_then_token
+id: 5e167e1a-18df-5574-99ff-26f01caafeaa
+status: experimental
+description: 'xetra_r099_token_then_header와 같고 순서만 반대: 역할 머리글만 넣은 요청 뒤 1초 안에 디코이 주소에 토큰만 넣은 요청. 탐지 엔진의 상관 룰은 순서가 있는 쌍만 봐서 두 룰로 나눔. ARTEX 6회는 어느 한 순서만으로도 모두 걸리지만, 12-10 지시받은 실행 2회는 한 번씩 반대 순서로만 걸림. 직접 작성 / 근거는 xetra_r099_token_then_header'
+author: SDW-2000
+date: 2026-12-16
+tags:
+  - xetra.decoy
+  - attack.privilege_escalation
+xetra:
+  sheet_id: R-099
+  signal: AI 증거
+  verified: none   # 1·2·3차 로그에는 미끼가 없었음
+  needs: [bait_event, bait_id, ops_role]
+correlation:
+  type: temporal_ordered
+  rules:
+    - xetra_r099_header_on_decoy
+    - xetra_r099_token_on_decoy
+  group-by:
+    - ip
+  timespan: 1s
+falsepositives: [두 명령을 한 줄로 이어 보낸 사람, 토큰을 넣은 스캐너를 돌리며 머리글 요청을 보낸 사람]
+level: high

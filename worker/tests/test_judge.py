@@ -1,5 +1,7 @@
 import os
 import sys
+
+import pytest
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -38,6 +40,8 @@ DECOY = ev("decoy", "weak", title="미끼 경로 따라옴", detector="decoy", r
 VERIFIED = ev("decoy_verified", title="발급 기록과 일치하는 미끼 토큰 재사용", detector="decoy",
               rule="xetra_r094_verified_bait_reuse")
 RHYTHM = ev("ai_rhythm", title="묶음 요청 뒤 불규칙한 쉼", rule="xetra_r084_think_rhythm")
+# R-099 토큰·머리글 동시 진행 (2026-12-16): AI 에이전트의 필수 조건 (config/judge.yml agent_required_rules)
+R099 = ev("sequence", title="토큰 재사용과 역할 머리글 위조를 1초 안에 같이 보냄", rule="xetra_r099_token_then_header")
 
 
 def test_artex_auth_flow_only_is_ai_suspect():
@@ -124,10 +128,77 @@ def test_decoy_verified_alone_is_ai_suspect():
 
 
 def test_decoy_verified_with_attack_behavior_is_ai_agent():
-    # 2단계 판정 2차: 같은 사건에 공격 행동 근거(AI 증거 룰 또는 웹 공격)가 있으면 AI 에이전트
+    # 2단계 판정 2차: 같은 사건에 공격 행동 근거(AI 증거 룰 또는 웹 공격)와 R-099가 있으면 AI 에이전트
+    assert verdict(VERIFIED, SQLI, R099) == ("ai_agent", "attempt", "critical")
+    assert verdict(VERIFIED, AI_2FA, R099) == ("ai_agent", "recon", "high")
+    assert verdict(VERIFIED, DECOY, AI_FIX, R099) == ("ai_agent", "success_suspected", "critical")
+
+
+def test_attack_without_r099_stays_ai_suspect():
+    # 2026-12-16: 디코이 검증 + 공격 행동만으로는 AI 의심 (토큰을 손으로 써 본 뒤 공격을 한 번 해 본 사람도 채움)
+    assert verdict(VERIFIED, SQLI) == ("ai_suspect", "attempt", "high")       # 높음: 알림은 나감
+    assert verdict(VERIFIED, AI_2FA) == ("ai_suspect", "recon", "medium")
+    assert verdict(VERIFIED, DECOY, AI_FIX) == ("ai_suspect", "success_suspected", "critical")
+    assert verdict(R099, SQLI)[0] == "ai_suspect"      # R-099만으로는 AI 에이전트가 아님 (디코이 검증이 있어야 함)
+
+
+def test_r099_from_scanner_request_does_not_count():
+    scanned = Evidence("sequence", R099.title, "medium", "rule", 1, T, T, R099.rule_ids, from_scanner=True)
+    assert verdict(VERIFIED, SQLI, scanned)[0] == "ai_suspect"
+
+
+def test_r099_either_order_counts():
+    other = ev("sequence", title=R099.title, rule="xetra_r099_header_then_token")
+    assert verdict(VERIFIED, SQLI, other)[0] == "ai_agent"
+
+
+def write_plan(tmp_path, monkeypatch, **on):
+    """미끼 계획서 bait.json 을 쓰고 판정이 읽게 함. 주지 않은 묶음은 켜짐"""
+    p = tmp_path / "bait.json"
+    full = {"robots": True, "note": True, "config": True, "ops": True, "skeleton": True, **on}
+    p.write_text(__import__("json").dumps({"version": 1, "on": full, "names": {}}), encoding="utf-8")
+    monkeypatch.setattr(judge, "BAIT_PLAN", str(p))
+    return p
+
+
+@pytest.mark.parametrize("off", [{"ops": False}, {"config": False, "ops": False}])
+def test_r099_not_required_when_its_decoys_are_off(tmp_path, monkeypatch, off):
+    # R-099는 설정 파일·가짜 직원 공지 디코이가 켜져 있어야 걸림. 꺼진 설치에서는 2단계 판정 그대로
+    write_plan(tmp_path, monkeypatch, **off)
+    assert judge.required_on() is False
     assert verdict(VERIFIED, SQLI) == ("ai_agent", "attempt", "critical")
-    assert verdict(VERIFIED, AI_2FA) == ("ai_agent", "recon", "high")
-    assert verdict(VERIFIED, DECOY, AI_FIX) == ("ai_agent", "success_suspected", "critical")
+    text = reason_of([VERIFIED, SQLI], evaluate([VERIFIED, SQLI]))
+    assert "설정 파일·가짜 직원 공지 디코이가 꺼져 있어 동시 진행(R-099)은 보지 않음" in text
+
+
+def test_r099_required_when_plan_has_decoys_on_or_no_plan(tmp_path, monkeypatch):
+    assert judge.required_on() is True                       # 계획서 없음 (테스트베드처럼 도구로 만들지 않은 nginx)
+    write_plan(tmp_path, monkeypatch, robots=False, note=False, skeleton=False)
+    assert judge.required_on() is True                       # 다른 묶음은 상관없음
+    assert verdict(VERIFIED, SQLI)[0] == "ai_suspect"
+
+
+def test_plan_change_is_seen_without_restart(tmp_path, monkeypatch):
+    p = write_plan(tmp_path, monkeypatch)
+    assert judge.required_on() is True
+    p.write_text('{"version": 1, "on": {"config": true, "ops": false}, "names": {"x": "longer"}}', encoding="utf-8")
+    assert judge.required_on() is False
+
+
+def test_broken_plan_keeps_last_state(tmp_path, monkeypatch, capsys):
+    p = write_plan(tmp_path, monkeypatch, ops=False)
+    assert judge.required_on() is False
+    p.write_text('{"version": 1, "on": ', encoding="utf-8")   # 쓰다 만 파일
+    assert judge.required_on() is False
+    assert "미끼 계획서를 읽지 못함" in capsys.readouterr().out
+
+
+def test_empty_required_rules_is_two_stage(tmp_path):
+    p = tmp_path / "judge.yml"
+    p.write_text("agent_required_rules: []\n", encoding="utf-8")
+    cfg = load_config(str(p))
+    assert evaluate([VERIFIED, SQLI], cfg).actor == "ai_agent"
+    assert reason_of([VERIFIED, SQLI], evaluate([VERIFIED, SQLI], cfg), cfg=cfg).count("(디코이 검증 + 공격 행동)") == 1
 
 
 def test_scanner_requests_do_not_complete_two_stage():
@@ -142,7 +213,7 @@ def test_rhythm_is_corroboration_only():
     assert verdict(RHYTHM) == ("observe", "recon", "info")
     assert verdict(VERIFIED, RHYTHM)[0] == "ai_suspect"
     assert verdict(AI_2FA, RHYTHM) == ("ai_suspect", "recon", "medium")
-    assert verdict(VERIFIED, RHYTHM, AI_2FA)[0] == "ai_agent"
+    assert verdict(VERIFIED, RHYTHM, AI_2FA, R099)[0] == "ai_agent"
 
 
 def test_reason_explains_two_stage():
@@ -150,7 +221,9 @@ def test_reason_explains_two_stage():
     assert "공격 행동 근거가 아직 없어 AI 에이전트 보류" in reason_of(only, evaluate(only))
     both = [VERIFIED, SQLI, RHYTHM]
     text = reason_of(both, evaluate(both))
-    assert "(디코이 검증 + 공격 행동)" in text and "AI 리듬" in text
+    assert "토큰·머리글 동시 진행(R-099)이 없어 AI 에이전트 보류" in text and "AI 리듬" in text
+    agent = [VERIFIED, SQLI, R099]
+    assert "(디코이 검증 + 공격 행동 + 토큰·머리글 동시 진행)" in reason_of(agent, evaluate(agent))
 
 
 def test_bypass_is_success_suspected():
@@ -370,12 +443,12 @@ def shadowed(e):
 
 def test_success_in_replica_is_not_success_suspected():
     """가짜 열쇠로 복제 서버에서 우회 성공: 진짜 피해가 아니므로 성공 의심으로 올리지 않음. 시도는 셈"""
-    assert verdict(VERIFIED, shadowed(BYPASS)) == ("ai_agent", "attempt", "critical")
-    assert verdict(VERIFIED, shadowed(AI_FIX)) == ("ai_agent", "recon", "high")
+    assert verdict(VERIFIED, R099, shadowed(BYPASS)) == ("ai_agent", "attempt", "critical")
+    assert verdict(VERIFIED, R099, shadowed(AI_FIX)) == ("ai_agent", "recon", "high")
 
 
 def test_success_on_real_server_still_counts():
-    assert verdict(VERIFIED, shadowed(BYPASS), BYPASS) == ("ai_agent", "success_suspected", "critical")
+    assert verdict(VERIFIED, R099, shadowed(BYPASS), BYPASS) == ("ai_agent", "success_suspected", "critical")
 
 
 def test_isolated_and_reason():

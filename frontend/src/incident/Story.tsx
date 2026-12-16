@@ -14,7 +14,8 @@ const HIT_STEPS = [20, 100, 200];                       // 펼쳤을 때 요청 
 const FIELD_NAME: Record<string, string> = {
   path: "경로", path_decoded: "풀어 쓴 경로", query: "쿼리", query_decoded: "풀어 쓴 쿼리", user_agent: "UA", ip: "IP",
   method: "메서드", used_bait_token: "디코이 토큰 사용", decoy: "디코이", token_unsigned: "서명 없는 토큰",
-  bait_reuse_verified: "발급 기록과 일치", assess_client: "점검 도구 머리글",
+  bait_reuse_verified: "발급 기록과 일치",
+  assess_client: "점검 도구 머리글",   // 2026-12-16 폐기한 R-099. DB에 남은 지난 근거를 읽을 때만 씀
 };
 // 점수 (docs/CONTRACTS.md 5절 "점수", worker/judge.py GRADE_POINTS·score_of와 같은 값): 근거 묶음(kind + title)마다 강도 점수 하나,
 // 탐지 엔진이 2종 이상이면 +10, 최대 100. 같은 심각도 안에서 사건 순서를 정하는 데만 쓰고 판정(행위자·단계)에는 쓰지 않음
@@ -29,8 +30,6 @@ function EvHead() {
     </div>
   );
 }
-const CLIENT_SHOWN = 40;   // 근거 줄에 붙이는 점검 도구 머리글 값 길이 (전체는 펼침의 "걸린 값")
-const clientOf = (m: Matched | null | undefined) => (m?.field === "assess_client" ? valueText(m.value) : null);
 
 const ms = (iso: string) => new Date(iso).getTime();
 const reqOf = (h: Hit) => `${h.path ?? (h.matched ? `${h.matched.field} = ${valueText(h.matched.value)}` : "-")}${h.query ? `?${h.query}` : ""}`;
@@ -195,7 +194,7 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
 }) {
   const panel = `ev-${e.kind}-${e.title}`.replace(/[^\w가-힣-]/g, "_");
   const path = e.detail?.field === "path" ? valueText(e.detail.value) : null;
-  const m = e.matched, reuse = reuseOf(m), client = clientOf(m);
+  const m = e.matched, reuse = reuseOf(m);
   const showMatched = m && !(m.field === "path" && valueText(m.value) === path);
   const next = state ? HIT_STEPS.find((n) => n > state.limit) : undefined;
   return (
@@ -208,7 +207,6 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
           {e.signal && <span className={`sig${e.signal.startsWith("AI") ? " is-ai" : ""}`}>{e.signal}</span>}
           {trigger && <span className="trig">판정을 바꿈</span>}
           {reuse && <span className="el"><Elapsed sec={reuse.sec} /></span>}
-          {client && <span className="el client" title="보낸 쪽이 적은 값 · 확인 안 됨">{client.length > CLIENT_SHOWN ? `${client.slice(0, CLIENT_SHOWN)}…` : client}</span>}
         </span>
         <code className="p">{path ?? (e.detail ? `${e.detail.field} = ${valueText(e.detail.value)}` : "-")}</code>
         <span className="n"><b>{ko(e.count)}회</b>{e.count > 1 && <span className="muted"> · 마지막 {clock(e.last_time, true)}</span>}</span>
@@ -220,8 +218,7 @@ function EvRow({ e, trigger, state, onToggle, onMore }: {
             {path && <><dt>경로</dt><dd><code>{path}</code></dd></>}
             {showMatched && <><dt>걸린 값</dt><dd><span className="muted">{FIELD_NAME[m!.field] ?? m!.field} = </span><code>{valueText(m!.value)}</code>
               {reuse && <><span className="muted"> · 발급 요청 </span><code>{reuse.req ?? "-"}</code><span className="muted"> · </span><Elapsed sec={reuse.sec} />
-                {e.count > 1 && <span className="muted"> (처음 걸린 요청 기준)</span>}</>}
-              {client && <span className="muted"> · 보낸 쪽이 적은 값 · 확인 안 됨{e.count > 1 ? " (처음 걸린 요청 기준)" : ""}</span>}</dd></>}
+                {e.count > 1 && <span className="muted"> (처음 걸린 요청 기준)</span>}</>}</dd></>}
             {e.linked_ip && <><dt>연결된 IP</dt><dd><code>{e.linked_ip}</code> <span className="muted">이 디코이 토큰을 처음 받아 간 IP</span></dd></>}
             <dt>걸린 시각</dt><dd>{e.count > 1 ? `${clock(e.time, true)} ~ ${clock(e.last_time, true)} · ${ko(e.count)}회` : `${clock(e.time, true)} · 1회`}</dd>
             <dt>탐지</dt><dd>{(e.detectors ?? [e.detector]).map((d) => DETECTOR_NAME[d] ?? d).join(", ")} · 강도 {GRADE_NAME[e.grade]}
