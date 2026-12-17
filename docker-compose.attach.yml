@@ -53,6 +53,7 @@ services:
       db: { condition: service_healthy }
     environment:
       DATABASE_URL: *db_url
+      XETRA_COOKIE_SECURE: ${XETRA_COOKIE_SECURE:-auto}   # 로그인 쿠키 Secure: auto는 https로 들어온 요청만 (DASHBOARD.md 5-4절)
     volumes:
       - ./rules:/app/rules:ro                 # 룰 정보 API (api/rules.py)가 시작할 때 읽음
     ports:

@@ -383,8 +383,10 @@ nginx가 직접 답한 요청(`matched.nginx_reply`)의 "성공"도 성공 의�
 | critical / high / medium / low / info | 긴급 / 높음 / 보통 / 낮음 / 정보 |
 | 사건 status: new / investigating / resolved / false_positive | 신규 / 조사 중 / 해결됨 / 오탐 |
 | 복제 서버 유도 (사건), shadow 근거 | 복제 서버 N건 유도 / 복제 서버 (2026-12-10, 예전 "격리됨". 팀원 공유 권장) |
+| 사용자 role: admin / user | 관리자 / 일반 사용자 (2026-12-17, docs/DASHBOARD.md 5-4절) |
+| 사용자 권한: can_view_users / can_edit_decoys / can_edit_incidents | 사용자 목록 보기 / 디코이 설정 / 사건 상태·메모 바꾸기 (일반 사용자마다 따로 켜고 끔) |
 
-사건 status 값은 이 네 가지뿐입니다 (`db/schema.sql`의 CHECK와 같음). 새 사건은 `new`.
+사건 status 값은 이 네 가지뿐입니다 (`db/schema.sql`의 CHECK와 같음). 새 사건은 `new`. 사용자 role 값도 이 두 가지뿐입니다.
 
 목록 한 줄: `[심각도] 행위자 · 진행 단계 | 대상 | 핵심 근거 1~2개 | IP · 상대 시간`
 
@@ -392,3 +394,4 @@ nginx가 직접 답한 요청(`matched.nginx_reply`)의 "성공"도 성공 의�
 - 로그 값(경로, 쿼리, UA)은 공격 문자열이 그대로 들어 있습니다. 화면에는 반드시 텍스트로만 출력 (React `dangerouslySetInnerHTML` 금지).
 - SQL은 항상 파라미터 바인딩. 로그 값을 SQL 문자열에 이어 붙이지 않음.
 - 실제 로그 파일, `.env`는 git에 올리지 않음.
+- 상황판 비밀번호는 scrypt 해시만, 로그인 쿠키는 SHA-256만 DB에 남김. 비밀번호·임시 비밀번호·쿠키 값을 로그에 출력하지 않음 (docs/DASHBOARD.md 5-4절).

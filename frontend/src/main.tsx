@@ -8,11 +8,13 @@ import Rules from "./pages/Rules";
 import Decoys from "./pages/Decoys";
 import DecoyStatus from "./pages/DecoyStatus";
 import Settings from "./pages/Settings";
+import Users from "./pages/Users";
+import { AuthGate } from "./auth";
 import "./theme.css";
 import "./shell.css";
 import "./styles.css";
 
-// 주소: #/ (상황판), #/incidents (사건 목록), #/incidents/12 (사건 상세), #/rules, #/decoys (미끼 현황), #/decoys/settings (미끼 설정), #/settings
+// 주소: #/ (상황판), #/incidents (사건 목록), #/incidents/12 (사건 상세), #/rules, #/decoys (미끼 현황), #/decoys/settings (미끼 설정), #/users (사용자), #/settings
 function useHash() {
   const [h, setH] = useState(location.hash || "#/");
   useEffect(() => {
@@ -34,6 +36,7 @@ function route(h: string): { section: Section; title: string; page: JSX.Element 
   if (h.startsWith("#/rules")) return { section: "rules", title: "Rules", page: <Rules /> };
   if (h.startsWith("#/decoys/settings")) return { section: "decoys", title: "Decoy settings", page: <Decoys /> };
   if (h.startsWith("#/decoys")) return { section: "decoys", title: "Decoys", page: <DecoyStatus /> };
+  if (h.startsWith("#/users")) return { section: "users", title: "Users", page: <Users /> };
   if (h.startsWith("#/settings")) return { section: "settings", title: "Settings", page: <Settings /> };
   return { section: "dashboard", title: "Dashboard", page: <Dashboard /> };
 }
@@ -52,4 +55,5 @@ function App() {
   return <Shell section={section}>{page}</Shell>;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+// 로그인하지 않았으면 App 대신 로그인 창 (auth.tsx, docs/DASHBOARD.md 5-4절)
+createRoot(document.getElementById("root")!).render(<StrictMode><AuthGate><App /></AuthGate></StrictMode>);

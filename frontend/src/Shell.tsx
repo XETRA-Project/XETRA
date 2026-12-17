@@ -2,19 +2,22 @@
 // 왼쪽 메뉴는 접으면 아이콘 띠가 됨 (docs/DASHBOARD.md 2절). 큰 화면(1024px 이상)에서만
 import { useEffect, useState, type ReactNode } from "react";
 import { getPipeline } from "./api";
+import { useAuth } from "./auth";
+import { ROLE_NAME } from "./labels";
 import { isMock } from "./mock";
 import { Icon, type IconName } from "./icons";
 import Logo from "./Logo";
 import { useTheme, type ThemePref } from "./theme";
 import type { Pipeline } from "./types";
 
-export type Section = "dashboard" | "incidents" | "rules" | "decoys" | "settings";
+export type Section = "dashboard" | "incidents" | "rules" | "decoys" | "users" | "settings";
 
 const NAV: { key: Section; href: string; icon: IconName; label: string }[] = [
   { key: "dashboard", href: "#/", icon: "dashboard", label: "Dashboard" },
   { key: "incidents", href: "#/incidents", icon: "list", label: "Incidents" },
   { key: "rules", href: "#/rules", icon: "rules", label: "Rules" },
   { key: "decoys", href: "#/decoys", icon: "target", label: "Decoys" },
+  { key: "users", href: "#/users", icon: "users", label: "Users" },   // 관리자와 사용자 목록 보기 권한이 있는 사용자에게만
   { key: "settings", href: "#/settings", icon: "settings", label: "Settings" },
 ];
 
@@ -119,9 +122,28 @@ function ThemeSwitch() {
   );
 }
 
+// 로그인한 사용자와 로그아웃 (docs/DASHBOARD.md 5-4절). 이름을 누르면 설정의 "내 계정"
+function Who() {
+  const { user, signOut } = useAuth();
+  const role = ROLE_NAME[user.role];
+  return (
+    <div className="who">
+      <a className="who-me" href="#/settings">
+        <span className="who-av" aria-hidden="true"><Icon name="user" size={18} /></span>
+        <span className="lbl"><span className="sr-only">내 계정: </span><b>{user.display_name}</b><small>{role} · {user.username}</small></span>
+      </a>
+      <button type="button" className="who-out" aria-label="로그아웃" onClick={signOut}>
+        <Icon name="logout" size={18} /><span className="tip" aria-hidden="true">로그아웃</span>
+      </button>
+    </div>
+  );
+}
+
 export default function Shell({ section, children }: { section: Section; children: ReactNode }) {
   const { data, failed } = usePipeline();
   const [rail, toggleRail] = useNavRail();
+  const { user } = useAuth();
+  const nav = NAV.filter((n) => n.key !== "users" || user.role === "admin" || user.can_view_users);
   const openCount = data?.open_incidents;
   const navLabel = rail ? "메뉴 펼치기" : "메뉴 접기";
   return (
@@ -136,7 +158,7 @@ export default function Shell({ section, children }: { section: Section; childre
         </div>
         <nav aria-label="주 메뉴">
           <ul>
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <li key={n.key}>
                 <a href={n.href} aria-current={section === n.key ? "page" : undefined}>
                   <Icon name={n.icon} size={18} /><span className="lbl">{n.label}</span>
@@ -154,6 +176,7 @@ export default function Shell({ section, children }: { section: Section; childre
         </nav>
         <PipelineStatus data={data} failed={failed} rail={rail} />
         <ThemeSwitch />
+        <Who />
       </aside>
       <main id="main" className="page" tabIndex={-1}>
         {isMock && (

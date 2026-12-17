@@ -19,17 +19,19 @@ nginx 로그 파일 → worker(수집 → 정규화 → 탐지 → 판정, 1초�
 ```
 cp .env.example .env
 docker compose up -d --build
-python tools/send_demo.py
+docker compose exec api python users_cli.py admin admin    # 관리자 계정 만들기 (비밀번호를 두 번 입력)
+python tools/send_demo.py --user admin                    # 비밀번호를 물어봄
 ```
 
-`send_demo.py`는 정상 사용자, 스캐너, AI(디코이를 따라감), IP를 바꾼 AI 요청을 보내고 API에서 결과를 확인합니다.
-끝에 **"결과: 전부 통과"**가 나오면 뼈대가 끝까지 동작하는 것입니다. 보내기만 하려면 `--no-check`.
+화면과 API는 로그인해야 씁니다(관리자·일반 사용자, [docs/DASHBOARD.md](docs/DASHBOARD.md) 5-4절). 관리자는 위 명령으로만 만들고, 일반 사용자는 관리자가 화면의 Users에서 만듭니다.
+`send_demo.py`는 정상 사용자, 스캐너, AI(디코이를 따라감), IP를 바꾼 AI 요청을 보내고 API에 로그인해 결과를 확인합니다.
+끝에 **"결과: 전부 통과"**가 나오면 뼈대가 끝까지 동작하는 것입니다. 보내기만 하려면 `--no-check`(로그인 필요 없음). 아이디·비밀번호는 환경 변수 `XETRA_USER`·`XETRA_PASSWORD`로도 줄 수 있습니다.
 
 | 주소 | 내용 |
 |---|---|
-| http://localhost:5173 | 화면: 상황판, 사건 목록·상세 |
-| http://localhost:5173/?mock#/ | 시연용 목업 모드 (API·DB 없이 가짜 데이터로 화면 표시) |
-| http://localhost:8000/api/incidents | 사건 API |
+| http://localhost:5173 | 화면: 로그인 뒤 상황판, 사건 목록·상세, 디코이, Users |
+| http://localhost:5173/?mock#/ | 시연용 목업 모드 (API·DB 없이 가짜 데이터로 화면 표시, 로그인 없이 관리자로 보임) |
+| http://localhost:8000/api/incidents | 사건 API (로그인 쿠키 필요) |
 | http://localhost:8080 | 대상 앱 (Juice Shop, nginx 경유. 이 요청이 로그에 남음) |
 
 자주 쓰는 명령:
@@ -38,6 +40,7 @@ python tools/send_demo.py
 docker compose logs -f worker                    # 수집·탐지·판정 진행과 [알림]
 docker compose exec worker pytest -q             # 정규화·Sigma·판정 단위 테스트
 docker compose exec db psql -U xetra -d xetra    # DB 직접 보기
+docker compose exec api python users_cli.py list # 계정 목록. admin <아이디> 로 관리자 비밀번호를 다시 정하고 잠금도 풂
 ```
 
 ## 초기화
@@ -48,7 +51,7 @@ docker compose down -v      # 컨테이너와 DB 삭제
 docker compose up -d --build
 ```
 
-`down -v`는 DB만 지웁니다. `logs/access.jsonl`은 호스트 폴더에 남아 있어서, 비우지 않으면 worker가 예전 요청을 처음부터 다시 읽어 사건을 다시 만듭니다.
+`down -v`는 DB만 지웁니다(계정도 지워지므로 관리자 계정을 다시 만듭니다). `logs/access.jsonl`은 호스트 폴더에 남아 있어서, 비우지 않으면 worker가 예전 요청을 처음부터 다시 읽어 사건을 다시 만듭니다.
 
 ## 알아 둘 것
 
@@ -60,7 +63,7 @@ docker compose up -d --build
   MSYS_NO_PATHCONV=1 curl -H 'X-Forwarded-For: 10.0.0.66' -A 'sqlmap/1.8 <script>alert(1)</script>' http://localhost:8080/
   ```
 - Windows 터미널에서 한글 JSON을 볼 때는 `python -X utf8 -m json.tool --no-ensure-ascii`를 씁니다. Git Bash에서 `curl -d`로 한글 본문을 보내면 cp949로 넘어가 API가 400을 돌려줍니다.
-- 다른 프로그램이 8000 포트를 쓰면 `.env`에 `API_PORT=8001`처럼 넣고, `python tools/send_demo.py --api http://localhost:8001`로 실행합니다. 화면(5173)은 컨테이너 안에서 API에 붙으므로 바꿀 필요 없습니다.
+- 다른 프로그램이 8000 포트를 쓰면 `.env`에 `API_PORT=8001`처럼 넣고, `python tools/send_demo.py --user admin --api http://localhost:8001`로 실행합니다. 화면(5173)은 컨테이너 안에서 API에 붙으므로 바꿀 필요 없습니다.
 - `db/schema.sql`은 워커가 시작할 때마다 적용됩니다(모두 `IF NOT EXISTS`라 기존 데이터는 그대로). 새 표는 `docker compose up -d --build`만으로 생깁니다. 이미 있는 표의 칸을 바꾼 경우에만 `docker compose down -v` 후 다시 띄웁니다.
 - 로그 파일(`logs/access.jsonl`)에 손으로 줄을 덧붙이지 않습니다. Windows 바인드 마운트에서 nginx 쓰기와 겹쳐 사라질 수 있습니다. 시험 줄은 `docker compose exec nginx sh -c '... >> /var/log/xetra/access.jsonl'`로 넣습니다.
 - 시연은 `X-Forwarded-For`로 가짜 IP를 넣어 공격자를 구분합니다 (`.env`의 `CLIENT_IP_FIELD=forwarded_ip`). 실제 환경에서는 믿을 수 있는 프록시 뒤에서만 forwarded_ip를 씁니다.

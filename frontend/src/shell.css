@@ -97,6 +97,34 @@
   [data-nav="rail"] .seg3 .txt { display: none; }
 }
 
+/* 로그인한 사용자와 로그아웃 (docs/DASHBOARD.md 5-4절). 좁은 화면: 위 막대 오른쪽 끝, 아주 좁으면 로그아웃 단추만 */
+.who { order: 2; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.who-me { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 220px; min-height: 44px; padding: 0 8px 0 4px; border-radius: var(--r-md); color: var(--ink); text-decoration: none; transition: background-color .2s ease-out; }
+.who-av { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--fill-2); color: var(--text-2); }
+.who .lbl { display: grid; min-width: 0; line-height: 1.3; }
+.who .lbl b, .who .lbl small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .lbl b { font-size: 14px; font-weight: 600; }
+.who .lbl small { font-size: 12px; color: var(--muted); }
+.who-out { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--muted); transition: background-color .2s ease-out, color .2s ease-out; }
+.who-me:hover, .who-out:hover { background: var(--fill); }
+.who-out:hover { color: var(--ink); }
+@media (max-width: 767px) {
+  .who-me { padding: 0 6px; }
+  .who .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+}
+@media (max-width: 479px) { .who-me { display: none; } }
+@media (min-width: 1024px) {
+  .who { order: 0; gap: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .who-me { flex: 1; max-width: none; padding: 0 8px 0 6px; }
+  [data-nav="rail"] .who { flex-direction: column; padding-top: 12px; }
+  [data-nav="rail"] .who-me, [data-nav="rail"] .who-out { position: relative; }
+  [data-nav="rail"] .who-me { flex: none; width: 44px; padding: 0; justify-content: center; gap: 0; }
+  [data-nav="rail"] .who .lbl { width: max-content; max-width: 260px; }   /* 이름표 너비: 글자 길이만큼 (줄임표 규칙이 너비를 0으로 줄이지 않게) */
+  [data-nav="rail"] .who .lbl small { color: var(--muted); }
+  [data-nav="rail"] .who-me:hover .lbl, [data-nav="rail"] .who-me:focus-visible .lbl,
+  [data-nav="rail"] .who-out:hover .tip, [data-nav="rail"] .who-out:focus-visible .tip { opacity: 1; }
+}
+
 /* 본문 */
 .page { padding: 20px 16px 32px; display: grid; gap: 20px; align-content: start; min-width: 0; }
 @media (min-width: 768px) { .page { padding: 24px 28px 40px; gap: 24px; } }

@@ -46,7 +46,8 @@ cp .env.example .env
 docker compose up -d --build
 docker compose logs -f worker
 docker compose exec db psql -U xetra -d xetra
-python tools/send_demo.py
+docker compose exec api python users_cli.py admin <아이디>   # 관리자 계정 (로그인, docs/DASHBOARD.md 5-4절)
+python tools/send_demo.py --user <아이디>
 python3 shadow/installer.py -h   # 복제 서버 설치기 (선택 기능, docs/SHADOW.md 5절)
 python3 tools/bait/bait.py -h    # 미끼 설정 도구 (켜고 끄기, 무작위 이름, docs/DECOY_SETUP.md)
 docker compose down -v          # DB까지 초기화

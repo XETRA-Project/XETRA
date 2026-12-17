@@ -221,3 +221,23 @@ export interface DecoyStatus {
     total: number;
   };
 }
+
+// 로그인과 사용자 (docs/DASHBOARD.md 5-4절). 관리자는 세 권한이 늘 true 로 옴
+export type Role = "admin" | "user";
+export type Perm = "can_view_users" | "can_edit_decoys" | "can_edit_incidents";
+export interface User extends Record<Perm, boolean> {
+  id: number;
+  username: string;
+  display_name: string;
+  role: Role;
+  must_change_password: boolean;   // 임시 비밀번호로 로그인함: 새 비밀번호를 정해야 다른 기능을 씀
+  disabled: boolean;
+  locked: boolean;                 // 5번 틀려 지금 로그인이 막혀 있나
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface UserList { items: User[] }
+export interface UserSaved { user: User; temp_password?: string }   // temp_password: 만들었거나 초기화했을 때만 (한 번만 보여 줌)
+export type NewUser = { username: string; display_name: string } & Record<Perm, boolean>;
+export type UserChange = Partial<{ display_name: string; disabled: boolean; reset_password: boolean } & Record<Perm, boolean>>;

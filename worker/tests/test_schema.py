@@ -29,7 +29,7 @@ def test_schema_is_safe_to_apply_again():
     creates = re.findall(r"CREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX)\b[^;]*", sql, re.I)
     assert creates and all(re.search(r"IF NOT EXISTS", c, re.I) for c in creates)
     assert not re.search(r"\b(DROP|ALTER|TRUNCATE|DELETE|UPDATE|INSERT)\b", sql, re.I)
-    assert "decoy_hits" in sql
+    assert "decoy_hits" in sql and "CREATE TABLE IF NOT EXISTS users" in sql and "user_sessions" in sql
 
 
 def test_apply_schema_runs_file_on_own_connection(monkeypatch):
@@ -50,7 +50,7 @@ def test_apply_schema_runs_file_on_own_connection(monkeypatch):
     assert db.apply_schema() is True
     stmts = db.statements(REPO_SCHEMA.read_text(encoding="utf-8"))
     assert ran == stmts + ["closed"]   # 문 하나씩, 따로 연결해 적용하고 닫음 (SET TIME ZONE이 워커 연결에 안 남게)
-    assert stmts[0] == "SET TIME ZONE 'Asia/Seoul'" and stmts[-1].startswith("CREATE TABLE IF NOT EXISTS decoy_pending")
+    assert stmts[0] == "SET TIME ZONE 'Asia/Seoul'" and stmts[-1].startswith("CREATE INDEX IF NOT EXISTS ix_user_sessions_user")
     assert not any("--" in s for s in stmts)
 
 

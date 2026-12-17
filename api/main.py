@@ -7,33 +7,38 @@
     GET   /api/incidents?actor=&severity=&stage=&status=&open=&q=&sort=&limit=&offset=   (값 여러 개는 쉼표로)
     GET   /api/incidents/{id}
     GET   /api/incidents/{id}/decoy-paths?limit=&offset=   그 사건이 두드린 미끼 주소 전부 (경로마다 횟수)
-    PATCH /api/incidents/{id}   {"status": ..., "note": ...}
+    PATCH /api/incidents/{id}   {"status": ..., "note": ...}   사건 상태·메모 권한(can_edit_incidents)
     GET   /api/decoys/config                    미끼 설정: 켜짐·꺼짐, 이름, 바꾼 기록 (decoys.py)
     POST  /api/decoys/config                    미끼 켜고 끄기·이름 다시 뽑기를 바로 적용 (XETRA_BAIT_CONTROL=1 일 때만)
+    /api/auth/...                               로그인·로그아웃·내 정보·비밀번호 바꾸기 (auth.py)
+    /api/users ...                              사용자 관리 (users.py)
     /                            STATIC_DIR 가 있으면 빌드한 상황판 화면 (docs/DEPLOY.md 3절)
 
 값은 DB 값 그대로 (actor, stage, severity 등). 화면 표시 이름은 frontend에서 (docs/CONTRACTS.md 6절).
+로그인 (docs/DASHBOARD.md 5-4절): /api/health, /api/auth/login, /api/auth/setup 말고는 모두 로그인이 필요함.
+앱 전체 의존성(auth.guard)으로 막아서 새로 더하는 API도 따로 적지 않아도 막힘. FastAPI 문서 주소(/docs 등)는 끔
 로그 값(경로, UA 등)에는 공격 문자열이 그대로 들어 있으므로 화면은 텍스트로만 출력해야 함.
 """
 import os
 import re
-import sys
 from typing import Literal, Optional, get_args
 
-import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from psycopg.rows import dict_row
+from fastapi.responses import JSONResponse
+from psycopg import errors as pg_errors
 from pydantic import BaseModel
 
-DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://xetra:xetra@localhost:5432/xetra")
+from auth import guard, need_edit_incidents
+from dbconn import DATABASE_URL, get_conn  # noqa: F401  (decoys.py 가 main.get_conn 으로 씀)
 
 Actor = Literal["ai_agent", "ai_suspect", "automation", "observe"]
 Severity = Literal["critical", "high", "medium", "low", "info"]
 Stage = Literal["recon", "attempt", "success_suspected"]
 Status = Literal["new", "investigating", "resolved", "false_positive"]
 
-app = FastAPI(title="XETRA API")
+# 문서 주소(/docs, /redoc, /openapi.json)는 앱 전체 의존성이 걸리지 않아 로그인 없이 열리므로 끔
+app = FastAPI(title="XETRA API", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(guard)])
 # 화면을 개발 서버(vite)로 따로 띄울 때만 필요. API가 화면까지 내보내면 같은 주소라 쓰지 않음
 CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
 app.add_middleware(
@@ -44,14 +49,10 @@ app.add_middleware(
 )
 
 
-def get_conn():
-    try:
-        conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True)
-    except psycopg.OperationalError as e:
-        print("[api] DB 연결 실패: %s" % e, file=sys.stderr)
-        raise HTTPException(503, "DB에 연결할 수 없어 처리하지 않았습니다 (DB 확인 필요)")
-    with conn:
-        yield conn
+@app.exception_handler(pg_errors.UndefinedTable)
+def no_table(request, exc):
+    """새 표(users 등)가 아직 없음: worker가 시작할 때 db/schema.sql 을 적용함 (docs/DEPLOY.md 4-6)"""
+    return JSONResponse({"detail": "DB 표가 아직 없습니다. worker를 다시 띄워 db/schema.sql을 적용해 주세요"}, status_code=503)
 
 
 INC_COLS = """i.id, host(i.ip) AS ip,
@@ -191,10 +192,14 @@ def like_escape(s: str) -> str:
 from dashboard import router as dashboard_router  # noqa: E402  (get_conn 을 먼저 정의한 뒤 불러옴)
 from rules import BAIT_RULE_IDS, router as rules_router  # noqa: E402
 from decoys import router as decoys_router  # noqa: E402
+from auth import router as auth_router  # noqa: E402
+from users import router as users_router  # noqa: E402
 
 app.include_router(dashboard_router)
 app.include_router(rules_router)
 app.include_router(decoys_router)
+app.include_router(auth_router)
+app.include_router(users_router)
 
 
 @app.get("/api/health")
@@ -350,7 +355,7 @@ class IncidentUpdate(BaseModel):
 
 
 @app.patch("/api/incidents/{incident_id}")
-def update_incident(incident_id: int, body: IncidentUpdate, conn=Depends(get_conn)):
+def update_incident(incident_id: int, body: IncidentUpdate, _=Depends(need_edit_incidents), conn=Depends(get_conn)):
     cur = conn.cursor()
     cur.execute(
         f"""UPDATE incidents i SET status = %s, note = COALESCE(%s, i.note), updated_at = now()

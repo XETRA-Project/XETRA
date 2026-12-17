@@ -2,6 +2,7 @@
 // 열린 사건은 5초마다 갱신. 펼친 줄과 쓰던 메모는 갱신해도 그대로. 모든 로그 값은 텍스트로만 출력
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getDecoyPaths, getIncident, getPipeline, getStoryline, updateIncident } from "../api";
+import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { ACTOR_NAME, fmtTime, STAGE_NAME, STATUS_NAME, STATUSES, splitTargets } from "../labels";
 import { lastListHash } from "../listQuery";
@@ -28,6 +29,7 @@ export default function IncidentPage({ id }: { id: number }) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
   const noteReady = useRef(false);   // 메모는 처음 불러올 때와 저장한 뒤에만 서버 값으로 채움 (쓰는 중에 갱신이 덮지 않게)
+  const canEdit = useAuth().user.can_edit_incidents;   // 없으면 상태 단추와 메모를 잠금 (docs/DASHBOARD.md 5-4절)
 
   const load = useCallback(() => Promise.all([getIncident(id), getStoryline(id, true), getPipeline().catch(() => null)])
     .then(([d, s, p]) => {
@@ -115,16 +117,19 @@ export default function IncidentPage({ id }: { id: number }) {
         </section>
 
         <section className="card state" aria-labelledby="state-title">
-          <header><h2 id="state-title">대응 상태</h2><span className="muted">단추를 누르면 메모와 함께 저장</span></header>
+          <header><h2 id="state-title">대응 상태</h2>{canEdit && <span className="muted">단추를 누르면 메모와 함께 저장</span>}</header>
           <div className="state__body">
-            <div className="seg" role="group" aria-label="상태 고르기">
+            {!canEdit && <p className="lock-note" id="state-lock"><Icon name="lock" size={16} />상태와 메모를 바꿀 권한이 없습니다. 필요하면 관리자에게 요청하세요.</p>}
+            <div className="seg" role="group" aria-label="상태 고르기" aria-describedby={canEdit ? undefined : "state-lock"}>
               {STATUSES.map((s) => (
-                <button key={s} type="button" aria-pressed={s === inc.status} disabled={saving} onClick={() => save(s)}>{STATUS_NAME[s]}</button>
+                <button key={s} type="button" aria-pressed={s === inc.status} disabled={saving || !canEdit} onClick={() => save(s)}>{STATUS_NAME[s]}</button>
               ))}
             </div>
             <label htmlFor="inc-note">메모</label>
-            <textarea id="inc-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="조사하면서 알게 된 것 (선택)" />
-            <p className="hint" aria-live="polite">{saving ? "저장하는 중…" : saved}</p>
+            {canEdit
+              ? <textarea id="inc-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="조사하면서 알게 된 것 (선택)" />
+              : <textarea id="inc-note" rows={2} value={note} readOnly placeholder="메모 없음" aria-describedby="state-lock" />}
+            {canEdit && <p className="hint" aria-live="polite">{saving ? "저장하는 중…" : saved}</p>}
           </div>
         </section>
       </div>

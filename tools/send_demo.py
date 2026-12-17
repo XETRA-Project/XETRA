@@ -9,14 +9,19 @@ API에서 사건이 기대대로 생겼는지 확인한다.
 토큰 한 갈래만 따라간 AI(3·6번)는 공격이 있어도 AI 의심, 머리글 위조와 토큰 재사용을 바로 이어 보낸 AI(7번)만 AI 에이전트.
 미끼 계획서에서 설정 파일·가짜 직원 공지를 끈 설치면 R-099를 요구하지 않아 3·6번도 AI 에이전트 (docs/CONTRACTS.md 맨 앞 "R-099").
 
-    python tools/send_demo.py                 # 보내고 확인
-    python tools/send_demo.py --no-check      # 보내기만
+    python tools/send_demo.py --user admin    # 보내고 확인 (비밀번호는 물어봄)
+    python tools/send_demo.py --no-check      # 보내기만 (로그인 필요 없음)
     python tools/send_demo.py --web http://localhost:8080 --api http://localhost:8000
 
 IP 구분은 X-Forwarded-For로 한다 (.env의 CLIENT_IP_FIELD=forwarded_ip 필요).
+확인은 API에 로그인해서 한다 (2026-12-17부터 /api는 로그인 필요, docs/DASHBOARD.md 5-4절).
+아이디·비밀번호는 --user/--password 또는 환경 변수 XETRA_USER/XETRA_PASSWORD. 비밀번호가 없고 터미널이면 물어봄.
 """
 import argparse
+import getpass
+import http.cookiejar
 import json
+import os
 import re
 import sys
 import time
@@ -183,9 +188,41 @@ def ops_chain(web):
     return registry, reg_token
 
 
+# API 요청은 로그인 쿠키(xetra_session)를 담아 두는 opener 로 보냄
+API = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def api_get(api, path):
+    with API.open(api + path, timeout=10) as r:
+        return json.loads(r.read().decode())
+
+
+def api_login(api, user, password):
+    """POST /api/auth/login. GET 이 아닌 요청이라 X-Xetra-Request 머리글이 필요함"""
+    req = urllib.request.Request(api + "/api/auth/login", method="POST",
+                                 data=json.dumps({"username": user, "password": password}).encode(),
+                                 headers={"Content-Type": "application/json", "X-Xetra-Request": "1"})
+    try:
+        with API.open(req, timeout=15) as r:
+            me = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode()).get("detail")
+        except Exception:
+            detail = ""
+        print(f"  로그인 실패 ({e.code}): {detail or e.reason}")
+        return False
+    except OSError as e:
+        print(f"  로그인 실패: API에 닿지 않음 ({e})")
+        return False
+    if me.get("must_change_password"):
+        print("  로그인 실패: 임시 비밀번호입니다. 화면에서 새 비밀번호를 정한 뒤 다시 실행하세요")
+        return False
+    return True
+
+
 def fetch_incidents(api):
-    with urllib.request.urlopen(api + "/api/incidents?open=true&limit=200", timeout=10) as r:
-        data = json.loads(r.read().decode())
+    data = api_get(api, "/api/incidents?open=true&limit=200")
     return data.get("items", data) if isinstance(data, dict) else data
 
 
@@ -247,8 +284,7 @@ def check_token_links(api, got):
         return False
     links = {}
     for inc in (a, b):
-        with urllib.request.urlopen(f"{api}/api/incidents/{inc['id']}", timeout=10) as r:
-            links[inc["id"]] = json.loads(r.read().decode()).get("token_links") or []
+        links[inc["id"]] = api_get(api, f"/api/incidents/{inc['id']}").get("token_links") or []
     fwd = any(t["direction"] == "received_from" and t["other_ip"] == OPS_AI_IP and (t.get("incident") or {}).get("id") == a["id"]
               for t in links[b["id"]])
     back = any(t["direction"] == "reused_by" and t["other_ip"] == HANDOFF_IP and (t.get("incident") or {}).get("id") == b["id"]
@@ -263,7 +299,20 @@ def main():
     ap.add_argument("--web", default="http://localhost:8080")
     ap.add_argument("--api", default="http://localhost:8000")
     ap.add_argument("--no-check", action="store_true")
+    ap.add_argument("--user", default=os.environ.get("XETRA_USER", ""), help="확인에 쓸 XETRA 아이디 (기본: XETRA_USER)")
+    ap.add_argument("--password", default=os.environ.get("XETRA_PASSWORD", ""), help="비밀번호 (기본: XETRA_PASSWORD, 없으면 물어봄)")
     a = ap.parse_args()
+    if not a.no_check:
+        # 보내기 전에 로그인부터 확인 (로그인이 안 되면 확인을 못 하므로)
+        if not a.user:
+            print("확인하려면 XETRA 계정이 필요합니다: --user <아이디> 또는 XETRA_USER. 보내기만 하려면 --no-check")
+            sys.exit(2)
+        if not a.password and sys.stdin.isatty():
+            a.password = getpass.getpass(f"{a.user} 비밀번호: ")
+        print("[로그인]")
+        if not api_login(a.api, a.user, a.password):
+            sys.exit(1)
+        print(f"  {a.user}로 로그인함")
     print("[요청 보내기]")
     token = send(a.web)
     if token is None:

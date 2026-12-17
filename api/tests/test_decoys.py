@@ -65,14 +65,18 @@ class FakeDB:
 DB = [None]
 fake_main = types.ModuleType("main")
 fake_main.get_conn = lambda: (yield DB[0])
-real_main = sys.modules.get("main")
+# 가짜 main 으로 decoys 를 따로 불러옴 (다른 시험이 진짜 main 으로 불러 둔 decoys 와 섞이지 않게)
+real = {m: sys.modules.pop(m, None) for m in ("main", "decoys")}
 sys.modules["main"] = fake_main
 import decoys as D  # noqa: E402
-if real_main is not None:
-    sys.modules["main"] = real_main
-else:
-    del sys.modules["main"]
+for m, mod in real.items():
+    if mod is not None:
+        sys.modules[m] = mod
+    else:
+        sys.modules.pop(m, None)
 B = D.B
+# 로그인·권한은 test_auth.py 에서 봄. 여기서는 디코이 설정 권한이 있는 사용자로
+USER = {"id": 1, "username": "tester", "role": "user", "can_edit_decoys": True}
 HEAD = {"X-Xetra-Action": "apply-decoys"}
 ON = {k: True for k in B.BAITS}
 
@@ -82,6 +86,7 @@ class App:
         self.dir, self.reloads, self.status = d, 0, ("ok", "")
         app = FastAPI()
         app.include_router(D.router)
+        app.dependency_overrides[D.need_edit_decoys] = lambda: USER
         self.c = TestClient(app, raise_server_exceptions=False)
 
     def reload(self):
@@ -308,7 +313,7 @@ def test_db_error_before_apply_is_503(app):
 
 
 def test_db_unreachable_is_503(app):
-    """진짜 get_conn (main.py): 연결하지 못하면 500이 아니라 503"""
+    """진짜 get_conn (dbconn.py, main.py 가 그대로 내보냄): 연결하지 못하면 500이 아니라 503"""
     import ast
 
     class OperationalError(Exception):
@@ -316,14 +321,15 @@ def test_db_unreachable_is_503(app):
 
     def connect(*a, **kw):
         raise OperationalError("connection refused")
-    with open(os.path.join(ROOT, "api", "main.py"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "api", "dbconn.py"), encoding="utf-8") as f:
         fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "get_conn")
     ns = {"psycopg": types.SimpleNamespace(connect=connect, OperationalError=OperationalError), "DATABASE_URL": "",
           "dict_row": None, "sys": sys, "HTTPException": D.HTTPException}
-    exec(compile(ast.Module([fn], []), "main.py", "exec"), ns)
+    exec(compile(ast.Module([fn], []), "dbconn.py", "exec"), ns)
     api = FastAPI()
     api.include_router(D.router)
     api.dependency_overrides[fake_main.get_conn] = ns["get_conn"]
+    api.dependency_overrides[D.need_edit_decoys] = lambda: USER
     before = app.files()
     r = TestClient(api, raise_server_exceptions=False).post("/api/decoys/config", json={"on": ON, "rename": True}, headers=HEAD)
     assert r.status_code == 503 and "DB" in r.json()["detail"]
@@ -346,3 +352,9 @@ def test_status_is_unknown_while_plan_is_damaged(app):
     with open(app.path(), "w") as f:
         f.write("{")
     assert on() == ({None}, {None})
+
+
+def test_history_keeps_who_changed(app):
+    """바꾼 기록에는 요청한 IP 대신 로그인한 사람의 아이디 (docs/DASHBOARD.md 5-4절)"""
+    assert app.post(robots=False).status_code == 200
+    assert DB[0].rows[-1]["client"] == "tester"
