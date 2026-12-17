@@ -89,7 +89,7 @@ python3 tools/bait/bait.py apply --plan config/bait.json --dir nginx/xetra-live
 chmod 644 nginx/xetra-live/*.conf
 # .env 에 XETRA_NGINX_DIR=./nginx/xetra-live, DECOY_PATH=<계획서의 skeleton_path>
 docker compose up -d
-python3 tools/send_demo.py        # 주소를 첫 화면에서 찾아 쓰므로 무작위 이름에서도 그대로 동작
+python3 tools/send_demo.py --user <관리자 아이디>   # 주소를 첫 화면에서 찾아 쓰므로 무작위 이름에서도 그대로 동작
 ```
 
 `config/bait.json`과 `nginx/xetra-live/`는 커밋하지 않습니다(`.gitignore`). 무작위 이름은 설치마다의 비밀입니다.
@@ -148,7 +148,7 @@ docker compose up -d
   `python3 tools/bait/bait.py apply --plan <폴더>/bait.applied.json --dir <폴더> --nginx <nginx 컨테이너>`
   `bait.applied.json`은 마지막으로 적용에 성공한 계획서입니다(적용할 때마다 새로 씀). 이것도 없으면 `backup/<시각>/bait.json`을 쓰되, 백업은 적용하기 전 것이라 마지막 변경이 취소됩니다.
   파일은 임시 파일에 다 쓴 뒤 한 번에 바꾸므로, 쓰다가 꺼져도 반만 남지 않습니다.
-- **로그인이 없습니다.** 화면에 닿을 수 있는 사람은 누구나 미끼를 끌 수 있습니다. 접속을 제한한 곳에서만 켜고, 바꾼 기록(DB `decoy_changes`)을 봅니다.
+- **누가 바꾸나**: 로그인한 관리자와 "디코이 설정"(`can_edit_decoys`) 권한이 켜진 일반 사용자만 설정 탭을 보고 적용합니다(2026-12-17, [DASHBOARD.md](DASHBOARD.md) 5-4절). 바꾼 기록(DB `decoy_changes`)에는 바꾼 사람 아이디가 남습니다(그 전 기록은 요청한 IP). 그래도 접속을 제한한 곳에서만 켭니다.
 - `verify`(실제 공격 흉내)는 화면에서 하지 않습니다. 사건과 알림이 생기기 때문입니다. 필요하면 명령으로 합니다(4절).
 
 **확인 (2026-12-10, 로컬 Docker)**

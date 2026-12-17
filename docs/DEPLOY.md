@@ -54,6 +54,7 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | `INCIDENT_CLOSE_MINUTES` | 근거가 없으면 사건을 닫는 시간(분) | `10` | 그대로 | `.env` |
 | `DB_PASSWORD` | DB 비밀번호 (`docker-compose.attach.yml`은 이 값이 없으면 시작하지 않음) | 로컬 시연은 `xetra` 고정 | 설치할 때 무작위 생성 | `.env` |
 | `WEB_BIND`, `WEB_PORT` | 상황판(화면 + API)을 여는 주소와 포트 | `127.0.0.1`, `5173` | 그대로 (SSH 터널로 봄) | `.env` |
+| `XETRA_COOKIE_SECURE` | 로그인 쿠키(`xetra_session`)의 Secure 표시. `auto`는 https로 들어온 요청(`X-Forwarded-Proto: https` 포함)만, `1`은 늘, `0`은 붙이지 않음 ([DASHBOARD.md](DASHBOARD.md) 5-4절) | `auto` | `auto` (SSH 터널은 http) | `.env` |
 | `API_PORT` | 로컬 시연용 compose에서만 쓰는 API 포트 | `8000` | 쓰지 않음 | `.env` |
 | `CORS_ORIGINS` | 화면을 개발 서버로 따로 띄울 때 허용할 화면 주소 (쉼표로 여러 개) | `http://localhost:5173` | 쓰지 않음 (같은 주소) | API 환경 변수 |
 | `STATIC_DIR` | API가 내보낼 빌드한 화면 폴더. 비우면 화면을 내보내지 않음 | 비움 | `/app/web` (이미지에 들어 있음) | `api/Dockerfile.web` |
@@ -68,8 +69,9 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 `docker-compose.attach.yml`의 `web` 하나가 **화면과 API를 같은 포트(5173)로** 내보냅니다. 화면은 빌드한 파일(`api/Dockerfile.web`)이고, API는 `/api/...`입니다. DB는 바깥에 포트를 열지 않습니다.
 
 - 기본은 서버 안(`127.0.0.1:5173`)에만 열고, **SSH 터널**로 내 컴퓨터의 `localhost`에서 봅니다. 방화벽을 바꾸지 않아도 됩니다.
-- 터널 없이 보려면 `WEB_BIND=0.0.0.0`으로 바꾸고 방화벽(AWS는 보안 그룹)에서 **팀원 IP만** 허용합니다. 로그인이 아직 없으므로 전체 공개는 하지 않습니다.
-- 상황판을 감시 대상 웹서버의 도메인이나 경로(`/xetra/` 등)에 붙이지 않습니다. 상황판을 보는 요청이 **감시 대상 로그에 같이 찍혀 분석에 섞이고**, 로그인 없이 공개 도메인에 노출됩니다.
+- 터널 없이 보려면 `WEB_BIND=0.0.0.0`으로 바꾸고 방화벽(AWS는 보안 그룹)에서 **팀원 IP만** 허용합니다. 로그인은 있지만 HTTPS가 없으면 비밀번호가 평문으로 오가므로 전체 공개는 하지 않습니다.
+- 상황판을 감시 대상 웹서버의 도메인이나 경로(`/xetra/` 등)에 붙이지 않습니다. 상황판을 보는 요청이 **감시 대상 로그에 같이 찍혀 분석에 섞이고**, 로그인 창이 공개 도메인에 노출됩니다.
+- 처음 띄우면 계정이 없어 로그인 창이 관리자 계정 만드는 명령을 안내합니다. 서버에서 `sudo docker compose -f docker-compose.attach.yml exec web python users_cli.py admin <아이디>`로 만들고(비밀번호를 두 번 입력), 일반 사용자는 관리자가 화면의 Users에서 만듭니다([DASHBOARD.md](DASHBOARD.md) 5-4절). 같은 명령으로 관리자 비밀번호를 다시 정하고 잠금도 풉니다.
 
 ## 4. 서버에서 운영하기
 
@@ -108,6 +110,7 @@ sudo docker compose -f docker-compose.attach.yml up -d --pull never --force-recr
 ```
 
 - `--force-recreate`를 꼭 붙입니다. 이미지가 예전과 같으면 `up -d`만으로는 worker가 다시 시작하지 않습니다. 그러면 새 DB 표가 생기지 않아 Decoys 설정 탭이 계속 500 오류를 냅니다.
+- 로그인이 들어간 이미지(2026-12-17 이후)를 처음 올리면 worker가 `users`·`user_sessions` 표를 만든 뒤, 3절의 명령으로 관리자 계정을 만들어야 화면에 들어갑니다. 표가 생기기 전에 로그인하면 API가 503으로 worker를 다시 띄우라고 알립니다.
 - 되돌릴 때 새 DB 표는 그대로 둡니다. 예전 코드는 쓰지 않습니다. `down -v`는 DB를 지우므로 쓰지 않습니다.
 - `/opt/xetra.prev`가 이미 있으면 먼저 다른 이름으로 옮깁니다(있는 채로 `cp -a` 하면 그 안에 복사됨). 문제가 없으면 나중에 `:prev` 이미지와 함께 정리합니다.
 
@@ -155,13 +158,13 @@ XETRA 본체 ───┼─ Linux          : .deb / .rpm    (systemd 서비스)
 
 1. **로그 형식**: 지금은 nginx JSON 로그만 읽음. Windows Server는 대개 IIS라 IIS 로그(W3C 형식) 변환기가 필요. 가장 큰 일
 2. **IIS 미끼 심기**: nginx는 설정 몇 줄이지만 IIS는 URL Rewrite 모듈의 응답 규칙으로 HTML에 주석을 넣어야 함
-3. **로그인**: 남의 서버에 설치되는 제품이라 필수 (지금 보류)
+3. **로그인**: 관리자·일반 사용자와 사용자마다 권한 셋은 구현함(2026-12-17, [DASHBOARD.md](DASHBOARD.md) 5-4절). 남은 것: 설치 파일이 첫 관리자 계정을 만들게 하기, HTTPS
 4. **서명**: Windows 설치 파일 코드 서명(없으면 "알 수 없는 게시자" 경고), apt 저장소 서명 키
 5. **운영**: 웹서버 여러 대, 로그 회전, DB 백업, HTTPS
 
 ### 6-4. 순서
 
 1. 발표 전: 5절
-2. 발표 뒤: Linux `.deb` 먼저 (nginx 환경이라 지금 코드 그대로) → 로그인 → IIS 로그 변환기·미끼 심기 → Windows `.exe`
+2. 발표 뒤: Linux `.deb` 먼저 (nginx 환경이라 지금 코드 그대로) → 설치할 때 첫 관리자 계정 만들기 → IIS 로그 변환기·미끼 심기 → Windows `.exe`
 3. 그다음: 다른 환경(온프레미스, 다른 클라우드)에 붙여 보며 범용화
 
