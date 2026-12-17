@@ -1,5 +1,5 @@
 -- XETRA DB 스키마
--- 테이블: logs, detections, incidents, incident_history, cursors, decoy_hits, decoy_changes, decoy_pending
+-- 테이블: logs, detections, incidents, incident_history, cursors, decoy_hits, decoy_changes, decoy_pending, users, user_sessions
 -- 칸 이름은 docs/필드_이름표.md 와 같음 (로그·룰·DB가 같은 이름)
 -- baseline(행동 프로필 기준값)은 나중에 추가
 -- 시간은 모두 timestamptz, 화면에는 Asia/Seoul로 표시
@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS decoy_hits (
 CREATE TABLE IF NOT EXISTS decoy_changes (
     id          bigserial PRIMARY KEY,
     changed_at  timestamptz NOT NULL DEFAULT now(),
-    client      text NOT NULL DEFAULT '',         -- 요청한 곳 (X-Forwarded-For 첫 값이나 접속 주소. 로그인이 생기기 전까지의 단서)
+    client      text NOT NULL DEFAULT '',         -- 바꾼 사람 아이디 (2026-12-17 로그인부터. 그 전 기록은 X-Forwarded-For 첫 값이나 접속 주소)
     on_before   jsonb NOT NULL,                   -- {"robots": true, "note": true, ...} 바꾸기 전
     on_after    jsonb NOT NULL,                   -- 바꾸려던 값
     renamed     boolean NOT NULL DEFAULT false,   -- 미끼 이름을 다시 뽑았나
@@ -154,3 +154,35 @@ CREATE TABLE IF NOT EXISTS decoy_pending (
     change_id   bigint PRIMARY KEY REFERENCES decoy_changes(id),
     change_key  text NOT NULL                     -- 그 변경의 번호. 적용할 때 bait.json에도 적음
 );
+
+-- 9. users: 상황판 로그인 계정 (docs/DASHBOARD.md 5-4절). API만 쓰고 읽음 (워커·판정은 읽지 않음)
+--    관리자(admin)는 서버 명령(api/users_cli.py)으로만, 일반 사용자(user)는 관리자가 화면에서 만듦
+--    권한 셋은 일반 사용자마다 따로 켜고 끔. 관리자는 권한 칸과 상관없이 모두 할 수 있음
+CREATE TABLE IF NOT EXISTS users (
+    id                    bigserial PRIMARY KEY,
+    username              text NOT NULL,                 -- 아이디 (영어 소문자·숫자·._-, 3~32자). 바꾸지 않음
+    display_name          text NOT NULL DEFAULT '',      -- 화면에 보일 이름
+    role                  text NOT NULL CHECK (role IN ('admin', 'user')),
+    can_view_users        boolean NOT NULL DEFAULT false, -- 사용자 목록 보기 (Users 화면, 보기만)
+    can_edit_decoys       boolean NOT NULL DEFAULT false, -- 디코이 설정 탭 보기·적용
+    can_edit_incidents    boolean NOT NULL DEFAULT false, -- 사건 상태·메모 바꾸기
+    password_hash         text NOT NULL,                 -- scrypt$N$r$p$소금$해시 (비밀번호 원문은 남기지 않음)
+    must_change_password  boolean NOT NULL DEFAULT true,  -- 임시 비밀번호로 로그인한 뒤 바꿔야 함
+    disabled              boolean NOT NULL DEFAULT false, -- 사용 중지 (로그인 못 함)
+    failed_logins         integer NOT NULL DEFAULT 0,     -- 연달아 틀린 횟수 (맞으면 0)
+    locked_until          timestamptz,                    -- 이 시각까지 로그인 막음 (5번 틀리면 5분)
+    last_login_at         timestamptz,
+    created_at            timestamptz NOT NULL DEFAULT now(),
+    updated_at            timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username ON users (lower(username));
+
+-- 10. user_sessions: 로그인 한 건. 브라우저 쿠키(xetra_session) 값의 SHA-256만 남김 (DB가 새어도 쿠키로 못 씀)
+--     사용자를 지울 때는 API가 이 줄들을 먼저 지움
+CREATE TABLE IF NOT EXISTS user_sessions (
+    token_hash  text PRIMARY KEY,
+    user_id     bigint NOT NULL REFERENCES users(id),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    expires_at  timestamptz NOT NULL                   -- 로그인 12시간 뒤
+);
+CREATE INDEX IF NOT EXISTS ix_user_sessions_user ON user_sessions (user_id);
