@@ -35,6 +35,11 @@
 .inc .state label {font-size: 12.5px; font-weight: 500; color: var(--muted); margin-bottom: -8px;}
 .inc .state textarea {width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); resize: vertical; background: var(--card); color: var(--ink);}
 .inc .hint {min-height: 18px; font-size: 12.5px; color: var(--muted);}
+/* 사건 상태·메모 권한이 없을 때 (docs/DASHBOARD.md 5-4절): 단추는 지금 상태만 보이고 눌리지 않음, 메모는 읽기만 */
+.inc .lock-note {display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--fill); font-size: 13.5px; color: var(--text-2);}
+.inc .lock-note .icon {margin-top: 2px; color: var(--muted);}
+.inc .state textarea[readonly] {background: var(--fill); color: var(--text-2); resize: none;}
+.inc .seg button:disabled[aria-pressed="true"] {opacity: 1;}
 
 /* 3. 스토리라인: 판정 단계별 묶음 */
 .inc .story {container: story / inline-size;}

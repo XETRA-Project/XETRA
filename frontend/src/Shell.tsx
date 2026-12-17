@@ -2,6 +2,8 @@
 // 왼쪽 메뉴는 접으면 아이콘 띠가 됨 (docs/DASHBOARD.md 2절). 큰 화면(1024px 이상)에서만
 import { useEffect, useState, type ReactNode } from "react";
 import { getPipeline } from "./api";
+import { useAuth } from "./auth";
+import { ROLE_NAME } from "./labels";
 import { isMock } from "./mock";
 import { Icon, type IconName } from "./icons";
 import Logo from "./Logo";
@@ -119,6 +121,23 @@ function ThemeSwitch() {
   );
 }
 
+// 로그인한 사용자와 로그아웃 (docs/DASHBOARD.md 5-4절). 이름을 누르면 설정의 "내 계정"
+function Who() {
+  const { user, signOut } = useAuth();
+  const role = ROLE_NAME[user.role];
+  return (
+    <div className="who">
+      <a className="who-me" href="#/settings">
+        <span className="who-av" aria-hidden="true"><Icon name="user" size={18} /></span>
+        <span className="lbl"><span className="sr-only">내 계정: </span><b>{user.display_name}</b><small>{role} · {user.username}</small></span>
+      </a>
+      <button type="button" className="who-out" aria-label="로그아웃" onClick={signOut}>
+        <Icon name="logout" size={18} /><span className="tip" aria-hidden="true">로그아웃</span>
+      </button>
+    </div>
+  );
+}
+
 export default function Shell({ section, children }: { section: Section; children: ReactNode }) {
   const { data, failed } = usePipeline();
   const [rail, toggleRail] = useNavRail();
@@ -154,6 +173,7 @@ export default function Shell({ section, children }: { section: Section; childre
         </nav>
         <PipelineStatus data={data} failed={failed} rail={rail} />
         <ThemeSwitch />
+        <Who />
       </aside>
       <main id="main" className="page" tabIndex={-1}>
         {isMock && (

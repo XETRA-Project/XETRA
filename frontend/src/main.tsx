@@ -8,6 +8,7 @@ import Rules from "./pages/Rules";
 import Decoys from "./pages/Decoys";
 import DecoyStatus from "./pages/DecoyStatus";
 import Settings from "./pages/Settings";
+import { AuthGate } from "./auth";
 import "./theme.css";
 import "./shell.css";
 import "./styles.css";
@@ -52,4 +53,5 @@ function App() {
   return <Shell section={section}>{page}</Shell>;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+// 로그인하지 않았으면 App 대신 로그인 창 (auth.tsx, docs/DASHBOARD.md 5-4절)
+createRoot(document.getElementById("root")!).render(<StrictMode><AuthGate><App /></AuthGate></StrictMode>);

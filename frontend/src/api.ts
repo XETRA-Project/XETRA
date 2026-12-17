@@ -1,18 +1,83 @@
 import type { DashboardData, Hits, Range, Storyline } from "./dashboard/types";
-import type { DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyStatus, DecoyPathList, Incident, IncidentDetail, IncidentList, Pipeline, RuleList, Status } from "./types";
+import type { DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyStatus, DecoyPathList, Incident, IncidentDetail, IncidentList, NewUser, Pipeline, RuleList, Status, User, UserChange, UserList, UserSaved } from "./types";
 import { apiParams, type ListQuery } from "./listQuery";
 import * as mock from "./mock";
 
 // 목업 모드(?mock)에서는 서버 대신 mock.ts 의 데이터를 씀
 const fake = <T>(make: () => T): Promise<T> => new Promise((ok, fail) => { try { ok(make()); } catch (e) { fail(e); } });
 
+// 서버가 거절한 요청. status 로 401(로그인 필요)·403(권한 없음) 등을 가림
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+// 로그인이 끝났거나(12시간) 관리자가 계정을 막으면 다음 요청이 401 이 됨. 그때 로그인 창으로 돌아가게 auth.tsx 가 듣는 곳
+let onSignedOut: (() => void) | null = null;
+export function whenSignedOut(f: (() => void) | null) { onSignedOut = f; }
+
+// 모든 요청에 X-Xetra-Request: 1 (GET 이 아닌 요청은 이 머리글이 없으면 API 가 거절함. 다른 사이트가 몰래 보내지 못하게, docs/DASHBOARD.md 5-4절)
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
+  const r = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", "X-Xetra-Request": "1", ...(init?.headers as Record<string, string> | undefined) },
+  });
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : `요청 실패 (${r.status})`);
+    // 로그인 API 의 401 은 "아이디나 비밀번호가 틀림"이라 로그인 창이 직접 알림
+    if (r.status === 401 && !path.startsWith("/api/auth/")) onSignedOut?.();
+    throw new ApiError(typeof body.detail === "string" ? body.detail : `요청 실패 (${r.status})`, r.status);
   }
   return r.json() as Promise<T>;
+}
+
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+// 로그인 (docs/DASHBOARD.md 5-4절). 목업 모드는 서버 없이 관리자로 보임
+export function getSetup(): Promise<{ needs_admin: boolean }> {
+  if (mock.isMock) return fake(() => ({ needs_admin: false }));
+  return req("/api/auth/setup");
+}
+
+export function getMe(): Promise<User> {
+  if (mock.isMock) return fake(mock.mockMe);
+  return req("/api/auth/me");
+}
+
+export function login(username: string, password: string): Promise<User> {
+  if (mock.isMock) return new Promise((ok, fail) => setTimeout(() => { try { ok(mock.mockLogin(username)); } catch (e) { fail(e); } }, 400));
+  return req("/api/auth/login", post({ username, password }));
+}
+
+export function logout(): Promise<unknown> {
+  if (mock.isMock) return fake(() => ({ ok: true }));
+  return req("/api/auth/logout", { method: "POST" });
+}
+
+// 지금 비밀번호가 틀리면 400, 새 비밀번호가 규칙에 맞지 않으면 422. 다른 곳의 로그인은 끊김
+export function changePassword(current_password: string, new_password: string): Promise<User> {
+  if (mock.isMock) return new Promise((ok) => setTimeout(() => ok(mock.mockPasswordChanged()), 400));
+  return req("/api/auth/password", post({ current_password, new_password }));
+}
+
+// 사용자 관리 (Users 화면). 목록은 관리자와 can_view_users, 나머지는 관리자만
+export function listUsers(): Promise<UserList> {
+  if (mock.isMock) return fake(mock.mockUsers);
+  return req("/api/users");
+}
+
+export function createUser(u: NewUser): Promise<UserSaved> {
+  if (mock.isMock) return new Promise((ok, fail) => setTimeout(() => { try { ok(mock.mockCreateUser(u)); } catch (e) { fail(e); } }, 400));
+  return req("/api/users", post(u));
+}
+
+export function updateUser(id: number, change: UserChange): Promise<UserSaved> {
+  if (mock.isMock) return new Promise((ok, fail) => setTimeout(() => { try { ok(mock.mockUpdateUser(id, change)); } catch (e) { fail(e); } }, 400));
+  return req(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(change) });
+}
+
+export function deleteUser(id: number): Promise<{ ok: boolean; username: string }> {
+  if (mock.isMock) return new Promise((ok, fail) => setTimeout(() => { try { ok(mock.mockDeleteUser(id)); } catch (e) { fail(e); } }, 400));
+  return req(`/api/users/${id}`, { method: "DELETE" });
 }
 
 // 사건 목록: 필터·검색·정렬은 API가 함 (docs/DASHBOARD.md 3절·5-2절). 200건까지
@@ -87,7 +152,7 @@ export function applyDecoyConfig(on: Record<DecoyGroupKey, boolean>, rename: boo
   if (mock.isMock) return new Promise((ok) => setTimeout(() => ok(mock.mockApplyDecoys(on, rename)), 900));
   return req("/api/decoys/config", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Xetra-Action": "apply-decoys" },
+    headers: { "X-Xetra-Action": "apply-decoys" },
     body: JSON.stringify({ on, rename }),
   });
 }

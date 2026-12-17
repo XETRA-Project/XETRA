@@ -1,6 +1,6 @@
 // 화면 표시 이름 (docs/CONTRACTS.md 6절)과 표시용 도우미
 import type { CSSProperties } from "react";
-import type { Actor, Grade, Severity, Stage, Status, Target } from "./types";
+import type { Actor, Grade, Perm, Role, Severity, Stage, Status, Target } from "./types";
 
 export const ACTOR_NAME: Record<Actor, string> = {
   ai_agent: "AI 에이전트", ai_suspect: "AI 의심", automation: "자동화 도구", observe: "관찰",
@@ -18,6 +18,13 @@ export const GRADE_NAME: Record<Grade, string> = { strong: "강", medium: "중",
 export const DETECTOR_NAME: Record<string, string> = {
   rule: "Sigma 룰", decoy: "디코이", modsec: "ModSecurity", suricata: "Suricata", flow: "흐름", profile: "행동 프로필",
 };
+
+// 로그인 (docs/CONTRACTS.md 6절, DASHBOARD.md 5-4절)
+export const ROLE_NAME: Record<Role, string> = { admin: "관리자", user: "일반 사용자" };
+export const PERM_NAME: Record<Perm, string> = {
+  can_view_users: "사용자 목록 보기", can_edit_decoys: "디코이 설정", can_edit_incidents: "사건 상태·메모 바꾸기",
+};
+export const PERMS: Perm[] = ["can_edit_incidents", "can_edit_decoys", "can_view_users"];
 
 export const STATUSES: Status[] = ["new", "investigating", "resolved", "false_positive"];
 export const SEV_RANK: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };

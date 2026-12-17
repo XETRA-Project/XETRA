@@ -3,6 +3,7 @@
 // 디코이 이름·기록 값은 JSX 텍스트로만 출력
 import { useEffect, useRef, useState } from "react";
 import { applyDecoyConfig, getDecoyConfig } from "../api";
+import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import type { DecoyChange, DecoyConfig, DecoyGroupKey } from "../types";
 import "../dashboard/dashboard.css";
@@ -61,7 +62,26 @@ function diffText(a: OnMap, b: OnMap): { on: string[]; off: string[] } {
   };
 }
 
+// 디코이 설정 권한(can_edit_decoys)이 없으면 탭이 보이지 않고, 주소로 들어와도 설정을 불러오지 않음 (docs/DASHBOARD.md 5-4절)
 export default function Decoys() {
+  if (!useAuth().user.can_edit_decoys) {
+    return (
+      <div className="dash decoys">
+        <DecoyHead tab="settings" />
+        <section className="note-box" aria-labelledby="noperm-title">
+          <Icon name="lock" size={18} />
+          <div>
+            <h2 id="noperm-title">디코이 설정 권한이 없습니다</h2>
+            <p>디코이를 켜고 끄거나 이름을 다시 뽑으려면 관리자에게 "디코이 설정" 권한을 요청하세요. 현황 탭은 볼 수 있습니다.</p>
+          </div>
+        </section>
+      </div>
+    );
+  }
+  return <DecoySettings />;
+}
+
+function DecoySettings() {
   const [cfg, setCfg] = useState<DecoyConfig | null>(null);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<OnMap | null>(null);
@@ -121,7 +141,7 @@ export default function Decoys() {
     <section className="card" aria-labelledby="hist-title">
       <header>
         <h2 id="hist-title">바꾼 기록</h2>
-        <span className="muted">화면에서 바꾼 것만 · 최근 20건</span>
+        <span className="muted">화면에서 바꾼 것만 · 최근 20건 · 오른쪽 끝은 바꾼 사람</span>
       </header>
       {cfg.history.length === 0 ? <p className="empty">아직 화면에서 바꾼 적이 없습니다.</p> : (
         <ol className="hist">{cfg.history.map((h) => <HistoryRow key={h.id} h={h} />)}</ol>
@@ -151,7 +171,7 @@ export default function Decoys() {
           <div>
             <h2 id="ro-title">보기 전용</h2>
             <p>이 설치에서는 화면에서 디코이를 바꿀 수 없습니다: {cfg.control_note}.</p>
-            <p className="muted">켜는 법은 <code>docs/DECOY_SETUP.md</code> 8절에 있습니다. 로그인이 아직 없어서, 화면에 닿을 수 있는 사람이 정해져 있을 때만 켜세요.</p>
+            <p className="muted">켜는 법은 <code>docs/DECOY_SETUP.md</code> 8절에 있습니다. 켜면 관리자와 "디코이 설정" 권한이 있는 사용자가 바꿀 수 있습니다.</p>
           </div>
         </section>
       )}
@@ -279,7 +299,7 @@ function HistoryRow({ h }: { h: DecoyChange }) {
       <span className="h-when">{when(h.changed_at)}</span>
       <span className={`h-ok${h.pending ? " wait" : h.ok ? "" : " bad"}`}><Icon name={h.ok ? "check" : "alert"} size={15} />{h.pending ? "진행 중" : h.ok ? "적용" : "실패"}</span>
       <span className="h-what">{parts.join(" · ") || "변경 없음"}{h.message && !h.pending && <span className="h-msg">{h.message}</span>}</span>
-      <span className="h-who muted">{h.client}</span>
+      <span className="h-who muted"><span className="sr-only">바꾼 사람: </span>{h.client}</span>
     </li>
   );
 }

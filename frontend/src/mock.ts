@@ -4,7 +4,7 @@
 // - IP 는 문서용 예약 대역(203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24), 근거 제목은 rules/sigma 의 실제 룰 제목
 import type { DashboardData, EvidenceStep, Hits, Range, Storyline, VerdictStep } from "./dashboard/types";
 import { applyListQuery, type ListQuery } from "./listQuery";
-import type { Actor, DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyStatus, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, Pipeline, RuleInfo, RuleList, Severity, Stage, Status, TokenLink } from "./types";
+import type { Actor, DecoyApplyResult, DecoyConfig, DecoyGroupKey, DecoyStatus, DecoyPathList, Detection, Grade, Incident, IncidentDetail, IncidentList, LogRow, Matched, NewUser, Pipeline, RuleInfo, RuleList, Severity, Stage, Status, TokenLink, User, UserChange, UserList, UserSaved } from "./types";
 
 export const isMock = new URLSearchParams(location.search).has("mock");
 
@@ -381,7 +381,7 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
   },
   madeAt: iso(26 * 60 * MIN),
   history: [
-    { id: 2, changed_at: iso(26 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, skeleton: false }, renamed: true, ok: true, pending: false, message: "" },
+    { id: 2, changed_at: iso(26 * 60 * MIN), client: "lee.ops", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, skeleton: false }, renamed: true, ok: true, pending: false, message: "" },
     { id: 1, changed_at: iso(27 * 60 * MIN), client: "10.0.0.12", on_before: { ...ALL_ON }, on_after: { ...ALL_ON, robots: false, skeleton: false }, renamed: false, ok: false, pending: false,
       message: "nginx에 적용하지 못해 이전 설정으로 되돌렸습니다: nginx: [emerg] unknown directive \"retrun\"" },
   ],
@@ -412,7 +412,7 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
     n.notice_id = `N-2026-${100 + Math.floor(Math.random() * 900)}`;
   }
   decoyState.madeAt = new Date().toISOString();
-  decoyState.history.unshift({ id: decoyState.history.length + 1, changed_at: decoyState.madeAt, client: "10.0.0.12",
+  decoyState.history.unshift({ id: decoyState.history.length + 1, changed_at: decoyState.madeAt, client: session?.username ?? "admin",
     on_before: before, on_after: { ...on }, renamed: rename, ok: true, pending: false, message: "" });
   // 실제 API처럼 이번 변경으로 새로 생긴 점검 경고만 돌려줌 (tools/bait/bait.py R099_OFF)
   const r099 = (o: Record<DecoyGroupKey, boolean>) => o.config && o.ops;
@@ -455,4 +455,90 @@ export function mockDecoyStatus(range: Range): DecoyStatus {
     ],
     sources: { items, total: items.length },
   };
+}
+
+// 로그인과 사용자 (docs/DASHBOARD.md 5-4절). 서버를 부르지 않음
+// - 처음엔 관리자로 로그인된 채. ?mock&as=kim 이면 그 사용자로, ?mock&signin 이면 로그인 창부터
+// - 로그인 창에서는 비밀번호와 상관없이 아래 아이디면 그 사용자로, 아니면 관리자로 들어감
+const mockUser = (id: number, username: string, display_name: string, perms: [boolean, boolean, boolean], extra: Partial<User> = {}): User => ({
+  id, username, display_name, role: "user", can_view_users: perms[0], can_edit_decoys: perms[1], can_edit_incidents: perms[2],
+  must_change_password: false, disabled: false, locked: false, last_login_at: iso(3 * 60 * MIN), created_at: iso(9 * 86400e3), updated_at: iso(2 * 86400e3), ...extra,
+});
+const userState: { items: User[]; nextId: number } = {
+  items: [
+    { ...mockUser(1, "admin", "보안 관리자", [true, true, true]), role: "admin", last_login_at: iso(2 * MIN), created_at: iso(14 * 86400e3) },
+    mockUser(2, "kim", "김보안", [false, false, true], { last_login_at: iso(48 * MIN) }),
+    mockUser(3, "lee.ops", "이운영", [true, true, true], { last_login_at: iso(26 * 60 * MIN) }),
+    mockUser(4, "park", "박관제", [false, false, false], { must_change_password: true, last_login_at: null, created_at: iso(40 * MIN), updated_at: iso(40 * MIN) }),
+    mockUser(5, "jung", "정야간", [false, false, true], { locked: true, last_login_at: iso(30 * 60 * MIN) }),
+    mockUser(6, "choi", "최인턴", [false, false, false], { disabled: true, last_login_at: iso(8 * 86400e3) }),
+  ],
+  nextId: 7,
+};
+const byName = (name: string) => userState.items.find((u) => u.username === name.trim().toLowerCase());
+const q = new URLSearchParams(location.search);
+let session: User | null = q.has("signin") ? null : byName(q.get("as") ?? "") ?? userState.items[0];
+const unauthorized = () => Object.assign(new Error("로그인이 필요합니다"), { status: 401 });
+
+export function mockMe(): User {
+  if (!session) throw unauthorized();
+  return { ...session };
+}
+
+export function mockLogin(username: string): User {
+  const u = byName(username) ?? userState.items[0];
+  if (u.disabled) throw new Error("사용 중지된 계정입니다. 관리자에게 문의해 주세요");
+  if (u.locked) throw new Error("로그인을 5번 틀려 막아 두었습니다. 5분 뒤 다시 시도해 주세요");
+  session = u;
+  session.last_login_at = new Date().toISOString();
+  return { ...session };
+}
+
+export function mockPasswordChanged(): User {
+  if (!session) throw unauthorized();
+  session.must_change_password = false;
+  return { ...session };
+}
+
+export function mockUsers(): UserList {
+  return { items: userState.items.map((u) => ({ ...u })) };
+}
+
+// 임시 비밀번호: 헷갈리는 글자(0 O 1 l I) 없이 4글자 4묶음 (api/auth.py temp_password 와 같은 모양)
+const TEMP_ABC = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const tempPassword = () => Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => pickOne([...TEMP_ABC])).join("")).join("-");
+
+export function mockCreateUser(n: NewUser): UserSaved {
+  const username = n.username.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) throw new Error("아이디는 영어 소문자·숫자·.·_·- 로 3~32자이고, 영어나 숫자로 시작해야 합니다");
+  if (byName(username)) throw new Error("이미 있는 아이디입니다");
+  const now = new Date().toISOString();
+  const user = mockUser(userState.nextId++, username, n.display_name.trim() || username,
+    [n.can_view_users, n.can_edit_decoys, n.can_edit_incidents], { must_change_password: true, last_login_at: null, created_at: now, updated_at: now });
+  userState.items.push(user);
+  return { user: { ...user }, temp_password: tempPassword() };
+}
+
+function mockTarget(id: number): User {
+  const u = userState.items.find((x) => x.id === id);
+  if (!u) throw new Error("사용자를 찾을 수 없습니다");
+  if (u.role === "admin") throw new Error("관리자 계정은 화면에서 바꾸지 않습니다 (서버 명령 users_cli.py)");
+  return u;
+}
+
+export function mockUpdateUser(id: number, c: UserChange): UserSaved {
+  const u = mockTarget(id);
+  const { reset_password, display_name, ...rest } = c;
+  Object.assign(u, rest);
+  if (display_name !== undefined) u.display_name = display_name.trim() || u.username;
+  u.updated_at = new Date().toISOString();
+  if (!reset_password) return { user: { ...u } };
+  Object.assign(u, { must_change_password: true, locked: false });
+  return { user: { ...u }, temp_password: tempPassword() };
+}
+
+export function mockDeleteUser(id: number): { ok: boolean; username: string } {
+  const u = mockTarget(id);
+  userState.items = userState.items.filter((x) => x !== u);
+  return { ok: true, username: u.username };
 }
