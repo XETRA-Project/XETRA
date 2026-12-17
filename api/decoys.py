@@ -1,6 +1,7 @@
 """미끼 설정 화면 API (docs/DASHBOARD.md 5-3절, docs/DECOY_SETUP.md 8절)
 
     GET  /api/decoys/config     지금 적용된 미끼 계획서(켜짐·꺼짐, 이름), 화면에서 바꿀 수 있는지, 바꾼 기록
+                                (config 둘은 디코이 설정 권한 can_edit_decoys 가 필요. docs/DASHBOARD.md 5-4절)
     POST /api/decoys/config     {"on": {"robots": true, ...}, "rename": false}  미끼 켜고 끄기·이름 다시 뽑기를 바로 적용
 
 적용 순서는 미끼 설정 도구(tools/bait/bait.py apply)와 같음: 계획 → 점검 → 설정 3개 쓰기(이전 것은 backup/) → nginx 다시 읽기.
@@ -22,9 +23,10 @@ import time
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
+from auth import need_edit_decoys
 from main import get_conn
 
 # 미끼 설정 도구를 그대로 씀 (docker-compose.yml 이 tools/bait 를 /app/bait 로 붙임)
@@ -139,7 +141,7 @@ def _view(conn, history=None):
 
 
 @router.get("/api/decoys/config")
-def get_config(conn=Depends(get_conn)):
+def get_config(_=Depends(need_edit_decoys), conn=Depends(get_conn)):
     if _lock.acquire(blocking=False):     # 지금 적용 중이면 건드리지 않음
         try:
             _recover(conn)
@@ -267,13 +269,10 @@ def _recover(conn):
         _finish(conn, r["change_id"], done and status == "ok", msg)
 
 
-def _client(request: Request) -> str:
-    xff = request.headers.get("x-forwarded-for", "")
-    return (xff.split(",")[0].strip() or (request.client.host if request.client else ""))[:100]
 
 
 @router.post("/api/decoys/config")
-def apply_config(body: Change, request: Request, conn=Depends(get_conn),
+def apply_config(body: Change, user: dict = Depends(need_edit_decoys), conn=Depends(get_conn),
                  x_xetra_action: Optional[str] = Header(None)):
     b = _tool()
     # 다른 사이트가 브라우저로 몰래 보내지 못하게: 직접 붙인 머리글이 있어야 함 (단순 요청으로는 못 붙임)
@@ -319,7 +318,7 @@ def apply_config(body: Change, request: Request, conn=Depends(get_conn),
             except OSError as e:
                 probs.append({"level": "error", "message": "서비스에 미리 요청해 보지 못함: %s" % e})
         errs = [r["message"] for r in probs if r["level"] == "error"]
-        client = _client(request)
+        client = user["username"]      # 바꾼 사람 (로그인 전 기록은 요청한 IP)
         if errs:
             _log(conn, client, before, body.on, body.rename, False, "점검에서 멈춤: " + " / ".join(errs))
             raise HTTPException(422, "점검에서 멈췄습니다: " + " / ".join(errs))

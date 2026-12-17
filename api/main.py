@@ -7,10 +7,11 @@
     GET   /api/incidents?actor=&severity=&stage=&status=&open=&q=&sort=&limit=&offset=   (값 여러 개는 쉼표로)
     GET   /api/incidents/{id}
     GET   /api/incidents/{id}/decoy-paths?limit=&offset=   그 사건이 두드린 미끼 주소 전부 (경로마다 횟수)
-    PATCH /api/incidents/{id}   {"status": ..., "note": ...}
+    PATCH /api/incidents/{id}   {"status": ..., "note": ...}   사건 상태·메모 권한(can_edit_incidents)
     GET   /api/decoys/config                    미끼 설정: 켜짐·꺼짐, 이름, 바꾼 기록 (decoys.py)
     POST  /api/decoys/config                    미끼 켜고 끄기·이름 다시 뽑기를 바로 적용 (XETRA_BAIT_CONTROL=1 일 때만)
     /api/auth/...                               로그인·로그아웃·내 정보·비밀번호 바꾸기 (auth.py)
+    /api/users ...                              사용자 관리 (users.py)
     /                            STATIC_DIR 가 있으면 빌드한 상황판 화면 (docs/DEPLOY.md 3절)
 
 값은 DB 값 그대로 (actor, stage, severity 등). 화면 표시 이름은 frontend에서 (docs/CONTRACTS.md 6절).
@@ -28,7 +29,7 @@ from fastapi.responses import JSONResponse
 from psycopg import errors as pg_errors
 from pydantic import BaseModel
 
-from auth import guard
+from auth import guard, need_edit_incidents
 from dbconn import DATABASE_URL, get_conn  # noqa: F401  (decoys.py 가 main.get_conn 으로 씀)
 
 Actor = Literal["ai_agent", "ai_suspect", "automation", "observe"]
@@ -192,11 +193,13 @@ from dashboard import router as dashboard_router  # noqa: E402  (get_conn 을 �
 from rules import BAIT_RULE_IDS, router as rules_router  # noqa: E402
 from decoys import router as decoys_router  # noqa: E402
 from auth import router as auth_router  # noqa: E402
+from users import router as users_router  # noqa: E402
 
 app.include_router(dashboard_router)
 app.include_router(rules_router)
 app.include_router(decoys_router)
 app.include_router(auth_router)
+app.include_router(users_router)
 
 
 @app.get("/api/health")
@@ -352,7 +355,7 @@ class IncidentUpdate(BaseModel):
 
 
 @app.patch("/api/incidents/{incident_id}")
-def update_incident(incident_id: int, body: IncidentUpdate, conn=Depends(get_conn)):
+def update_incident(incident_id: int, body: IncidentUpdate, _=Depends(need_edit_incidents), conn=Depends(get_conn)):
     cur = conn.cursor()
     cur.execute(
         f"""UPDATE incidents i SET status = %s, note = COALESCE(%s, i.note), updated_at = now()
