@@ -6,7 +6,8 @@ description: '정찰·스캐너 도구 User-Agent ("스캐너다" 판별용, ART
 references:
   - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_susp_useragents.yml
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_user_agents.toml
-author: 클로드
+author: '원본: Nasreddine Bencherchali (Nextron Systems), Tim Shelton; Elastic / 수정: 클로드'
+license: DRL-1.1 AND Elastic-2.0
 date: 2026-11-30
 modified: 2026-12-09
 tags:
@@ -43,7 +44,8 @@ status: test
 description: '자동화 브라우저(HeadlessChrome·PhantomJS·Selenium 등)나 실제 브라우저가 보내지 않는 UA(빈 Mozilla/5.0, KHTML 빠진 Chrome, 버전 2자리 이하 Chrome). 원본: Elastic OpenAI ChatGPT Enterprise Authentication from a Suspicious User Agent / 바꾼 점: 인증 로그 → 웹 접근 로그. 목록 중 자동화 브라우저만 가져옴(curl·python은 R-080이 봄). 우리 실측 가짜 UA 3종 추가. 2026-12-09 AppleWebKit/537.36에서 잘린 UA 추가 (12-07 디코이 토큰을 쓴 AI 출처 480건, 12-01 nuclei 2건). 스캐너 판별 룰(recon_ua)에 넣으면 AI 증거가 스캐너 것으로 빠지므로 이 룰에 둠'
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/integrations/openai_chatgpt_enterprise/initial_access_openai_chatgpt_enterprise_suspicious_user_agent.toml#L87
-author: 클로드
+author: '원본: Elastic / 수정: 클로드'
+license: Elastic-2.0
 date: 2026-12-01
 modified: 2026-12-09
 tags:

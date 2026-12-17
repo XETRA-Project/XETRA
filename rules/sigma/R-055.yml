@@ -5,7 +5,8 @@ status: test
 description: '요청 값(경로·쿼리·본문)에 스크립트 태그, on이벤트 속성, javascript: 주소, alert() 같은 XSS 문자열을 넣음. 원본: SigmaHQ web_xss_in_access_logs / 바꾼 점: 풀어 쓴 값(*_decoded)으로 보고, 많이 쓰는 태그(img·svg·iframe·details 등)의 on이벤트와 document.cookie·fromCharCode를 더함. Juice Shop의 DOM XSS(#/search)는 주소 # 뒤라 서버 로그에 안 남고, API(/rest/products/search?q=)·프로필 본문으로 보낸 것만 보임'
 references:
   - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_xss_in_access_logs.yml
-author: anseonghwan
+author: '원본: Saw Win Naung, Nasreddine Bencherchali / 수정: anseonghwan'
+license: DRL-1.1
 date: 2026-12-09
 tags:
   - xetra.injection

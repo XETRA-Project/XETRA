@@ -6,7 +6,8 @@ description: '실패 응답 (4xx·5xx, Juice Shop 가짜 200 포함). 원본: El
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_spike_in_error_response_codes.toml
   - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L173
-author: 클로드
+author: '원본: Elastic / 수정: 클로드'
+license: Elastic-2.0
 date: 2026-11-30
 modified: 2026-12-01
 tags:

@@ -6,7 +6,9 @@ description: 'ARTEX와 포크·비슷한 AI 침투 도구의 고유 User-Agent. 
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/initial_access_llm_pentest_framework_user_agent.toml
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t4_generic_user_agents.yml#L58
-author: 클로드
+  - https://threatdefence.com/article/artex-agentic-attack-framework-detection-hunting
+author: '원본: Elastic; malwaremustdie.org - @unixfreaxjp; ThreatDefence / 수정: 클로드'
+license: DRL-1.1 AND Elastic-2.0 AND MIT
 date: 2026-11-30
 modified: 2026-12-09
 tags:

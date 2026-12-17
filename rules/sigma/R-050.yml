@@ -6,7 +6,8 @@ description: '요청 값에 클라우드 메타데이터·내부 주소를 넣�
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_ssrf_metadata.yml
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/credential_access_web_server_cloud_imds_ssrf_request.toml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp; Elastic / 수정: 클로드'
+license: DRL-1.1 AND Elastic-2.0
 date: 2026-11-30
 modified: 2026-12-01
 tags:

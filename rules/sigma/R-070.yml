@@ -7,7 +7,9 @@ references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_probe_markers.yml
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/execution_multiple_endpoint_alerts_agentic_intent_id.toml
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml
-author: 클로드
+  - https://threatdefence.com/article/artex-agentic-attack-framework-detection-hunting
+author: '원본: malwaremustdie.org - @unixfreaxjp; Elastic; ThreatDefence / 수정: 클로드'
+license: DRL-1.1 AND Elastic-2.0 AND MIT
 date: 2026-11-30
 modified: 2026-12-09
 tags:
@@ -92,7 +94,8 @@ status: test
 description: '경로·쿼리에 ARTEX 의도 번호(i+숫자4~7자리+짧은 이름, 예: i4109file.pdf)가 붙은 요청. 원본: Elastic agentic intent ID 룰의 의도 번호 정규식 / 바꾼 점: 엔드포인트 경보 대신 웹 경로·쿼리에 적용. 상관룰(여러 경로) 재료'
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/execution_multiple_endpoint_alerts_agentic_intent_id.toml
-author: anseonghwan
+author: '원본: Elastic / 수정: anseonghwan'
+license: Elastic-2.0
 date: 2026-12-08
 tags:
   - xetra.marker
@@ -125,7 +128,8 @@ status: test
 description: '같은 출처가 10분 안에 의도 번호가 붙은 서로 다른 경로 3곳 이상을 요청함 (같은 번호로 파일 이름을 바꿔가며 올리고 확인함). 원본: Elastic agentic intent ID 룰(같은 의도 번호가 여러 경보에 나오면 경보) / 바꾼 점: 60분·경보 10건 대신 10분·서로 다른 경로 3곳. i1234 같은 짧은 값은 상품 번호일 수 있어 한 번 걸린 것만으로는 보지 않음'
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/execution_multiple_endpoint_alerts_agentic_intent_id.toml
-author: anseonghwan
+author: '원본: Elastic / 수정: anseonghwan'
+license: Elastic-2.0
 date: 2026-12-08
 tags:
   - xetra.marker

@@ -6,7 +6,8 @@ description: '백업·설정·소스 파일(.bak, .env, .git/ 등)을 실제로 
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_backup_config_download.yml
   - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_source_code_enumeration.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp; James Ahearn / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -57,7 +58,8 @@ status: experimental
 description: '같은 출처가 10분 안에 서로 다른 백업·설정 파일 3개 이상을 받아감. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_backup_sweep / 바꾼 점: 없음 (기준값 그대로)'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b1_backup_sweep.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:

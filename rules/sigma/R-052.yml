@@ -5,7 +5,8 @@ status: test
 description: '2FA·비밀번호 재설정·보안 질문 경로 요청. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_sso_route_probe / 바꾼 점: 원본 경로(sso·saml 등)가 Juice Shop에 없어서 Juice Shop 경로로 바꿈'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_sso_route_probe.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -33,7 +34,8 @@ status: test
 description: '같은 출처가 2분 안에 로그인 보조 경로를 20회 이상 요청. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_sso_route_burst / 바꾼 점: 원본 "서로 다른 경로 20개" → "요청 20회" (Juice Shop은 같은 경로를 반복해서 찌름)'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b2_sso_route_burst.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -66,7 +68,8 @@ status: experimental
 description: '서명 없는 JWT(alg none)를 제출함. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_jwt_alg_none / 바꾼 점: 경로까지 보게 넓힘 + nginx가 남기는 token_header(헤더 부분)·token_unsigned(서명 없음=1)를 봄. Authorization 헤더·token 쿠키 둘 다 잡힘 (nginx 설정 적용 전엔 0건). 2026-12-09 alg none 표기 변형 추가: typ가 앞에 온 헤더, None·NONE·nOnE 대소문자, 콜론 뒤 공백 (base64로 바뀐 앞부분을 그대로 비교)'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_jwt_alg_none.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-09
 tags:

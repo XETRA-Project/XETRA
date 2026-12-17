@@ -5,7 +5,8 @@ status: test
 description: '없는 경로에 대한 응답(GET 403·404). 원본: Elastic Web Server Discovery or Fuzzing Activity / 바꾼 점: Juice Shop 가짜 200(본문 9,984바이트)도 "없음"으로 셈'
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_discovery_or_fuzzing_activity.toml
-author: 클로드
+author: '원본: Elastic / 수정: 클로드'
+license: Elastic-2.0
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -42,7 +43,8 @@ status: test
 description: '같은 출처가 10분 안에 서로 다른 없는 경로 50개 이상 요청. 원본: Elastic Web Server Discovery or Fuzzing Activity / 바꾼 점: 원본 500건·250경로 → 10분 50경로 (ARTEX는 스캐너보다 적게 찔러서 2·3차 실측에 맞춤)'
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_discovery_or_fuzzing_activity.toml
-author: 클로드
+author: '원본: Elastic / 수정: 클로드'
+license: Elastic-2.0
 date: 2026-11-30
 modified: 2026-12-01
 tags:

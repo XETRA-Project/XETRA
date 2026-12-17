@@ -5,7 +5,8 @@ status: test
 description: '같은 출처가 10분 안에 같은 경로를 8번 이상 요청하면서 2xx·4xx·5xx 응답을 모두 받은 뒤의 요청 (조건을 만족하는 동안 요청마다 걸림). 탐지 워커가 같은 IP·같은 경로의 최근 요청으로 differential_probe를 계산함 (eval_rules.py·judge.py도 같은 함수). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_k07_b2_differential_probing / 아래 상관룰의 재료'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/kql/mmd_artex_k07_b2_differential_probing.kql
-author: anseonghwan
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: anseonghwan'
+license: DRL-1.1
 date: 2026-12-08
 tags:
   - xetra.bypass
@@ -32,7 +33,8 @@ status: test
 description: '같은 출처가 10분 안에 같은 경로를 8번 이상 요청하면서 2xx·4xx·5xx 응답을 모두 받음 (값을 조금씩 바꿔 응답 차이를 보며 길을 찾음). 같은 IP·경로는 10분에 한 번만 알림. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_k07_b2_differential_probing(KQL, 10분 8번 이상·응답 종류 3개 이상, 2xx 포함, 경로별 10분 구간에 한 줄) / 바꾼 점: 브라우저 캐시 304가 섞이지 않게 3xx를 빼고 2xx·4xx·5xx를 모두 요구, 10분 고정 구간 대신 요청마다 앞 10분을 봄. 2026-12-08 알림 단위로 바꿈 (요청마다 근거를 쓰면 3차에 2,123건이 쌓였음 → 30건). 로그인 경로(/rest/user/login)는 R-052 무차별 대입과 일부 겹치지만, 로그인 알림 13건 중 7건은 무차별 대입 없이 걸려서 빼지 않음. 근거: 알림 1차 9건, 2차 9건, 3차 30건, 12-07 4건, 스캐너(nuclei·sqlmap)·정상 브라우저 0건'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/kql/mmd_artex_k07_b2_differential_probing.kql
-author: anseonghwan
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: anseonghwan'
+license: DRL-1.1
 date: 2026-12-08
 modified: 2026-12-08
 tags:

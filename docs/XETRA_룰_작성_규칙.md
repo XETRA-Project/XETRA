@@ -1,4 +1,4 @@
-# XETRA 룰 작성 규칙 v1.13
+# XETRA 룰 작성 규칙 v1.14
 
 > v1.1 (2026-12-01): 필드 표 추가 (`response_time`, `path_lower`, `token_header`, `token_unsigned`, `body`), 상관룰에는 `logsource`를 쓰지 않음
 > v1.2 (2026-12-01): 숫자 비교 수식어(`|gt` `|gte` `|lt` `|lte`) 허용, 검증 숫자는 `eval_rules.py` 하나로 내고 상관룰은 알림 단위로 셈, 단건 룰은 1차 숫자도 적음
@@ -13,6 +13,7 @@
 > v1.11 (2026-12-09): 2단계 판정 (디코이 검증 + 공격 행동 → AI 에이전트, 디코이 검증만 → AI 의심). 꼬리표 `AI 리듬` 추가(보강 근거, R-084), 워커가 만드는 `think_rhythm` 필드 (1-5-1, 2번 표)
 > v1.12 (2026-12-09): 미끼 표시 `bait_id`·`bait_event`를 룰에서 쓸 수 있음 (2번 표). `xetra.matched_field` 추가 (1-5): 룰이 무엇을 보고 맞았든 근거에 남길 칸
 > v1.13 (2026-12-09): 미끼 룰은 주소 대신 미끼 표시(`bait_id`·`bait_event`)로 쓰고 `matched_field: path` (1-5, 2번 표). R-090·R-091·R-092 발급 재료·R-095 직원 경로를 바꿈
+> v1.14 (2026-12-17): 외부 룰을 가져온 문서는 `author`에 원작자를 남기고(`원본: … / 수정: …`) `license`(SPDX)를 적음 (1-3-1). 저장소는 Apache-2.0, 외부 룰은 원래 라이선스 그대로(NOTICE)
 
 사람과 AI가 같은 방식으로 룰을 쓰고 읽기 위한 규칙입니다. 새 룰을 쓰거나 공개 룰을 가져와 고칠 때 이 문서를 따릅니다.
 
@@ -34,7 +35,8 @@
 | `status` | 필수 | `experimental` / `test` / `stable` / `deprecated` 중 하나 (아래 1-2) |
 | `description` | 필수 | 한글 1~2문장 (아래 1-3) |
 | `references` | 선택 | 참고 출처가 있으면 링크 목록. 한 파일에 룰이 여러 개인 원본은 `#L줄번호`까지 |
-| `author` | 필수 | 시트 담당자 이름과 같게 |
+| `author` | 필수 | 직접 작성: 시트 담당자 이름. 외부 룰을 가져와 고침: `원본: <원작자> / 수정: <시트 담당자>` (아래 1-3-1) |
+| `license` | 외부 룰 필수 | 가져온 룰의 라이선스 SPDX 표기 (아래 1-3-1). 직접 작성한 룰은 쓰지 않는다 (저장소 기본 Apache-2.0) |
 | `date` | 필수 | 처음 쓴 날 `YYYY-MM-DD` |
 | `modified` | 선택 | 마지막으로 고친 날 `YYYY-MM-DD` |
 | `tags` | 필수 | 카테고리 태그 1개 + (알면) MITRE ATT&CK 태그 (아래 1-4) |
@@ -78,6 +80,25 @@
 - 공개 룰 기반이면 `원본: ○○ / 바꾼 점: ○○`
 - 숫자 기준(`timespan`, `gte`)을 원본과 다르게 했으면 원래 값·바꾼 값·이유
 - 직접 만든 룰이면 근거 (예: `3차 로그 567건`)
+
+### 1-3-1. 외부 룰의 원작자와 라이선스
+
+저장소는 Apache-2.0이지만, 가져온 룰은 원래 라이선스를 그대로 따른다 (저장소 맨 위 `NOTICE`). DRL 1.1은 룰을 나눠 줄 때와 **룰로 잡은 결과를 보여 줄 때** 원작자(`author`) 표기를 남기라고 정한다. 그래서 원작자를 `author`에 남기고, 화면(룰 툴팁·Rules 화면)과 디스코드 알림이 그 값을 보여 준다.
+
+- `author`: `원본: <원작자> / 수정: <시트 담당자>`. 원작자는 원본 룰의 `author` 값을 그대로 옮긴다 (줄이거나 번역하지 않음). 원본이 여럿이면 `; `로 나눈다. 따옴표로 감싼다
+  - 예: `author: '원본: malwaremustdie.org - @unixfreaxjp; Elastic / 수정: 클로드'`
+- `license`: 가져온 룰의 라이선스. 여럿이면 ` AND `로 잇는다. 순서는 `DRL-1.1`, `Elastic-2.0`, `MIT`
+
+| 가져온 곳 | `license` | 원작자 (`author`의 원본 부분) | 전문 |
+|---|---|---|---|
+| MalwareMustDie ARTEX 묶음 | `DRL-1.1` | `malwaremustdie.org - @unixfreaxjp` | `rules/sigma/licenses/DRL-1.1.md` |
+| SigmaHQ | `DRL-1.1` | 원본 룰 파일의 `author` 그대로 | `rules/sigma/licenses/DRL-1.1.md` |
+| Elastic Detection Rules | `Elastic-2.0` | `Elastic` (원본 toml의 `author`) | `rules/sigma/licenses/Elastic-2.0.txt` |
+| ThreatDefence 공개 지표 (도메인·경로·표식·UA 목록) | `MIT` | `ThreatDefence` | `rules/sigma/licenses/MIT-ThreatDefence.txt` |
+
+- 숫자 기준만 참고하고 문구를 옮기지 않았으면(예: Wazuh 임계값) `license`를 쓰지 않는다. `references`와 `description`의 `원본: …`에만 남긴다
+- 위 표에 없는 곳에서 룰이나 목록을 가져오면, 그 라이선스가 Apache-2.0 저장소에 넣을 수 있는지 먼저 확인하고 `NOTICE`와 이 표, `rules/sigma/licenses/`에 전문을 더한다
+- `worker/tests/test_rule_license.py`가 `references`의 MalwareMustDie·SigmaHQ·Elastic 주소와 `license`·`author`가 맞는지 확인한다
 
 ### 1-4. tags
 
@@ -241,7 +262,8 @@ description: 'UNION SELECT로 다른 테이블 값을 빼내려는 시도. 원�
 references:
   - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_sql_injection_in_access_logs.yml
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/persistence_web_server_potential_sql_injection.toml
-author: 클로드
+author: '원본: Saw Win Naung, Nasreddine Bencherchali (Nextron Systems), Thurein Oo (Yoma Bank); Elastic / 수정: 클로드'
+license: DRL-1.1 AND Elastic-2.0
 date: 2026-11-30
 modified: 2026-12-01
 tags:

@@ -18,8 +18,9 @@ XETRA 탐지 룰 폴더입니다. `R-0XX.yml` 한 파일 = 공유 시트 "룰 �
 
 ## 출처
 
-- 공개 룰을 가져와 고친 룰은 각 파일의 `description`에 "원본: …"과 바뀐 점을 적었습니다 (MalwareMustDie ARTEX 묶음, theori-io/aipt-detections 등).
-- theori 룰(theori-io/aipt-detections)은 Detection Rule License (DRL) 1.1. 라이선스 전문은 `THEORI_LICENSE`. 원래 표기를 지우지 않습니다.
+- 공개 룰을 가져와 고친 룰은 각 파일의 `description`에 "원본: …"과 바뀐 점을, `references`에 원본 링크를 적었습니다. 출처별 목록은 저장소 [README](../../README.md) "탐지 룰 출처".
+- 가져온 문서는 `author`에 원작자(`원본: <원작자> / 수정: <XETRA 작성자>`), `license`에 원래 라이선스(SPDX)를 적었습니다. 원래 표기를 지우지 않습니다. `license`가 없는 문서는 XETRA가 직접 작성한 것이라 저장소 기본 Apache-2.0입니다.
+- 라이선스 전문: [licenses/DRL-1.1.md](licenses/DRL-1.1.md) (MalwareMustDie·SigmaHQ), [licenses/Elastic-2.0.txt](licenses/Elastic-2.0.txt) (Elastic), [licenses/MIT-ThreatDefence.txt](licenses/MIT-ThreatDefence.txt) (ThreatDefence 지표). 조건은 저장소 [NOTICE](../../NOTICE)
 
 ## 예전 뼈대 룰
 
