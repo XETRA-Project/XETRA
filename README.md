@@ -81,15 +81,16 @@ docker compose up -d --build
 
 ## 탐지 룰 출처
 
-`rules/sigma/R-*.yml` 가운데 공개 룰을 가져와 고친 룰은 파일의 `references`에 원본 링크를, `description`에 "원본: … / 바꾼 점: …"을 적었습니다.
-출처는 아래 4곳입니다. 나머지 17개 항목(R-012, 022, 023, 031, 040, 041, 042, 053, 062, 073, 074, 082, 083, 090~093)은 XETRA에서 직접 작성했습니다.
+`rules/sigma/R-*.yml` 가운데 공개 룰을 가져와 고친 룰은 파일의 `references`에 원본 링크를, `description`에 "원본: … / 바꾼 점: …"을, `author`에 원작자(`원본: … / 수정: …`)를, `license`에 원래 라이선스를 적었습니다. 라이선스 조건은 [NOTICE](NOTICE)와 [docs/XETRA_룰_작성_규칙.md](docs/XETRA_룰_작성_규칙.md) 1-3-1.
+나머지 24개 항목(R-012, 013, 022, 023, 031, 040, 042, 053, 062, 073, 074, 082, 083, 084, 090~099)은 XETRA에서 직접 작성했습니다.
 
-| 출처 | 저장소 | 라이선스 | 원본 룰 수 |
+| 출처 | 저장소 | 라이선스 | 가져온 원본 |
 |---|---|---|---:|
-| MalwareMustDie ARTEX 묶음 | [unixfreaxjp/malwaremustdie](https://github.com/unixfreaxjp/malwaremustdie/tree/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara) | DRL 1.1 | 18 |
-| Elastic Detection Rules | [elastic/detection-rules](https://github.com/elastic/detection-rules) | Elastic License 2.0 | 8 |
-| SigmaHQ | [SigmaHQ/sigma](https://github.com/SigmaHQ/sigma) | DRL 1.1 | 4 |
-| Wazuh 룰셋 (v4.14.11) | [wazuh/wazuh](https://github.com/wazuh/wazuh/tree/v4.14.11/ruleset/rules) | GPLv2 | 4 |
+| MalwareMustDie ARTEX 묶음 | [unixfreaxjp/malwaremustdie](https://github.com/unixfreaxjp/malwaremustdie/tree/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara) | DRL 1.1 | 파일 21개 |
+| Elastic Detection Rules | [elastic/detection-rules](https://github.com/elastic/detection-rules) | Elastic License 2.0 | 룰 10개 |
+| SigmaHQ | [SigmaHQ/sigma](https://github.com/SigmaHQ/sigma) | DRL 1.1 | 룰 6개 |
+| ThreatDefence 공개 지표 | [ThreatDefence/agentic-attack-detections](https://github.com/ThreatDefence/agentic-attack-detections) | MIT | 도메인·경로·표식·UA 목록 |
+| Wazuh 룰셋 (v4.14.11) | [wazuh/wazuh](https://github.com/wazuh/wazuh/tree/v4.14.11/ruleset/rules) | (숫자 기준만 참고, 문구 복사 없음) | 룰 4개 |
 
 ### MalwareMustDie ARTEX 묶음
 
@@ -99,10 +100,13 @@ docker compose up -d --build
 | mmd_artex_b1_backup_config_download, b1_backup_sweep | R-011 |
 | mmd_artex_b1_apidoc, b1_api_authz_failures, b1_a2b_route_discovery | R-020 |
 | mmd_artex_b2_nosql_injection | R-032 |
+| mmd_artex_k07_b2_differential_probing (KQL) | R-043 |
 | mmd_artex_b1_ssrf_metadata | R-050 |
 | mmd_artex_b2_record_read, b2_low_slow_enumeration | R-051 |
 | mmd_artex_b2_sso_route_probe, b2_sso_route_burst, b2_jwt_alg_none | R-052 |
-| mmd_artex_t2_dropped_script_access 안의 web_http_422, web_write_success, self_correction_422_retry, b5_upload_request | R-060 |
+| mmd_artex_b5_webshell_foothold | R-057 |
+| mmd_artex_t4_oob_callback_services | R-058 |
+| mmd_artex_t2_dropped_script_access 안의 web_http_422, web_write_success, self_correction_422_retry, b5_upload_request 등 | R-057, R-060, R-070 |
 | mmd_artex_t2_control404_probe | R-061 |
 | mmd_artex_t2_probe_markers | R-070 |
 | mmd_artex_t4_generic_user_agents | R-071, R-080 |
@@ -112,13 +116,15 @@ docker compose up -d --build
 | 원본 룰 | 쓰는 항목 |
 |---|---|
 | Web Server Discovery or Fuzzing Activity | R-021 |
-| Web Server Potential SQL Injection | R-030, R-033 |
-| Web Server Cloud IMDS SSRF Request | R-050 |
-| LLM-Driven Penetration Testing Framework User-Agent | R-071 |
-| Web Server Unusual User Agents | R-072 |
-| OpenAI ChatGPT Enterprise Suspicious User Agent | R-072 |
-| Curl and Multiple HTTP Client Families | R-080 |
-| Web Server Unusual Spike in Error Response Codes | R-081 |
+| Web Server Potential SQL Injection Request | R-030, R-033 |
+| Web Server Potential Remote File Inclusion Activity | R-041 |
+| Web Server Cloud Metadata SSRF Request | R-050 |
+| Multiple Elastic Defend Alerts from an Agentic Attack | R-070 |
+| Potential Agentic Offensive Frameworks User Agent | R-071 |
+| Web Server Suspicious User Agent Requests | R-072 |
+| OpenAI ChatGPT Enterprise Authentication from a Suspicious User Agent | R-072 |
+| Curl and Multiple HTTP Client Families from One External IP | R-080 |
+| Web Server Potential Spike in Error Response Codes | R-081 |
 
 ### SigmaHQ
 
@@ -127,9 +133,22 @@ docker compose up -d --build
 | web_source_code_enumeration | R-011 |
 | web_sql_injection_in_access_logs | R-030, R-033 |
 | web_ssti_in_access_logs | R-054 |
+| web_xss_in_access_logs | R-055 |
+| web_path_traversal_exploitation_attempt | R-056 |
 | web_susp_useragents | R-072 |
 
+### ThreatDefence 공개 지표
+
+| 가져온 것 | 쓰는 항목 |
+|---|---|
+| 외부 콜백 도메인 (interactsh 등) | R-058 |
+| AI 도구 설정 파일·LLM API 경로 | R-059 |
+| 다른 AI 침투 도구 표식 | R-070 |
+| 실제 침해 UA (ReconProbe/1.0) | R-071 |
+
 ### Wazuh 룰셋
+
+숫자 기준(횟수·시간)만 참고했고 룰 문구는 옮기지 않았습니다.
 
 | 원본 룰 | 쓰는 항목 |
 |---|---|
@@ -153,4 +172,18 @@ dev/이름  ──PR(리뷰 1명)──▶  test  ──send_demo.py 전부 통�
 ## 규칙
 
 - `.env`, `logs/`, 실제 로그 파일은 올리지 않는다.
-- theori 룰(`rules/sigma/web_*.yml`)은 DRL 1.1. 출처 표기 유지.
+- 외부 룰을 가져온 문서는 원작자(`author`)·라이선스(`license`)·원본 링크(`references`)를 지우지 않는다 (위 "탐지 룰 출처").
+
+## 라이선스
+
+XETRA는 [Apache License 2.0](LICENSE)으로 공개합니다. Copyright 2026 XETRA Project.
+
+`rules/sigma/` 가운데 외부 룰을 가져와 고친 문서는 원래 라이선스를 따릅니다. 문서마다 `license` 칸에 적혀 있고, 전문은 `rules/sigma/licenses/`에 있습니다.
+
+| 라이선스 | 해당 룰 | 지킬 것 |
+|---|---|---|
+| DRL 1.1 | MalwareMustDie·SigmaHQ를 가져온 문서 | 원작자(`author`)·원본 링크·라이선스 표기 유지. 룰로 잡은 결과를 보여 줄 때도 원작자 표기 (룰 툴팁·Rules 화면·디스코드 알림) |
+| Elastic License 2.0 | Elastic 룰을 가져온 문서 | 라이선스 전문 함께 배포, 고친 사실 표기. 이 부분을 제3자에게 호스팅·관리형 서비스로 제공 금지 |
+| MIT | ThreatDefence 지표를 넣은 문서 | 저작권 표시와 허가 문구 유지 |
+
+자세한 목록은 [NOTICE](NOTICE)에 있습니다.
