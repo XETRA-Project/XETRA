@@ -1,9 +1,10 @@
-// Rules 화면 (docs/DASHBOARD.md 6절): 룰마다 설명·MITRE·오탐 가능성·출처 (GET /api/rules)
+// Rules 화면 (docs/DASHBOARD.md 5-1절): 룰마다 설명·MITRE·오탐 가능성·작성자·라이선스·출처 (GET /api/rules)
 // 사건 페이지와 같은 모양(.dash .inc의 카드·단계·kv 표)만 씀. 룰 파일의 글도 JSX 텍스트로만 출력
 import { useEffect, useState } from "react";
 import { getRules } from "../api";
 import { Icon } from "../icons";
 import { ko } from "../dashboard/parts";
+import { isThirdPartyRule } from "../incident/rules";
 import type { RuleInfo } from "../types";
 import "../dashboard/dashboard.css";
 import "../incident/incident.css";
@@ -68,6 +69,8 @@ function Rule({ r }: { r: RuleInfo }) {
         <dt>룰 id</dt><dd><code>{r.rule_id}</code></dd>
         <dt>MITRE</dt><dd>{r.mitre.length ? r.mitre.join(", ") : <span className="muted">없음</span>}</dd>
         <dt>오탐 가능성</dt><dd>{r.falsepositives.length ? r.falsepositives.join(" · ") : <span className="muted">적혀 있지 않음</span>}</dd>
+        <dt>작성자</dt><dd>{r.author ?? <span className="muted">적혀 있지 않음</span>}</dd>
+        <dt>라이선스</dt><dd><code>{r.license}</code>{!isThirdPartyRule(r) && <span className="muted"> (저장소 기본)</span>}</dd>
         <dt>출처</dt>
         <dd>{r.references.length === 0 ? <span className="muted">직접 작성 (출처 없음)</span> : (
           <ul className="refs-list">

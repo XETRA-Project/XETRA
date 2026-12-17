@@ -18,6 +18,8 @@ import yaml
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from rules_core import original_authors
+
 BATCH = 1000
 MAX_TARGETS = 50
 KST = timezone(timedelta(hours=9), "KST")
@@ -488,10 +490,39 @@ _backoff = 0               # 지금 쉬는 시간. 0 = 정상
 _retry_at = 0.0            # 이 시각(time.monotonic) 전에는 보내지 않음
 _printed = set()           # 웹훅 없이 콘솔에 이미 출력한 history id
 SEV_ICON = {"critical": "🚨", "high": "⚠️"}
+# 외부 룰의 원작자: rule_id → [원작자, …]. main이 탐지 룰을 읽은 뒤 set_rule_credits로 채움
+# DRL 1.1은 룰로 잡은 결과를 알릴 때 원작자(author) 표기를 남기라고 정함 (NOTICE, docs/CONTRACTS.md 5절 "기록과 알림")
+RULE_CREDITS = {}
 
 
-def alert_text(h) -> str:
-    """알림 문장 (콘솔·디스코드 공통). 이름은 docs/CONTRACTS.md 6절"""
+def set_rule_credits(rules) -> None:
+    """탐지 룰 묶음(detect.Rules)에서 외부 룰의 원작자를 모아 둠. 직접 작성한 룰은 넣지 않음"""
+    RULE_CREDITS.clear()
+    for r in [*rules.singles, *rules.corrs]:
+        names = original_authors(r.author)
+        if names:
+            RULE_CREDITS[r.name] = names
+
+
+def credits_of(rule_ids) -> list:
+    """룰 이름들 → 원작자 목록 (중복 없이, 룰 이름 순)"""
+    out = []
+    for rid in sorted(set(rule_ids)):
+        for name in RULE_CREDITS.get(rid, ()):
+            if name not in out:
+                out.append(name)
+    return out
+
+
+def _incident_rules(cur, h) -> list:
+    """알림을 보낼 판정(history 한 줄)까지 그 사건에 걸린 룰 이름들"""
+    cur.execute("SELECT DISTINCT rule_id FROM detections WHERE incident_id = %s "
+                "AND (%s::bigint IS NULL OR id <= %s)", (h["incident_id"], h.get("detection_id"), h.get("detection_id")))
+    return [r["rule_id"] for r in cur.fetchall()]
+
+
+def alert_text(h, credits=()) -> str:
+    """알림 문장 (콘솔·디스코드 공통). 이름은 docs/CONTRACTS.md 6절. credits: 걸린 외부 룰의 원작자"""
     now = f"{SEV_NAME[h['severity']]} · {ACTOR_NAME[h['actor']]} · {STAGE_NAME[h['stage']]}"
     lines = [f"{SEV_ICON.get(h['severity'], '')} [XETRA] {now}".strip(),
              f"IP {h['ip']} (사건 #{h['incident_id']})"]
@@ -500,6 +531,8 @@ def alert_text(h) -> str:
                      f"{STAGE_NAME[h['prev_stage']]}")
     if h.get("reason"):
         lines.append(f"이유: {h['reason']}")
+    if credits:
+        lines.append(f"룰 원작자: {' · '.join(credits)}")
     return "\n".join(lines)
 
 
@@ -516,9 +549,9 @@ def _send_discord(text: str) -> bool:
         return False
 
 
-def _notify(h) -> bool:
+def _notify(h, credits=()) -> bool:
     """DISCORD_WEBHOOK_URL이 있으면 디스코드, 없으면 콘솔. 디스코드로 보냈을 때만 True"""
-    text = alert_text(h)
+    text = alert_text(h, credits)
     print("[알림] " + text.replace("\n", " | "))
     if not DISCORD_WEBHOOK_URL:
         return False
@@ -544,12 +577,13 @@ def send_alerts(conn) -> int:
                 continue
             if not DISCORD_WEBHOOK_URL:
                 if h["id"] not in _printed:
-                    _notify(h)
+                    _notify(h, credits_of(_incident_rules(cur, h)) if RULE_CREDITS else ())
                     _printed.add(h["id"])
                 continue
             if sent >= ALERT_MAX_PER_RUN:
                 break
-            if not _notify(h):   # 전송 실패: alerted_at을 비워 두고 쉬었다가 다시 보냄
+            # 원작자는 보낼 때만 찾음 (외부 룰 정보가 없으면 DB도 안 봄)
+            if not _notify(h, credits_of(_incident_rules(cur, h)) if RULE_CREDITS else ()):   # 전송 실패: alerted_at을 비워 두고 쉬었다가 다시 보냄
                 _backoff = min(max(_backoff * 2, BACKOFF_MIN), BACKOFF_MAX)
                 _retry_at = time.monotonic() + _backoff
                 print(f"[알림 오류] {_backoff}초 동안 알림을 보내지 않음 (수집·탐지는 계속)")

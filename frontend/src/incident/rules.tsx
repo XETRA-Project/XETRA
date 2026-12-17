@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { getRules } from "../api";
 import type { Detection, LogRow, RuleInfo } from "../types";
 
+// 외부 룰(원작자 표기를 남겨야 하는 룰, NOTICE): 저장소 기본 라이선스(Apache-2.0)가 아닌 룰
+export const isThirdPartyRule = (r: RuleInfo) => r.license !== "Apache-2.0";
+
 // 미끼 룰인가: 시트 번호가 디코이 블록(R-090~099). 룰 정보를 아직 못 불러왔으면 탐지기 이름(decoy)으로 대신 봄
 // (R-090처럼 꼬리표가 "공격 증거"인 미끼 룰은 탐지기가 rule이라, 시트 번호가 있어야 알아봄)
 export function isBaitRule(d: Detection, rules: Map<string, RuleInfo>): boolean {
@@ -65,8 +68,10 @@ export function useTipFollow(root: React.RefObject<HTMLElement | null>) {
 }
 
 // 룰 이름. 룰 정보가 있으면 설명 + MITRE 번호를 툴팁으로, 없으면(CRS 번호 등) 이름만
+// 외부 룰은 툴팁 끝에 작성자(원작자)와 라이선스: DRL 1.1은 룰로 잡은 결과를 보여 줄 때 원작자 표기를 남기라고 정함 (NOTICE)
 export function RuleName({ title, info, tipId }: { title: string; info: RuleInfo | undefined; tipId: string }) {
-  if (!info || (!info.summary && info.mitre.length === 0)) return <span>{title}</span>;
+  const credit = info && isThirdPartyRule(info) && info.author ? `${info.author} · ${info.license}` : "";
+  if (!info || (!info.summary && info.mitre.length === 0 && !credit)) return <span>{title}</span>;
   const place = (e: React.SyntheticEvent<HTMLElement>) => placeFixedTip(e.currentTarget);
   return (
     <span className="has-tip" tabIndex={0} aria-describedby={tipId} onMouseEnter={place} onFocus={place}>
@@ -74,6 +79,7 @@ export function RuleName({ title, info, tipId }: { title: string; info: RuleInfo
       <span className="tip fixed" role="tooltip" id={tipId}>
         <em>{info.mitre.length ? `MITRE ${info.mitre.join(", ")}` : "룰 설명"}</em>
         {info.summary && <span>{info.summary}</span>}
+        {credit && <span className="credit">{credit}</span>}
       </span>
     </span>
   );

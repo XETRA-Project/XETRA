@@ -30,6 +30,7 @@ def main():
           f"drop_ips={[str(n) for n in collect_rules.drop_ips]}")
     rules = detect.load_rules()
     print(f"[worker] 탐지 룰 {len(rules)}개 (단일 {len(rules.singles)}, 상관 {len(rules.corrs)})")
+    judge.set_rule_credits(rules)   # 알림에 외부 룰 원작자를 남김 (NOTICE)
     db.apply_schema()   # 새로 더한 표(예: decoy_hits)가 기존 DB에도 생기게 (모두 IF NOT EXISTS)
     conn = db.connect()
     while True:

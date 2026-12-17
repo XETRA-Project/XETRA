@@ -163,6 +163,8 @@ export interface RuleInfo {
   status: string | null;
   sheet_id: string | null;
   correlation: boolean;
+  author: string | null;      // 룰 파일 author. 외부 룰은 "원본: … / 수정: …"
+  license: string;            // SPDX 표기. 룰 파일에 없으면 "Apache-2.0" (저장소 기본)
 }
 export interface RuleList { items: RuleInfo[]; total: number }
 

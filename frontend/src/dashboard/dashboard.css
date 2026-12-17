@@ -113,6 +113,7 @@
 .dash .tip.fixed {position: fixed; left: var(--tx, 0); top: var(--ty, 0); bottom: auto; z-index: 20; cursor: auto; font-weight: 400; text-align: left; white-space: normal;}
 .dash .tip.below::after {top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--ink);}
 .dash .tip > span {font-size: 12.5px; line-height: 1.45;}
+.dash .tip > .credit {margin-top: 4px; font-size: 12px; opacity: .8; overflow-wrap: anywhere;}   /* 외부 룰의 원작자·라이선스 (incident/rules.tsx) */
 @media (min-width: 768px) {
   .dash .track {grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 0; padding-top: 4px;}
   .dash .track::before {content: ""; position: absolute; left: 6px; right: calc(100% / var(--n, 6) - 6px); top: 32px; height: 1px; background: var(--line-2);}
