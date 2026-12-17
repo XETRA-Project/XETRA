@@ -10,13 +10,14 @@ import Logo from "./Logo";
 import { useTheme, type ThemePref } from "./theme";
 import type { Pipeline } from "./types";
 
-export type Section = "dashboard" | "incidents" | "rules" | "decoys" | "settings";
+export type Section = "dashboard" | "incidents" | "rules" | "decoys" | "users" | "settings";
 
 const NAV: { key: Section; href: string; icon: IconName; label: string }[] = [
   { key: "dashboard", href: "#/", icon: "dashboard", label: "Dashboard" },
   { key: "incidents", href: "#/incidents", icon: "list", label: "Incidents" },
   { key: "rules", href: "#/rules", icon: "rules", label: "Rules" },
   { key: "decoys", href: "#/decoys", icon: "target", label: "Decoys" },
+  { key: "users", href: "#/users", icon: "users", label: "Users" },   // 관리자와 사용자 목록 보기 권한이 있는 사용자에게만
   { key: "settings", href: "#/settings", icon: "settings", label: "Settings" },
 ];
 
@@ -141,6 +142,8 @@ function Who() {
 export default function Shell({ section, children }: { section: Section; children: ReactNode }) {
   const { data, failed } = usePipeline();
   const [rail, toggleRail] = useNavRail();
+  const { user } = useAuth();
+  const nav = NAV.filter((n) => n.key !== "users" || user.role === "admin" || user.can_view_users);
   const openCount = data?.open_incidents;
   const navLabel = rail ? "메뉴 펼치기" : "메뉴 접기";
   return (
@@ -155,7 +158,7 @@ export default function Shell({ section, children }: { section: Section; childre
         </div>
         <nav aria-label="주 메뉴">
           <ul>
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <li key={n.key}>
                 <a href={n.href} aria-current={section === n.key ? "page" : undefined}>
                   <Icon name={n.icon} size={18} /><span className="lbl">{n.label}</span>

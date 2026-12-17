@@ -119,6 +119,8 @@
   [data-nav="rail"] .who { flex-direction: column; padding-top: 12px; }
   [data-nav="rail"] .who-me, [data-nav="rail"] .who-out { position: relative; }
   [data-nav="rail"] .who-me { flex: none; width: 44px; padding: 0; justify-content: center; gap: 0; }
+  [data-nav="rail"] .who .lbl { width: max-content; max-width: 260px; }   /* 이름표 너비: 글자 길이만큼 (줄임표 규칙이 너비를 0으로 줄이지 않게) */
+  [data-nav="rail"] .who .lbl small { color: var(--muted); }
   [data-nav="rail"] .who-me:hover .lbl, [data-nav="rail"] .who-me:focus-visible .lbl,
   [data-nav="rail"] .who-out:hover .tip, [data-nav="rail"] .who-out:focus-visible .tip { opacity: 1; }
 }
