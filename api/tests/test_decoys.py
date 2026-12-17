@@ -308,7 +308,7 @@ def test_db_error_before_apply_is_503(app):
 
 
 def test_db_unreachable_is_503(app):
-    """진짜 get_conn (main.py): 연결하지 못하면 500이 아니라 503"""
+    """진짜 get_conn (dbconn.py, main.py 가 그대로 내보냄): 연결하지 못하면 500이 아니라 503"""
     import ast
 
     class OperationalError(Exception):
@@ -316,11 +316,11 @@ def test_db_unreachable_is_503(app):
 
     def connect(*a, **kw):
         raise OperationalError("connection refused")
-    with open(os.path.join(ROOT, "api", "main.py"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "api", "dbconn.py"), encoding="utf-8") as f:
         fn = next(n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "get_conn")
     ns = {"psycopg": types.SimpleNamespace(connect=connect, OperationalError=OperationalError), "DATABASE_URL": "",
           "dict_row": None, "sys": sys, "HTTPException": D.HTTPException}
-    exec(compile(ast.Module([fn], []), "main.py", "exec"), ns)
+    exec(compile(ast.Module([fn], []), "dbconn.py", "exec"), ns)
     api = FastAPI()
     api.include_router(D.router)
     api.dependency_overrides[fake_main.get_conn] = ns["get_conn"]

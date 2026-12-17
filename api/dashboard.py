@@ -13,6 +13,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from dbconn import get_conn   # 로그인 확인(auth.guard)과 같은 연결을 씀
+
 router = APIRouter()
 
 Range = Literal["15m", "1h", "24h", "7d"]
@@ -26,10 +28,6 @@ SEV_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 GRADE_RANK_SQL = "CASE d.grade WHEN 'strong' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END"
 
 
-def _get_conn():
-    # main.py 의 get_conn 을 쓰되, 순환 import 를 피하려고 여기서 불러옴
-    from main import get_conn
-    yield from get_conn()
 
 
 def _pipeline(cur) -> dict:
@@ -45,12 +43,12 @@ def _pipeline(cur) -> dict:
 
 
 @router.get("/api/pipeline")
-def pipeline(conn=Depends(_get_conn)):
+def pipeline(conn=Depends(get_conn)):
     return _pipeline(conn.cursor())
 
 
 @router.get("/api/dashboard")
-def dashboard(rng: Range = Query("1h", alias="range"), conn=Depends(_get_conn)):
+def dashboard(rng: Range = Query("1h", alias="range"), conn=Depends(get_conn)):
     length, bucket = RANGES[rng]   # 이름이 range 이면 파이썬 내장 range() 를 가려서 rng 로 받음
     n = length // bucket
     cur = conn.cursor()
@@ -162,7 +160,7 @@ def dashboard(rng: Range = Query("1h", alias="range"), conn=Depends(_get_conn)):
 
 @router.get("/api/incidents/{incident_id}/storyline")
 def storyline(incident_id: int, limit: int = Query(5, ge=1, le=100), verdicts: int = Query(2, ge=0, le=100),
-              conn=Depends(_get_conn)):
+              conn=Depends(get_conn)):
     cur = conn.cursor()
     cur.execute("SELECT 1 FROM incidents WHERE id = %s", (incident_id,))
     if not cur.fetchone():
@@ -220,7 +218,7 @@ def storyline(incident_id: int, limit: int = Query(5, ge=1, le=100), verdicts: i
 
 @router.get("/api/incidents/{incident_id}/hits")
 def hits(incident_id: int, kind: str = Query(..., max_length=100), title: str = Query(..., max_length=300),
-         limit: int = Query(20, ge=1, le=200), conn=Depends(_get_conn)):
+         limit: int = Query(20, ge=1, le=200), conn=Depends(get_conn)):
     """근거 묶음(kind + title) 하나의 근거와, 근거가 가리키는 로그 줄의 요청 정보. 시각 순"""
     cur = conn.cursor()
     cur.execute("SELECT 1 FROM incidents WHERE id = %s", (incident_id,))
