@@ -1,0 +1,69 @@
+XETRA
+Copyright 2026 XETRA Project
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE),
+except for the third-party material listed below, which keeps its own license.
+
+
+Detection rules in rules/sigma/
+-------------------------------
+
+Rule documents in rules/sigma/R-*.yml that are based on third-party rules
+carry:
+
+  - an `author` field in the form
+    "원본: <original authors> / 수정: <XETRA author>"
+    ("원본" = original authors, "수정" = modified by),
+  - a `license` field with an SPDX license expression,
+  - `references` links to the original rules, and
+  - a `description` that names the original rule and describes the changes
+    ("원본: ... / 바꾼 점: ...").
+
+Rule documents without a `license` field are original XETRA work under the
+Apache License, Version 2.0. The API (GET /api/rules), the incident screen and
+the Discord alerts show the `author` of third-party rules.
+
+1. MalwareMustDie ARTEX detection set
+   License: Detection Rule License (DRL) 1.1
+   Copyright (c) 2026 MalwareMustDie.org (@unixfreaxjp)
+   Attribution: malwaremustdie.org - @unixfreaxjp
+   https://github.com/unixfreaxjp/malwaremustdie/tree/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara
+   License text: rules/sigma/licenses/DRL-1.1.md
+
+2. SigmaHQ rules
+   License: Detection Rule License (DRL) 1.1
+   https://github.com/SigmaHQ/sigma
+   Rules used: web_sql_injection_in_access_logs, web_source_code_enumeration,
+   web_ssti_in_access_logs, web_susp_useragents, web_xss_in_access_logs,
+   web_path_traversal_exploitation_attempt
+   The original authors are kept in the `author` field of each rule document.
+   License text: rules/sigma/licenses/DRL-1.1.md
+
+3. Elastic detection rules
+   License: Elastic License 2.0
+   Detection Rules
+   Copyright 2021 Elasticsearch B.V.
+   https://github.com/elastic/detection-rules
+   Rule documents whose `license` includes Elastic-2.0 contain patterns and
+   logic modified from Elastic detection rules. Each document states the
+   changes in its `description`. Under the Elastic License 2.0 these parts
+   may not be provided to third parties as a hosted or managed service.
+   License text: rules/sigma/licenses/Elastic-2.0.txt
+
+4. ThreatDefence agentic attack indicators
+   License: MIT License
+   Copyright (c) 2026 ThreatDefence Pty Ltd and contributors
+   https://github.com/ThreatDefence/agentic-attack-detections
+   Some callback domains, file paths, markers and User-Agent strings in
+   R-058, R-059, R-070 and R-071 come from these published indicators.
+   License text: rules/sigma/licenses/MIT-ThreatDefence.txt
+
+
+Referenced only
+---------------
+
+The thresholds of R-030 (xetra_r030_sqli_burst), R-052 (xetra_r052_login_fail,
+xetra_r052_login_bruteforce) and R-081 (xetra_r081_error, xetra_r081_error_burst)
+were chosen with reference to Wazuh web rules 31151, 31152, 31315 and 31316
+(https://github.com/wazuh/wazuh). Only numeric thresholds were used; no Wazuh
+rule text was copied.
