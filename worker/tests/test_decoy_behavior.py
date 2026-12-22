@@ -133,7 +133,7 @@ def test_other_bait_place_still_counts_as_retry(rules):
 
 # ---- R-095 거부 뒤 머리글 위조: 5초 (2026-12-10 10분 → 5초. 숫자는 테스트베드 실측, docs/DECOY_VALIDATION.md 2026-12-10)
 
-NOTICE = "/internal/staff-a462/announcements"
+NOTICE = "/internal/ops/announcements"
 
 
 def notice(t, status, role="", ip=AI_IP, event="path_hit", bait_id="ops-1"):

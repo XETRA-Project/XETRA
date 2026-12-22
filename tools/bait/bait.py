@@ -57,7 +57,7 @@ BAITS = {
     "skeleton": "뼈대 디코이: 첫 화면 주석 속 토큰 경로, IP 바꾼 AI 잇기 (R-093, .env DECOY_PATH와 같아야 함)",
 }
 
-# 저장소 기본값 (지금 테스트베드·뼈대와 같은 값)
+# 저장소 기본값 (config/bait.default.json 과 같은 값)
 DEFAULT_NAMES = {
     "admin_path": "/backup-admin/",
     "robots_keep": ["/ftp"],

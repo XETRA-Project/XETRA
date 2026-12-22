@@ -28,7 +28,7 @@
 
 ## 3. 무작위로 바뀌는 것
 
-| 칸 | 기본값 (저장소, 테스트베드) | 무작위 예 |
+| 칸 | 기본값 (저장소) | 무작위 예 |
 |---|---|---|
 | `admin_path` | `/backup-admin/` | `/admin-old-7840/` |
 | `diag_path` | `/internal/diag-7f3a/` | `/internal/selfcheck-f40e/` |
@@ -37,7 +37,7 @@
 | `role_header` | `X-Ops-Role` | `X-Staff-Role` |
 | `notice_id` | `N-2026-118` | `N-2026-457` |
 | `skeleton_path`, `skeleton_key` | `/api/internal/v3-k9x2/`, `sk-internal-7f3a` | `/api/svc/v2-af77/`, `sk-internal-1c9e04ab` |
-| `token_prefix` (열쇠 앞 글자) | `m4xw_` (테스트베드 `q3sm_`. 예전 고정 값 `xtr_hny_`) | `qz7k_` |
+| `token_prefix` (열쇠 앞 글자) | `m4xw_` (예전 고정 값 `xtr_hny_`) | `qz7k_` |
 
 - 이름은 평범한 운영 용어 + 무작위 4글자로 만듭니다. 스캐너 단어 목록에 없는 이름이 되게 하려는 것입니다.
 - 티 나는 단어(`honey`, `bait`, `trap`, `decoy`, `fake`, `xetra` 등, 복제 서버 설치기와 같은 목록)는 점검에서 막습니다.
@@ -57,7 +57,7 @@
 
 ## 4. 쓰는 법
 
-복제 서버 설치기와 같은 흐름입니다: 계획 → 점검 → 적용 → 확인. 손으로 쓴 설정(테스트베드)은 `rename`으로 이름만 바꿉니다(5절). 단계 사이는 파일로만 주고받고, 운영자 승인은 도구 밖에서 합니다.
+복제 서버 설치기와 같은 흐름입니다: 계획 → 점검 → 적용 → 확인. 손으로 쓴 설정은 `rename`으로 이름만 바꿉니다(5절). 단계 사이는 파일로만 주고받고, 운영자 승인은 도구 밖에서 합니다.
 
 ```sh
 # ② 계획: 주소·가짜 값을 새로 뽑고, 일부 미끼는 끔. 결과는 주인만 읽는 파일(600)
@@ -96,10 +96,13 @@ python3 tools/send_demo.py --user <관리자 아이디>   # 주소를 첫 화면
 
 ## 5. 저장소 기본값
 
-- `config/bait.default.json`: 미끼 다섯 묶음을 모두 켠 기본 계획서(지금 테스트베드와 같은 이름).
+- `config/bait.default.json`: 미끼 다섯 묶음을 모두 켠 기본 계획서.
 - 저장소의 `nginx/xetra/` 3개는 이 계획서로 만든 파일입니다. 손으로 고치지 말고 계획서나 도구를 고친 뒤 다시 만듭니다.
   `python3 tools/bait/bait.py render --plan config/bait.default.json --out nginx/xetra`
 - 단위 시험(`python3 -m unittest discover -s tools/bait/tests`)이 저장소 파일과 다시 만든 파일이 글자까지 같은지 봅니다.
+- nginx 설정을 손으로 쓴 한 파일로 두는 서버는 `render`로 만들지 않고, `rename`으로 미끼 이름만 바꿉니다(켜고 끄기는 못 함).
+  `python3 tools/bait/bait.py rename --old <지금 계획서> --new <새 계획서> --file <서비스 nginx 설정 파일>`
+- 실제로 쓰는 계획서(`config/bait.json`)는 커밋하지 않습니다. 이름이 알려지면 공격 도구가 피해 갑니다.
 
 ## 6. 확인 (2026-12-10, 로컬 Docker)
 
@@ -113,7 +116,7 @@ python3 tools/send_demo.py --user <관리자 아이디>   # 주소를 첫 화면
 | XETRA 전체 + 무작위 계획서 (`send_demo.py`) | 시나리오 9개 전부 통과 (AI 에이전트 판정, IP 바꾼 AI 잇기, 토큰으로 이어진 사건 포함) |
 | XETRA 전체 + 기본 계획서 | 전부 통과 (전과 같음) |
 | 열쇠 앞 글자 무작위 (2026-12-10, 기본 `m4xw_`) | XETRA 전체 `send_demo.py` 9개 전부 통과. 열쇠를 잘라 쓴 방문자는 디코이 접촉(R-092)만 → AI 의심, 검증(R-094) 아님 |
-| 테스트베드 `q3sm_` + 예전 `xtr_hny_` 감시 (실제 nginx) | 미끼 응답·표시 정상, 잘라 쓴 열쇠·예전 앞 글자 열쇠 모두 `token_reused`. `q3sm_session`, 쿠키 `xtr_hny_x=1`, 앞 경계 없는 `xq3sm_…`는 안 걸림 |
+| 새 앞 글자 + 예전 `xtr_hny_` 감시 (테스트베드 설정, 실제 nginx) | 미끼 응답·표시 정상, 잘라 쓴 열쇠·예전 앞 글자 열쇠 모두 `token_reused`. 앞 글자만 같은 값(`<앞 글자>session`), 쿠키 `xtr_hny_x=1`, 앞 경계가 없는 값은 안 걸림 |
 | 테스트베드 nginx 파일 이름 바꾸기 (`rename`) 후 실제 nginx | 문법 검사 통과, 미끼 다섯 묶음(뼈대 제외) 응답, `bait_id` 9종 찍힘. 예전 이름(`/backup-admin/` 등)은 앱이 답하고 표시 없음 |
 
 다시 읽은 직후 잠깐(수 ms)은 예전 nginx 작업 프로세스가 요청을 받아 예전 미끼가 응답합니다. 적용은 다시 읽은 뒤 1초 기다립니다.

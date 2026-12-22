@@ -76,7 +76,7 @@ docker compose up -d --build
 - [docs/CONTRACTS.md](docs/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
 - [docs/SKELETON.md](docs/SKELETON.md) 뼈대 범위, 완료 기준, 구현하면서 확인할 것
 - [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드(상황판) 화면 구성, API 응답 형식, 목업 모드
-- [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버에 붙이는 설치 순서, 설정 항목, 테스트베드 기록, 설치 파일 계획
+- [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버에 붙이는 설치 순서, 설정 항목, 서버 운영, 설치 파일 계획
 - [docs/SHADOW.md](docs/SHADOW.md) 복제 서버(선택 기능): 가짜 열쇠 든 요청만 격리된 복제 서버로. 설치기 `python3 shadow/installer.py` (조사·계획·점검·적용·확인·지우기)
 - [docs/research/modsecurity.md](docs/research/modsecurity.md), [docs/research/suricata.md](docs/research/suricata.md) ModSecurity·Suricata 조사 기록 (2026-11-25, 뼈대 단계 nginx 설정 기준. 두 탐지기 연동은 보류)
 - [docs/PROMPTS.md](docs/PROMPTS.md) Claude Code 단계별 요청문

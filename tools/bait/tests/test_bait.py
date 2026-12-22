@@ -323,19 +323,15 @@ class Rename(unittest.TestCase):
         for name, text in B.render(old).items():
             self.assertEqual(flat(B.rename_text(text, pairs)), flat(B.render(new)[name]), name)
 
-    def test_testbed_copy_uses_testbed_plan_and_renames_cleanly(self):
-        # 테스트베드 사본(nginx/testbed/default.conf)은 config/bait.testbed.json 이름을 씀 (뼈대 디코이는 없음)
-        tb = B.load(os.path.join(ROOT, "config", "bait.testbed.json"))
-        self.assertEqual(errors(B.check_plan(tb)), [])
-        with open(os.path.join(ROOT, "nginx", "testbed", "default.conf"), encoding="utf-8") as f:
-            text = f.read()
-        n = tb["names"]
-        for k in ("admin_path", "diag_path", "ops_path", "pkg_path"):
-            self.assertIn(B.area(n[k]) + "(/|$)", text, k)
-        for x in (n["config_path"], n["role_header"], n["notice_id"]):
-            self.assertIn(x, text)
-        new = B.make_plan(base=tb, random=True)
-        pairs = B.rename_pairs(tb, new)
+    def test_rename_leaves_no_old_names(self):
+        # 손으로 한 파일에 모아 쓴 설정(뼈대 디코이 없음)도 이름을 바꾸면 예전 이름이 남지 않아야 함
+        old = B.make_plan(random=True)
+        old["on"]["skeleton"] = False
+        text = "\n".join(B.render(old).values())
+        for k in ("admin_path", "diag_path", "ops_path", "pkg_path", "config_path"):
+            self.assertIn(B.area(old["names"][k]).rstrip("/"), text, k)
+        new = B.make_plan(base=old, random=True)
+        pairs = B.rename_pairs(old, new)
         rest = B.rename_text(text, pairs)
         for _, y in pairs:
             rest = rest.replace(y, "")                   # 새 이름이 예전 이름을 품을 수 있음 (/internal/ops-1a2b)

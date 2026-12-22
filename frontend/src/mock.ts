@@ -289,12 +289,12 @@ export function mockIncidentDetail(id: number): IncidentDetail {
     const decoy = false;   // 실제 API와 같게: logs.decoy는 뼈대 디코이(R-093) 주소에서만 참. "디코이 접근" 표시는 화면이 걸린 근거의 룰로 정함 (incident/rules.tsx)
     const reused = g.matched?.field === "used_bait_token" || g.kind === "decoy_verified";
     const requestId = hex32(id * 1000 + k);
-    // 원본(raw)은 테스트베드 nginx 로그 모양 (docs/필드_이름표.md, nginx/testbed/default.conf): ip = 접속자, peer_ip = 앞단 프록시 주소
+    // 원본(raw)은 CloudFront 뒤 nginx 로그 모양 (docs/필드_이름표.md): ip = 접속자, peer_ip = 앞단 프록시 주소
     // 미끼 칸은 docs/CONTRACTS.md 3절 표의 값
     const raw = {
       target: "juice-shop", run_id: "", method, path, query: query ?? "", status,
       time_unix_s: Number(((Date.now() - m * MIN) / 1000).toFixed(3)), response_time: 0.012, request_id: requestId, host: "shop.example.com",
-      user_agent: ua, referer: "", peer_ip: "172.19.0.1", ip: s.ip, forwarded_ip: "", request_bytes: 412, response_size: status >= 400 ? 164 : 1835,
+      user_agent: ua, referer: "", peer_ip: "172.18.0.1", ip: s.ip, forwarded_ip: "", request_bytes: 412, response_size: status >= 400 ? 164 : 1835,
       token_header: "", token_unsigned: "", body: "", used_bait_token: reused ? 1 : 0, decoy: 0,
       ...baitOf(reused, status, path),
       bait_token: reused ? `xtr_hny_${hex32(id)}` : "",
