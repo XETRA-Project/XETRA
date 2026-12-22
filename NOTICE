@@ -59,6 +59,23 @@ the Discord alerts show the `author` of third-party rules.
    License text: rules/sigma/licenses/MIT-ThreatDefence.txt
 
 
+Quoted in docs/research/
+------------------------
+
+The research notes quote short excerpts of the following projects. The commits
+and files are listed in the references section of each note. These excerpts are
+not used by XETRA itself.
+
+  - OWASP CRS and its Docker image (Apache License 2.0)
+    https://github.com/coreruleset/coreruleset
+    https://github.com/coreruleset/modsecurity-crs-docker
+  - Suricata, comments and field names in suricata.yaml.in and --help text
+    (GPL-2.0)
+    https://github.com/OISF/suricata
+  - docker-suricata, README example (MIT License)
+    https://github.com/jasonish/docker-suricata
+
+
 Referenced only
 ---------------
 
