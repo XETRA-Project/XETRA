@@ -1,4 +1,4 @@
-# API + 빌드한 상황판 화면을 한 이미지로 (docker-compose.attach.yml). 빌드 위치는 저장소 루트
+# API + 빌드한 대시보드 화면을 한 이미지로 (docker-compose.attach.yml). 빌드 위치는 저장소 루트
 #   docker build -f api/Dockerfile.web .
 FROM node:20-alpine AS web
 WORKDIR /web

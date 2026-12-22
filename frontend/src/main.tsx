@@ -14,7 +14,7 @@ import "./theme.css";
 import "./shell.css";
 import "./styles.css";
 
-// 주소: #/ (상황판), #/incidents (사건 목록), #/incidents/12 (사건 상세), #/rules, #/decoys (미끼 현황), #/decoys/settings (미끼 설정), #/users (사용자), #/settings
+// 주소: #/ (대시보드), #/incidents (사건 목록), #/incidents/12 (사건 상세), #/rules, #/decoys (미끼 현황), #/decoys/settings (미끼 설정), #/users (사용자), #/settings
 function useHash() {
   const [h, setH] = useState(location.hash || "#/");
   useEffect(() => {

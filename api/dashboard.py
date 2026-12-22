@@ -1,7 +1,7 @@
-"""대시보드(상황판) API. 형식과 계산 방법은 docs/DASHBOARD.md 3절
+"""대시보드 API. 형식과 계산 방법은 docs/DASHBOARD.md 3절
 
     GET /api/dashboard?range=15m|1h|24h|7d
-    GET /api/incidents/{id}/storyline?limit=5&verdicts=2   상황판은 기본값, 사건 페이지는 전부
+    GET /api/incidents/{id}/storyline?limit=5&verdicts=2   대시보드는 기본값, 사건 페이지는 전부
     GET /api/incidents/{id}/hits?kind=&title=&limit=20      사건 페이지에서 근거 묶음을 펼칠 때
     GET /api/pipeline                       왼쪽 메뉴의 처리 상태 (가벼움)
 

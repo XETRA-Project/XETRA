@@ -1,4 +1,4 @@
-/* 사건 페이지 (docs/DASHBOARD.md 5절). 상황판 스타일(.dash) 위에 이 페이지 것만 더함. 시안: design-examples/incident-c.html */
+/* 사건 페이지 (docs/DASHBOARD.md 5절). 대시보드 스타일(.dash) 위에 이 페이지 것만 더함. 시안: design-examples/incident-c.html */
 .inc .page-head {display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;}
 .inc .back {display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 14px 0 8px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 13.5px; font-weight: 500; color: var(--muted); text-decoration: none; transition: background-color .2s ease-out, color .2s ease-out;}
 .inc .back:hover {color: var(--ink); background: var(--fill);}

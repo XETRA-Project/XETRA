@@ -53,7 +53,7 @@ export interface EvidenceStep {
   detector: string;
   detail: Matched | null;
   linked_ip: string | null;
-  // 사건 페이지용 (상황판은 안 씀)
+  // 사건 페이지용 (대시보드는 안 씀)
   matched?: Matched | null;
   rule_ids?: string[];
   detectors?: string[];
@@ -61,7 +61,7 @@ export interface EvidenceStep {
 
 export interface VerdictStep {
   type: "verdict"; time: string; actor: Actor; stage: Stage; severity: Severity;
-  // 사건 페이지용 (상황판은 안 씀)
+  // 사건 페이지용 (대시보드는 안 씀)
   id?: number;
   prev_actor?: Actor | null;
   prev_stage?: Stage | null;

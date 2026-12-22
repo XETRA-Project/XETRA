@@ -4,7 +4,6 @@
 logs
 design-examples
 design-examples.zip
-reference
 **/node_modules
 **/dist
 **/__pycache__

@@ -1,4 +1,4 @@
-"""상황판 관리자 계정 명령 (docs/DASHBOARD.md 5-4절). web(로컬 시연은 api) 컨테이너 안에서 실행
+"""대시보드 관리자 계정 명령 (docs/DASHBOARD.md 5-4절). web(로컬 시연은 api) 컨테이너 안에서 실행
 
     python users_cli.py admin <아이디> [--name 표시이름]   관리자를 만들거나 비밀번호를 다시 정함 (잠금·사용 중지도 풂)
     python users_cli.py list                               계정 목록
@@ -93,7 +93,7 @@ def cmd_delete(cur, a) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="상황판 관리자 계정 (docs/DASHBOARD.md 5-4절)")
+    ap = argparse.ArgumentParser(description="대시보드 관리자 계정 (docs/DASHBOARD.md 5-4절)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("admin", help="관리자를 만들거나 비밀번호를 다시 정함")
     a.add_argument("username")

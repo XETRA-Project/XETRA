@@ -2,11 +2,29 @@
 
 AI 공격 우선 대응 시스템. 읽기 유도형 디코이와 흐름 판정으로 AI 침투 도구와 일반 스캐너를 구분한다.
 
-> 지금은 뼈대 단계입니다. 범위와 완료 기준은 [docs/SKELETON.md](docs/SKELETON.md), 진행 순서는 [docs/PROMPTS.md](docs/PROMPTS.md).
+![XETRA 대시보드: 열린 AI 사건 수, 근거 추이, 사건 스토리라인, 열린 사건](docs/images/dashboard.png)
+
+대시보드는 AI 사건을 자동화 도구와 나눠 보여 주고, 급한 사건부터 정렬합니다. (이 문서의 화면은 모두 시연용 가짜 데이터입니다)
 
 ```
 nginx 로그 파일 → worker(수집 → 정규화 → 탐지 → 판정, 1초마다) → PostgreSQL → api(FastAPI) → frontend(React)
 ```
+
+## 화면
+
+### 사건 상세: 왜 AI로 판정했는지
+
+한 IP의 판정이 자동화 도구 → AI 의심 → AI 에이전트로 바뀐 과정과 그 이유를 보여 줍니다.
+
+![사건 상세: 판정 이유와 4단계로 바뀐 판정](docs/images/incident.png)
+
+### 디코이: 어디까지 따라왔는지
+
+디코이마다 주소에 들어온 IP, 토큰을 받아 간 IP, 그 토큰을 다시 쓴 IP를 단계별로 셉니다.
+
+![디코이 현황: 디코이 4종의 단계별 IP 수](docs/images/decoys.png)
+
+[실행](#실행)한 뒤 http://localhost:5173/?mock#/ 를 열면 같은 가짜 데이터로 화면을 직접 볼 수 있습니다.
 
 ## 준비물
 
@@ -27,11 +45,11 @@ python tools/send_demo.py --user admin                    # 비밀번호를 물�
 
 화면과 API는 로그인해야 씁니다(관리자·일반 사용자, [docs/DASHBOARD.md](docs/DASHBOARD.md) 5-4절). 관리자는 위 명령으로만 만들고, 일반 사용자는 관리자가 화면의 Users에서 만듭니다.
 `send_demo.py`는 정상 사용자, 스캐너, AI(디코이를 따라감), IP를 바꾼 AI 요청을 보내고 API에 로그인해 결과를 확인합니다.
-끝에 **"결과: 전부 통과"**가 나오면 뼈대가 끝까지 동작하는 것입니다. 보내기만 하려면 `--no-check`(로그인 필요 없음). 아이디·비밀번호는 환경 변수 `XETRA_USER`·`XETRA_PASSWORD`로도 줄 수 있습니다.
+끝에 **"결과: 전부 통과"**가 나오면 수집부터 화면까지 끝까지 동작하는 것입니다. 보내기만 하려면 `--no-check`(로그인 필요 없음). 아이디·비밀번호는 환경 변수 `XETRA_USER`·`XETRA_PASSWORD`로도 줄 수 있습니다.
 
 | 주소 | 내용 |
 |---|---|
-| http://localhost:5173 | 화면: 로그인 뒤 상황판, 사건 목록·상세, 디코이, Users |
+| http://localhost:5173 | 화면: 로그인 뒤 대시보드, 사건 목록·상세, 디코이, Users |
 | http://localhost:5173/?mock#/ | 시연용 목업 모드 (API·DB 없이 가짜 데이터로 화면 표시, 로그인 없이 관리자로 보임) |
 | http://localhost:8000/api/incidents | 사건 API (로그인 쿠키 필요) |
 | http://localhost:8080 | 대상 앱 (Juice Shop, nginx 경유. 이 요청이 로그에 남음) |
@@ -57,9 +75,9 @@ docker compose up -d --build
 
 ## 알아 둘 것
 
-- **상황판**은 5초마다 새로고침합니다(갱신 멈춤 단추로 멈춤). 화면 구성과 API 형식은 [docs/DASHBOARD.md](docs/DASHBOARD.md).
+- **대시보드**는 5초마다 새로고침합니다(갱신 멈춤 단추로 멈춤). 화면 구성과 API 형식은 [docs/DASHBOARD.md](docs/DASHBOARD.md).
 - **목업 모드**: 주소 끝에 `?mock`을 붙이면 서버를 부르지 않고 `frontend/src/mock.ts`의 가짜 데이터로 화면을 보여줍니다. 모든 화면 위에 "목업 데이터" 줄이 나오며, 그 줄에서 끌 수 있습니다. 발표장 네트워크가 불안할 때 씁니다.
-- **사건 상세 화면은 자동 새로고침하지 않습니다**(뼈대 때 화면, 사건 페이지를 새로 만들 예정). 새 근거를 보려면 목록으로 돌아갔다 오거나 브라우저를 새로고침합니다.
+- **사건 상세 화면**도 5초마다 새로고침합니다. 닫힌 사건(10분 동안 새 근거가 없는 사건)은 새로고침하지 않습니다.
 - **Git Bash에서 curl로 시험할 때 경로 변환에 주의합니다.** Git Bash는 `/`로 시작하는 인자를 Windows 경로로 바꿉니다. 예: UA의 `</script>`가 `<C:/Program Files/Git/script>`로 바뀌어 로그에 남음. 공격 문자열을 그대로 보내려면 앞에 `MSYS_NO_PATHCONV=1`을 붙입니다.
   ```
   MSYS_NO_PATHCONV=1 curl -H 'X-Forwarded-For: 10.0.0.66' -A 'sqlmap/1.8 <script>alert(1)</script>' http://localhost:8080/
@@ -74,12 +92,10 @@ docker compose up -d --build
 ## 문서
 
 - [docs/CONTRACTS.md](docs/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
-- [docs/SKELETON.md](docs/SKELETON.md) 뼈대 범위, 완료 기준, 구현하면서 확인할 것
-- [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드(상황판) 화면 구성, API 응답 형식, 목업 모드
+- [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드 화면 구성, API 응답 형식, 목업 모드
 - [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버에 붙이는 설치 순서, 설정 항목, 서버 운영, 설치 파일 계획
 - [docs/SHADOW.md](docs/SHADOW.md) 복제 서버(선택 기능): 가짜 열쇠 든 요청만 격리된 복제 서버로. 설치기 `python3 shadow/installer.py` (조사·계획·점검·적용·확인·지우기)
 - [docs/research/modsecurity.md](docs/research/modsecurity.md), [docs/research/suricata.md](docs/research/suricata.md) ModSecurity·Suricata 조사 기록 (2026-11-25, 뼈대 단계 nginx 설정 기준. 두 탐지기 연동은 보류)
-- [docs/PROMPTS.md](docs/PROMPTS.md) Claude Code 단계별 요청문
 - [db/schema.sql](db/schema.sql) DB 구조
 - [rules/sigma/README.md](rules/sigma/README.md) 탐지 룰과 출처
 
@@ -170,8 +186,8 @@ dev/이름  ──PR(리뷰 1명)──▶  test  ──send_demo.py 전부 통�
 1. 각자 `dev/이름` 브랜치에서 작업하고 `test`로 PR을 올립니다. 리뷰 1명 후 합칩니다.
 2. `test`에서 초기화 후 `python tools/send_demo.py`를 돌려 **"결과: 전부 통과"**가 나오면 `test` → `main` PR을 올립니다.
 3. `main`에 직접 올리지 않습니다. `main`은 언제나 `docker compose up`으로 돌아가고 `send_demo.py`를 통과합니다.
-
-뼈대는 예외로 `skeleton` 브랜치에서 만들어 `test`로 PR을 올립니다.
+4. 평소에는 `dev/이름` 하나를 쓰고, 동시에 진행하는 작업이 있을 때만 `dev/이름-작업`을 따로 만듭니다. 합친 `dev/` 브랜치는 지우고, 다음 작업은 최신 `test`에서 다시 만듭니다.
+5. 커밋이 1개인 PR은 스쿼시로, 커밋이 여러 개인 PR과 `test` → `main`은 병합 커밋으로 합칩니다.
 
 ## 규칙
 
