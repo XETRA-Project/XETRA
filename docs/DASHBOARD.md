@@ -165,7 +165,9 @@
 {"total": 77, "items": [
   {"rule_id": "xetra_r033_union_select", "title": "UNION SELECT 주입 시도", "summary": "UNION SELECT로 다른 테이블 값을 빼내려는 시도.",
    "mitre": ["T1190"], "falsepositives": ["없음에 가까움"], "references": ["https://github.com/SigmaHQ/…"],
-   "level": "high", "signal": "공격 증거", "status": "test", "sheet_id": "R-033", "correlation": false}
+   "level": "high", "signal": "공격 증거", "status": "test", "sheet_id": "R-033", "correlation": false,
+   "author": "원본: Saw Win Naung, Nasreddine Bencherchali (Nextron Systems), Thurein Oo (Yoma Bank); Elastic / 수정: 클로드",
+   "license": "DRL-1.1 AND Elastic-2.0"}
 ]}
 ```
 
@@ -173,6 +175,8 @@
 - `rule_id`는 Sigma `name`(= `detections.rule_id`). 파일에 없는 룰(ModSecurity CRS 번호 등)은 목록에 없고, 화면은 설명 없이 이름만 보여줍니다.
 - `summary`: `description`에서 출처 앞 부분만. "원본: …"과 "직접 작성 / 근거: …" 부분은 뺍니다.
 - `mitre`: `tags`의 `attack.t####`(하위 기법 `.###` 포함)를 대문자로. 전술 태그(`attack.initial_access` 등)는 넣지 않습니다.
+- `author`: 룰 파일의 `author` 그대로(없으면 `null`). 외부 룰을 가져와 고친 문서는 `원본: <원작자> / 수정: <XETRA 작성자>` 모양입니다(docs/XETRA_룰_작성_규칙.md). (2026-12-17 추가)
+- `license`: 룰 파일의 `license`(SPDX 표기, 예: `DRL-1.1`, `Elastic-2.0`, `DRL-1.1 AND MIT`). 없으면 저장소 기본 `Apache-2.0`. 화면은 이 값이 `Apache-2.0`이 아닌 외부 룰에 원작자를 보여 줍니다. DRL 1.1이 탐지 결과를 보여 줄 때 원작자 표기를 남기라고 정하기 때문입니다(NOTICE). (2026-12-17 추가)
 - 순서: 시트 번호(`xetra.sheet_id`) → `rule_id`.
 
 ### `GET /api/pipeline`
@@ -241,7 +245,7 @@
 | 2 | 대응 상태 | 요약 옆(좁은 화면에서는 아래). 상태 네 가지 단추와 메모. 단추를 누르면 메모와 함께 저장(`PATCH /api/incidents/{id}`). 사건 상태·메모 권한(`can_edit_incidents`, 5-4절)이 없으면 단추와 메모가 잠김 |
 | 3 | 사건 스토리라인 | 아래 "판정 단계별 묶음" |
 | 4 | 대상 | 공격받은 지점과 디코이 경로(일부러 놓아 둔 가짜 주소. 공격받은 지점이 아님)를 나눠 보여줌. 디코이 경로는 `targets` 중 API의 `decoy_paths`(3절 "기존 API에 더하는 것")에 든 경로와 뼈대 디코이 주소(`DECOY_PATH`로 시작하는 경로). 공격받은 지점이 많으면 앞의 일부만 보이고 "더 보기". 디코이 경로 수는 `decoy_path_count`이고, 그보다 적게 보이면 "+N곳 더 보기"로 `/api/incidents/{id}/decoy-paths`를 500곳씩 받아 전부 보여 줌(주소마다 두드린 횟수) |
-| 5 | 원본 요청 로그 | 근거가 가리키는 로그 줄 원본(룰에 걸린 요청만). 제목 옆 설명은 "룰에 걸린 요청만 · 원본 N줄 · 최근 순 · 강조는 룰에 걸린 칸", 아래에 "여러 요청을 모아 판단하는 룰은 기준을 넘긴 마지막 요청만 보여 줍니다." 한 줄(상관 룰의 근거는 기준을 넘긴 마지막 요청 하나만 가리키므로 사건의 공격 요청 전부가 아님). 최근 것부터 200줄까지("원본 N줄 중 최근 200줄", N은 `logs_total`). 줄마다 "걸린 근거"(그 줄을 가리키는 근거의 제목. 이미 받은 `detections`에서 `log_id`로 찾고, 못 찾으면 빈칸)와 "원본 보기"(raw JSON). 걸린 근거의 룰 이름에 마우스를 대거나 Tab·터치로 고르면 룰 설명과 MITRE 번호가 툴팁으로 나옴(`/api/rules`, 상황판 스토리라인 툴팁과 같은 모양, 카드 밖으로 안 나감). 룰 정보가 없으면 이름만. 걸린 칸은 강조(아래 "걸린 값 강조"). 요청 옆 미끼 표시는 그 줄에 걸린 근거의 룰로 정함: 미끼 룰(시트 번호 R-090~099, 룰 정보를 못 불러왔으면 탐지기가 `decoy`인 근거)이 걸린 줄에 "디코이 접근"(미끼 주소로 온 요청). 그중 가짜 열쇠를 넣어 보낸 요청(`matched.field`가 `used_bait_token`이거나 원본의 `used_bait_token`이 1)은 "미끼 토큰 사용"으로 표시하고, 주소가 진짜 API일 수 있으므로 "디코이 접근"은 주소로 걸린 미끼 근거(`matched.field`가 `path` 또는 `decoy`)가 있을 때만 함께 표시. `logs.decoy`(뼈대 디코이 R-093)가 참이면 근거가 없어도 "디코이 접근". 2026-12-16 폐기한 R-099의 지난 근거(`matched.field`가 `assess_client`, DB에 남음)는 미끼 주소로 온 요청이 아니므로 "디코이 접근"을 정할 때 뺌 |
+| 5 | 원본 요청 로그 | 근거가 가리키는 로그 줄 원본(룰에 걸린 요청만). 제목 옆 설명은 "룰에 걸린 요청만 · 원본 N줄 · 최근 순 · 강조는 룰에 걸린 칸", 아래에 "여러 요청을 모아 판단하는 룰은 기준을 넘긴 마지막 요청만 보여 줍니다." 한 줄(상관 룰의 근거는 기준을 넘긴 마지막 요청 하나만 가리키므로 사건의 공격 요청 전부가 아님). 최근 것부터 200줄까지("원본 N줄 중 최근 200줄", N은 `logs_total`). 줄마다 "걸린 근거"(그 줄을 가리키는 근거의 제목. 이미 받은 `detections`에서 `log_id`로 찾고, 못 찾으면 빈칸)와 "원본 보기"(raw JSON). 걸린 근거의 룰 이름에 마우스를 대거나 Tab·터치로 고르면 룰 설명과 MITRE 번호가 툴팁으로 나옴(`/api/rules`, 상황판 스토리라인 툴팁과 같은 모양, 카드 밖으로 안 나감). 외부 룰(`license`가 `Apache-2.0`이 아님)은 툴팁 끝에 작성자(`author`)와 라이선스를 함께 보여 줌(DRL 1.1의 원작자 표기 조건, 2026-12-17). 룰 정보가 없으면 이름만. 걸린 칸은 강조(아래 "걸린 값 강조"). 요청 옆 미끼 표시는 그 줄에 걸린 근거의 룰로 정함: 미끼 룰(시트 번호 R-090~099, 룰 정보를 못 불러왔으면 탐지기가 `decoy`인 근거)이 걸린 줄에 "디코이 접근"(미끼 주소로 온 요청). 그중 가짜 열쇠를 넣어 보낸 요청(`matched.field`가 `used_bait_token`이거나 원본의 `used_bait_token`이 1)은 "미끼 토큰 사용"으로 표시하고, 주소가 진짜 API일 수 있으므로 "디코이 접근"은 주소로 걸린 미끼 근거(`matched.field`가 `path` 또는 `decoy`)가 있을 때만 함께 표시. `logs.decoy`(뼈대 디코이 R-093)가 참이면 근거가 없어도 "디코이 접근". 2026-12-16 폐기한 R-099의 지난 근거(`matched.field`가 `assess_client`, DB에 남음)는 미끼 주소로 온 요청이 아니므로 "디코이 접근"을 정할 때 뺌 |
 
 ### 사건 스토리라인: 판정 단계별 묶음
 
@@ -280,7 +284,8 @@
 
 룰마다 무엇을 잡는지, 오탐 가능성, 출처를 보는 화면입니다(`/api/rules`). 사건 페이지와 같은 모양(카드, 단계 줄, 이름–값 표)만 씁니다.
 
-- 룰 한 줄: 제목, 신호(꼬리표), 시트 번호 · 상관 룰 여부 · level · status, 설명(`summary`), 룰 id, MITRE 번호, 오탐 가능성(`falsepositives`), 출처(`references`).
+- 룰 한 줄: 제목, 신호(꼬리표), 시트 번호 · 상관 룰 여부 · level · status, 설명(`summary`), 룰 id, MITRE 번호, 오탐 가능성(`falsepositives`), 작성자(`author`), 라이선스(`license`), 출처(`references`).
+- 작성자는 룰 파일의 `author` 그대로 보여 줍니다(외부 룰은 `원본: … / 수정: …`). 라이선스는 SPDX 표기 그대로이고, `Apache-2.0`이 아니면 외부 룰입니다(NOTICE). (2026-12-17 추가)
 - 출처는 `http(s)` 주소만 링크로 열고(새 탭, `noopener noreferrer`), 출처가 없으면 "직접 작성 (출처 없음)".
 - 재료 룰(`level: informational`)은 혼자서 근거를 남기지 않으므로 아래에 "재료 룰 N개"로 접어 둡니다.
 - 룰마다 걸린 횟수는 아직 없습니다(나중에).

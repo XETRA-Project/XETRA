@@ -6,7 +6,8 @@ description: 'SQL 주입 문자열이 요청에 들어 있음. 원본: SigmaHQ w
 references:
   - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_sql_injection_in_access_logs.yml
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/persistence_web_server_potential_sql_injection.toml
-author: 클로드
+author: '원본: Saw Win Naung, Nasreddine Bencherchali (Nextron Systems), Thurein Oo (Yoma Bank); Elastic / 수정: 클로드'
+license: DRL-1.1 AND Elastic-2.0
 date: 2026-11-30
 modified: 2026-12-01
 tags:

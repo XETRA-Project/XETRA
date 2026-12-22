@@ -5,7 +5,8 @@ status: test
 description: '정상 응답 모양을 알려고 일부러 없는 값·경로를 요청함. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_t2_control404_probe / 바꾼 점: 우리 실측 이름(nonexistent, definitely_missing, zzz+숫자)을 합치고 쿼리 값도 봄. 2026-12-09 다른 도구가 쓰는 기준값 이름(_probe_missing, 404_check_, nx-16자리 hex)과 없는 서브도메인 host(zznotexist-*) 추가. 출처: Wiz·Bitrise 공개 글, Suricata 4260110'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_control404_probe.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-09
 tags:

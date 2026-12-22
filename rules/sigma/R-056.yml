@@ -5,7 +5,8 @@ status: test
 description: '인코딩하지 않은 경로 순회(../, ..\)를 주소에 그대로 넣거나, 값에 서버 파일(/etc/passwd, win.ini, /proc/self/)·파일 래퍼(php://, file:///)를 넣음. 원본: SigmaHQ web_path_traversal_exploitation_attempt / 바꾼 점: 받은 주소 그대로(path)에서 ../를 봄(브라우저·curl은 보내기 전에 ../를 정리하므로 남아 있으면 일부러 보낸 것), 쿼리·본문은 풀어 쓴 값으로. 인코딩해 숨긴 순회(%2e%2e 등)는 R-042'
 references:
   - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_path_traversal_exploitation_attempt.yml
-author: anseonghwan
+author: '원본: Subhash Popuri (@pbssubhash), Florian Roth (Nextron Systems), Thurein Oo, Nasreddine Bencherchali (Nextron Systems) / 수정: anseonghwan'
+license: DRL-1.1
 date: 2026-12-09
 tags:
   - xetra.attack

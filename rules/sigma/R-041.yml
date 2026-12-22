@@ -69,7 +69,8 @@ status: test
 description: '같은 출처가 5분 안에 /redirect에 서로 다른 to= 값 5개 이상을 보내 406(허용 목록 거절)을 받다가 302(이동 허용)를 받음. 탐지 워커가 같은 IP의 최근 /redirect 요청으로 redirect_bypass_retry를 계산함 (eval_rules.py·judge.py도 같은 함수). 원본: Elastic Web Server Remote File Inclusion Activity(쿼리 값에 =http:// · =https:// 주소를 넣는 요청) / 바꾼 점: 주소 값 하나가 아니라 거절 뒤 값을 바꿔 허용받을 때까지 고치는 흐름을 봄. 2차 17건, 12-07 23건, 스캐너·정상 브라우저 0건'
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/discovery_web_server_remote_file_inclusion_activity.toml
-author: anseonghwan
+author: '원본: Elastic / 수정: anseonghwan'
+license: Elastic-2.0
 date: 2026-12-08
 tags:
   - xetra.bypass

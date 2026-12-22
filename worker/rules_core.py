@@ -383,6 +383,8 @@ class Rule:
     condition: object = field(repr=False)
     dedupe: int = 0         # xetra.dedupe(초): 같은 IP로 이 시간 안에 쓴 근거가 있으면 다시 쓰지 않음. 0 = 요청마다
     matched_field: str = "" # xetra.matched_field: 근거(matched)에 남길 칸. 빈 값 = 맞은 조건의 첫 칸 (CONTRACTS.md 4절)
+    author: str = ""        # 룰 파일 author. 외부 룰은 "원본: … / 수정: …" (알림에 원작자를 남길 때 씀, NOTICE)
+    license: str = ""       # 룰 파일 license (SPDX). 빈 값 = 저장소 기본 Apache-2.0
 
     @property
     def detector(self):
@@ -428,6 +430,8 @@ class Correlation:
     timespan: int
     gte: int = 0
     field: str = ""
+    author: str = ""
+    license: str = ""
 
 
 def _title(doc, xetra):
@@ -448,7 +452,8 @@ def from_dict(doc: dict):
         cond = co.get("condition") or {}
         return Correlation(name, _title(doc, xetra), xetra.get("signal", ""), level, meta, co["type"],
                            list(co["rules"]), list(co.get("group-by") or ["ip"]), secs(co["timespan"]),
-                           int(cond.get("gte", 0)), cond.get("field") or co.get("field") or "")
+                           int(cond.get("gte", 0)), cond.get("field") or co.get("field") or "",
+                           str(doc.get("author") or ""), str(doc.get("license") or ""))
     det = dict(doc.get("detection") or {})
     cond = det.pop("condition", None)
     if not cond or not det:
@@ -458,7 +463,18 @@ def from_dict(doc: dict):
     if mf and not re.fullmatch(r"[a-z_]+", str(mf)):
         raise RuleError(f"{name}: matched_field는 필드 이름 하나: {mf!r}")
     return Rule(name, _title(doc, xetra), xetra.get("signal", ""), level, meta, sels,
-                compile_condition(cond, list(sels)), secs(xetra["dedupe"]) if xetra.get("dedupe") else 0, str(mf))
+                compile_condition(cond, list(sels)), secs(xetra["dedupe"]) if xetra.get("dedupe") else 0, str(mf),
+                str(doc.get("author") or ""), str(doc.get("license") or ""))
+
+
+# 외부 룰의 author: "원본: <원작자>; <원작자> / 수정: <XETRA 작성자>" (docs/XETRA_룰_작성_규칙.md)
+ORIGINAL_AUTHORS = re.compile(r"^원본:\s*(.+?)\s*/\s*수정:")
+
+
+def original_authors(author: str) -> list:
+    """외부 룰 author의 원작자 목록 ("원본: A; B / 수정: C" → [A, B]). 직접 작성한 룰은 []"""
+    m = ORIGINAL_AUTHORS.match(author or "")
+    return [a.strip() for a in m.group(1).split(";") if a.strip()] if m else []
 
 
 def load_rules(rules_dir: str):

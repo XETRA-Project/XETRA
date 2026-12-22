@@ -322,6 +322,15 @@ def test_alert_text():
                              "이유: AI 에이전트 판정: 미끼 경로 따라옴.")
 
 
+def test_alert_text_credits():
+    """외부 룰이 걸린 사건은 알림 끝에 원작자 한 줄 (DRL 1.1, NOTICE)"""
+    h = {"incident_id": 3, "ip": "10.0.0.20", "actor": "ai_suspect", "stage": "attempt", "severity": "high",
+         "prev_actor": None, "reason": "x"}
+    assert alert_text(h, ["malwaremustdie.org - @unixfreaxjp", "Elastic"]).endswith(
+        "\n이유: x\n룰 원작자: malwaremustdie.org - @unixfreaxjp · Elastic")
+    assert "룰 원작자" not in alert_text(h, [])
+
+
 def test_notify_without_webhook_prints(monkeypatch, capsys):
     monkeypatch.setattr(judge, "DISCORD_WEBHOOK_URL", "")
     h = {"incident_id": 1, "ip": "10.0.0.20", "actor": "ai_agent", "stage": "recon", "severity": "high",
@@ -411,6 +420,43 @@ def test_blocked_network_tries_once_then_backs_off(monkeypatch):
     clock[0] += judge.BACKOFF_MAX
     assert judge.send_alerts(conn) == 3
     assert conn.done == [1, 2, 3] and judge._backoff == 0
+
+
+class CreditConn(AlertConn):
+    """사건에 걸린 룰 조회(SELECT DISTINCT rule_id)에 rule_ids를 돌려주는 가짜 연결"""
+    def __init__(self, n, rule_ids):
+        super().__init__(n)
+        self.rule_ids, self.last, self.rule_queries = rule_ids, "", []
+
+    def execute(self, sql, params):
+        self.last = sql
+        if "DISTINCT rule_id" in sql:
+            self.rule_queries.append(params)
+        else:
+            super().execute(sql, params)
+
+    def fetchall(self):
+        if "DISTINCT rule_id" in self.last:
+            return [{"rule_id": r} for r in self.rule_ids]
+        return super().fetchall()
+
+
+def test_alert_names_original_authors(monkeypatch):
+    _, calls = alerts(monkeypatch, "http://x", lambda: True)
+    monkeypatch.setattr(judge, "RULE_CREDITS", {"xetra_r020_apidoc": ["malwaremustdie.org - @unixfreaxjp"]})
+    conn = CreditConn(1, ["xetra_r020_apidoc", "xetra_r096_denied"])
+    conn.rows[0]["detection_id"] = 77
+    assert judge.send_alerts(conn) == 1
+    assert calls[0].endswith("\n룰 원작자: malwaremustdie.org - @unixfreaxjp")
+    assert conn.rule_queries == [(1, 77, 77)]     # 그 판정까지의 근거만
+
+
+def test_alert_skips_rule_lookup_without_credits(monkeypatch):
+    _, calls = alerts(monkeypatch, "http://x", lambda: True)
+    monkeypatch.setattr(judge, "RULE_CREDITS", {})
+    conn = CreditConn(1, ["xetra_r020_apidoc"])
+    assert judge.send_alerts(conn) == 1
+    assert conn.rule_queries == [] and "룰 원작자" not in calls[0]
 
 
 def test_alerts_per_run_are_limited(monkeypatch):

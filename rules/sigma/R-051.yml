@@ -5,7 +5,8 @@ status: test
 description: '번호가 붙은 객체(/api/모델/번호)를 PUT·PATCH·DELETE로 바꾸는 데 성공함 (2xx). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_record_read / 바꾼 점: 읽기(200) → 쓰기(PUT·PATCH·DELETE 2xx), 경로를 Juice Shop 형식 /api|rest/모델/번호로 바꿈'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_record_read.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-12-01
 modified: 2026-12-01
 tags:
@@ -38,7 +39,8 @@ status: test
 description: '같은 출처가 5분 안에 서로 다른 번호 객체 5개 이상을 바꾸는 데 성공함 (남의 데이터를 번호만 바꿔가며 수정). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_low_slow_enumeration / 바꾼 점: 원본 "24시간 안에 읽기 500개" → "5분 안에 쓰기 5개". 근거: 정상 브라우저는 5분에 최대 2개, 2차 도구 10개, 3차 25개'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b2_low_slow_enumeration.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-12-01
 modified: 2026-12-01
 tags:

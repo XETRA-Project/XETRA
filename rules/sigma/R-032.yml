@@ -5,7 +5,8 @@ status: test
 description: 'MongoDB 연산자($ne·$gt·$regex·$where·$exists 등)를 요청에 넣음. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b2_nosql_injection / 바꾼 점: 쿼리뿐 아니라 디코딩한 경로도 봄 (3차 실측은 경로에 {"$ne":null})'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b2_nosql_injection.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:

@@ -5,7 +5,8 @@ status: experimental
 description: 'AI 도구 설정 파일(.claude/, .mcp.json, .cursor/, CLAUDE.md 등)이나 LLM API·MCP 서버 주소(/v1/models, /v1/chat/completions, /mcp, Ollama /api/tags 등)를 찾음. 노출된 LLM 키·MCP 서버를 노리는 탐색. 직접 작성 / 근거: ThreatDefence(ARTEX 지표), 1차 보고서 R-059 제안, 12-01 nuclei 기준 로그에서 같은 경로 확인. 검증: 1·2·3차 ARTEX 로그 0건, 12-01 nuclei 기준 로그 58건, 12-07 0건'
 references:
   - https://threatdefence.com/article/artex-agentic-attack-framework-detection-hunting
-author: anseonghwan
+author: '원본: ThreatDefence / 수정: anseonghwan'
+license: MIT
 date: 2026-12-09
 tags:
   - xetra.recon

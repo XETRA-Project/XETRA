@@ -5,7 +5,8 @@ status: test
 description: 'swagger·openapi 같은 API 문서를 요청함 (정찰 2단계). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_apidoc / 바꾼 점: 필드명만 바꿈'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_apidoc.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -39,7 +40,8 @@ status: test
 description: 'API 경로에서 401·403을 받음. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_api_authz_failures / 바꾼 점: Juice Shop API 경로 /rest/ 추가'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_b1_api_authz_failures.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -76,7 +78,8 @@ status: test
 description: '같은 출처가 5분 안에 서로 다른 API 경로 25개 이상에서 권한 실패. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b1_a2b_route_discovery / 바꾼 점: 없음 (기준값 그대로)'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/correlation/mmd_artex_b1_a2b_route_discovery.yml
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:

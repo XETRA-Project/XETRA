@@ -1,6 +1,6 @@
 """탐지 룰 정보 API (읽기 전용). 형식은 docs/DASHBOARD.md 3절 "GET /api/rules"
 
-    GET /api/rules     룰 목록: rule_id → 제목, 설명, MITRE 번호, 오탐 가능성, level, 출처
+    GET /api/rules     룰 목록: rule_id → 제목, 설명, MITRE 번호, 오탐 가능성, level, 출처, 작성자, 라이선스
 
 - 룰 파일(RULES_DIR/*.yml)은 API가 시작할 때 한 번만 읽어 메모리에 둠. 요청 값으로 파일 경로를 만들지 않음
 - 룰을 바꾸면 API 재시작 (worker와 같음)
@@ -23,6 +23,8 @@ RULES_DIR = os.environ.get("RULES_DIR") or next(
 MITRE = re.compile(r"^attack\.(t\d{4}(?:\.\d{3})?)$", re.IGNORECASE)
 # 설명에서 출처·바꾼 점 앞까지만: "…. 원본: … / 바꾼 점: …", "…. 직접 작성 / 근거: …"
 SOURCE_MARK = re.compile(r"\s*(원본\s*:|직접 작성)")
+# 룰 파일에 license가 없으면 저장소 기본 라이선스 (LICENSE). 외부 룰은 파일에 SPDX 표기가 있음 (NOTICE)
+DEFAULT_LICENSE = "Apache-2.0"
 
 
 def _list(v) -> list:
@@ -56,6 +58,8 @@ def rule_info(doc: dict):
         "status": doc.get("status"),
         "sheet_id": xetra.get("sheet_id"),
         "correlation": "correlation" in doc,
+        "author": str(doc["author"]) if doc.get("author") else None,
+        "license": str(doc.get("license") or DEFAULT_LICENSE),
     }
 
 

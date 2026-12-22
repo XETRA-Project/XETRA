@@ -6,7 +6,8 @@ description: '요청 값·머리글에 외부 콜백 확인용 도메인(interac
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/network/mmd_artex_t4_oob_callback_services.yml
   - https://threatdefence.com/article/artex-agentic-attack-framework-detection-hunting
-author: anseonghwan
+author: '원본: malwaremustdie.org - @unixfreaxjp; ThreatDefence / 수정: anseonghwan'
+license: DRL-1.1 AND MIT
 date: 2026-12-09
 tags:
   - xetra.attack

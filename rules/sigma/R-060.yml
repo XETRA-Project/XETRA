@@ -5,7 +5,8 @@ status: test
 description: '쓰기 요청(POST·PUT·PATCH)이 에러로 거절됨. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_web_http_422 / 바꾼 점: Juice Shop은 422 대신 400·401·500으로 거절해서 그 코드 추가'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L114
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -41,7 +42,8 @@ status: test
 description: '쓰기 요청(POST·PUT·PATCH) 성공. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_web_write_success / 바꾼 점: 필드명만 바꿈'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L154
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -76,7 +78,8 @@ status: test
 description: '같은 출처가 같은 경로에 쓰기를 보냈다가 거절당하고 2분 안에 고쳐서 성공. 원본: MalwareMustDie ARTEX 묶음 mmd_artex_self_correction_422_retry / 바꾼 점: 거절 코드만 Juice Shop에 맞춤'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L201
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:
@@ -107,7 +110,8 @@ status: test
 description: '업로드 성공 (썼다→확인 흐름의 재료). 원본: MalwareMustDie ARTEX 묶음 mmd_artex_b5_upload_request / 바꾼 점: Juice Shop 업로드 경로 /file-upload 추가'
 references:
   - https://github.com/unixfreaxjp/malwaremustdie/blob/master/etc/artex-stix-osquery-sigma-kql-snort-suricata-yara/sigma/web/mmd_artex_t2_dropped_script_access.yml#L35
-author: 클로드
+author: '원본: malwaremustdie.org - @unixfreaxjp / 수정: 클로드'
+license: DRL-1.1
 date: 2026-11-30
 modified: 2026-12-01
 tags:

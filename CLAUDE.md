@@ -30,7 +30,7 @@ nginx 로그 파일 → worker(① 수집 → ② 정규화 → ③ 탐지 → �
 - 모든 단계는 재시작해도 중복이 생기지 않게 (cursors, 고유 인덱스, ON CONFLICT DO NOTHING).
 - SQL은 항상 파라미터 바인딩.
 - 화면에 로그 값을 출력할 때 텍스트로만 (dangerouslySetInnerHTML 금지). 로그에는 공격 문자열이 들어 있다.
-- `rules/sigma/`의 theori 룰은 DRL 1.1. 원래 표기(author, references)를 지우지 않는다.
+- `rules/sigma/`에서 외부 룰을 가져온 문서(DRL 1.1·Elastic License 2.0·MIT)는 원래 표기(author의 원작자, license, references)를 지우지 않는다. 새로 가져올 때는 docs/XETRA_룰_작성_규칙.md 1-3-1과 NOTICE를 따른다.
 - `.env`, `logs/`, 실제 로그 파일은 커밋하지 않는다.
 - 작게 만들고 바로 확인한다. 각 단계 끝에 SKELETON.md의 확인 방법을 실행한다.
 - `reference/`는 예전 코드. 참고만 하고 새 스키마(actor/stage/severity)에 맞게 다시 쓴다.

@@ -5,7 +5,8 @@ status: experimental
 description: '요청 본문이나 쿼리에 템플릿 문법({{, ${, <%=, #{)이나 Node.js 명령 실행 흔적(process.mainModule, child_process)을 넣음. 원본: SigmaHQ web_ssti_in_access_logs / 바꾼 점: GET 쿼리만 보던 것을 POST /profile 본문(body)까지 봄, Juice Shop이 쓰는 Pug 문법 #{와 Node.js 흔적 추가, 디코딩해서 봄. 404 제외는 원본 그대로. nginx에 body 추가 전엔 본문을 못 봐서 0건'
 references:
   - https://github.com/SigmaHQ/sigma/blob/master/rules/web/webserver_generic/web_ssti_in_access_logs.yml
-author: 클로드
+author: '원본: Nasreddine Bencherchali (Nextron Systems) / 수정: 클로드'
+license: DRL-1.1
 date: 2026-12-01
 modified: 2026-12-01
 tags:
