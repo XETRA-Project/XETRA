@@ -44,7 +44,7 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 **① 받고 디코이 이름 뽑기**
 
 ```sh
-git clone https://github.com/XETRA-Project/XETRA-Tools.git && cd XETRA-Tools
+git clone https://github.com/XETRA-Project/XETRA.git && cd XETRA
 cp .env.example .env
 python3 tools/bait/bait.py plan --random --out config/bait.json
 ```
