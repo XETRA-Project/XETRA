@@ -1,4 +1,4 @@
-/* 상황판 위젯 스타일. 로컬 시안(design-examples/g.html)에서 가져옴. 옛 화면과 섞이지 않게 .dash 안에서만 적용 */
+/* 대시보드 위젯 스타일. 로컬 시안(design-examples/g.html)에서 가져옴. 옛 화면과 섞이지 않게 .dash 안에서만 적용 */
 .dash {display: grid; gap: 20px; align-content: start; min-width: 0;}
 @media (min-width: 768px) { .dash {gap: 24px;} }
 /* 1. 보안 상황 요약: 제목 줄 + 큰 숫자 넷 */

@@ -2,9 +2,29 @@
 
 AI 공격 우선 대응 시스템. 읽기 유도형 디코이와 흐름 판정으로 AI 침투 도구와 일반 스캐너를 구분한다.
 
+![XETRA 대시보드: 열린 AI 사건 수, 근거 추이, 사건 스토리라인, 열린 사건](docs/images/dashboard.png)
+
+대시보드는 AI 사건을 자동화 도구와 나눠 보여 주고, 급한 사건부터 정렬합니다. (이 문서의 화면은 모두 시연용 가짜 데이터입니다)
+
 ```
 nginx 로그 파일 → worker(수집 → 정규화 → 탐지 → 판정, 1초마다) → PostgreSQL → api(FastAPI) → frontend(React)
 ```
+
+## 화면
+
+### 사건 상세: 왜 AI로 판정했는지
+
+한 IP의 판정이 자동화 도구 → AI 의심 → AI 에이전트로 바뀐 과정과 그 이유를 보여 줍니다.
+
+![사건 상세: 판정 이유와 4단계로 바뀐 판정](docs/images/incident.png)
+
+### 디코이: 어디까지 따라왔는지
+
+디코이마다 주소에 들어온 IP, 토큰을 받아 간 IP, 그 토큰을 다시 쓴 IP를 단계별로 셉니다.
+
+![디코이 현황: 디코이 4종의 단계별 IP 수](docs/images/decoys.png)
+
+[실행](#실행)한 뒤 http://localhost:5173/?mock#/ 를 열면 같은 가짜 데이터로 화면을 직접 볼 수 있습니다.
 
 ## 준비물
 
@@ -29,7 +49,7 @@ python tools/send_demo.py --user admin                    # 비밀번호를 물�
 
 | 주소 | 내용 |
 |---|---|
-| http://localhost:5173 | 화면: 로그인 뒤 상황판, 사건 목록·상세, 디코이, Users |
+| http://localhost:5173 | 화면: 로그인 뒤 대시보드, 사건 목록·상세, 디코이, Users |
 | http://localhost:5173/?mock#/ | 시연용 목업 모드 (API·DB 없이 가짜 데이터로 화면 표시, 로그인 없이 관리자로 보임) |
 | http://localhost:8000/api/incidents | 사건 API (로그인 쿠키 필요) |
 | http://localhost:8080 | 대상 앱 (Juice Shop, nginx 경유. 이 요청이 로그에 남음) |
@@ -55,7 +75,7 @@ docker compose up -d --build
 
 ## 알아 둘 것
 
-- **상황판**은 5초마다 새로고침합니다(갱신 멈춤 단추로 멈춤). 화면 구성과 API 형식은 [docs/DASHBOARD.md](docs/DASHBOARD.md).
+- **대시보드**는 5초마다 새로고침합니다(갱신 멈춤 단추로 멈춤). 화면 구성과 API 형식은 [docs/DASHBOARD.md](docs/DASHBOARD.md).
 - **목업 모드**: 주소 끝에 `?mock`을 붙이면 서버를 부르지 않고 `frontend/src/mock.ts`의 가짜 데이터로 화면을 보여줍니다. 모든 화면 위에 "목업 데이터" 줄이 나오며, 그 줄에서 끌 수 있습니다. 발표장 네트워크가 불안할 때 씁니다.
 - **사건 상세 화면**도 5초마다 새로고침합니다. 닫힌 사건(10분 동안 새 근거가 없는 사건)은 새로고침하지 않습니다.
 - **Git Bash에서 curl로 시험할 때 경로 변환에 주의합니다.** Git Bash는 `/`로 시작하는 인자를 Windows 경로로 바꿉니다. 예: UA의 `</script>`가 `<C:/Program Files/Git/script>`로 바뀌어 로그에 남음. 공격 문자열을 그대로 보내려면 앞에 `MSYS_NO_PATHCONV=1`을 붙입니다.
@@ -72,7 +92,7 @@ docker compose up -d --build
 ## 문서
 
 - [docs/CONTRACTS.md](docs/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
-- [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드(상황판) 화면 구성, API 응답 형식, 목업 모드
+- [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드 화면 구성, API 응답 형식, 목업 모드
 - [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버에 붙이는 설치 순서, 설정 항목, 서버 운영, 설치 파일 계획
 - [docs/SHADOW.md](docs/SHADOW.md) 복제 서버(선택 기능): 가짜 열쇠 든 요청만 격리된 복제 서버로. 설치기 `python3 shadow/installer.py` (조사·계획·점검·적용·확인·지우기)
 - [docs/research/modsecurity.md](docs/research/modsecurity.md), [docs/research/suricata.md](docs/research/suricata.md) ModSecurity·Suricata 조사 기록 (2026-11-25, 뼈대 단계 nginx 설정 기준. 두 탐지기 연동은 보류)

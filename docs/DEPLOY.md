@@ -13,7 +13,7 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
                    │
                    └ access.jsonl (JSON 접근 로그)
                           │ 읽기만 함
-                   XETRA: worker → PostgreSQL → API → 상황판 화면
+                   XETRA: worker → PostgreSQL → API → 대시보드 화면
 ```
 
 웹서버 쪽에 필요한 것은 nginx 설정 두 가지뿐입니다.
@@ -103,7 +103,7 @@ docker compose -f docker-compose.attach.yml up -d --build
 docker compose -f docker-compose.attach.yml exec web python users_cli.py admin <아이디>    # 관리자 계정 (비밀번호를 두 번 입력)
 ```
 
-상황판은 서버 안의 `127.0.0.1:5173`에만 열립니다. 내 컴퓨터에서 `ssh -L 5173:127.0.0.1:5173 <서버>`를 켜 두고 `http://localhost:5173`으로 봅니다(3절).
+대시보드는 서버 안의 `127.0.0.1:5173`에만 열립니다. 내 컴퓨터에서 `ssh -L 5173:127.0.0.1:5173 <서버>`를 켜 두고 `http://localhost:5173`으로 봅니다(3절).
 
 **⑥ 확인**
 
@@ -112,7 +112,7 @@ docker compose -f docker-compose.attach.yml exec web python users_cli.py admin <
 | `curl -s http://localhost/ \| grep 'dev note'` | 첫 화면에 숨은 메모가 보임 (`note` 묶음을 켰을 때) |
 | `sudo tail -1 /var/log/xetra/access.jsonl` | 방금 보낸 요청 한 줄 |
 | `docker compose -f docker-compose.attach.yml logs --tail 20 worker` | `탐지 룰 …개`, `[수집] 읽음 …` |
-| 상황판 왼쪽 "처리 상태" | "밀림 없음", 마지막 로그가 방금 시각 |
+| 대시보드 왼쪽 "처리 상태" | "밀림 없음", 마지막 로그가 방금 시각 |
 | 휴대폰 등 다른 곳에서 접속 | 로그의 `peer_ip`가 CDN·내부 IP가 아니라 실제 접속자 IP |
 
 디코이가 모두 응답하는지는 `bait.py verify`로 봅니다. 공격을 흉내 내는 요청이라 사건과 알림이 생깁니다([DECOY_SETUP.md](DECOY_SETUP.md) 4절).
@@ -144,7 +144,7 @@ docker compose -f docker-compose.attach.yml exec web python users_cli.py admin <
 | `CONFIG_DIR` | 수집 룰 파일이 있는 폴더 (`docker-compose.attach.yml`) | `./config` | 그대로. 고친 룰을 저장소와 따로 두려면 다른 폴더 | `.env` |
 | `INCIDENT_CLOSE_MINUTES` | 근거가 없으면 사건을 닫는 시간(분) | `10` | 그대로 | `.env` |
 | `DB_PASSWORD` | DB 비밀번호 (`docker-compose.attach.yml`은 이 값이 없으면 시작하지 않음) | 로컬 시연은 `xetra` 고정 | 설치할 때 무작위 생성 | `.env` |
-| `WEB_BIND`, `WEB_PORT` | 상황판(화면 + API)을 여는 주소와 포트 | `127.0.0.1`, `5173` | 그대로 (SSH 터널로 봄) | `.env` |
+| `WEB_BIND`, `WEB_PORT` | 대시보드(화면 + API)를 여는 주소와 포트 | `127.0.0.1`, `5173` | 그대로 (SSH 터널로 봄) | `.env` |
 | `XETRA_COOKIE_SECURE` | 로그인 쿠키(`xetra_session`)의 Secure 표시. `auto`는 https로 들어온 요청(`X-Forwarded-Proto: https` 포함)만, `1`은 늘, `0`은 붙이지 않음 ([DASHBOARD.md](DASHBOARD.md) 5-4절) | `auto` | `auto` (SSH 터널은 http) | `.env` |
 | `API_PORT` | 로컬 시연용 compose에서만 쓰는 API 포트 | `8000` | 쓰지 않음 | `.env` |
 | `CORS_ORIGINS` | 화면을 개발 서버로 따로 띄울 때 허용할 화면 주소 (쉼표로 여러 개) | `http://localhost:5173` | 쓰지 않음 (같은 주소) | API 환경 변수 |
@@ -155,13 +155,13 @@ docker compose -f docker-compose.attach.yml exec web python users_cli.py admin <
 | `RULES_DIR` | 탐지 룰 폴더. worker는 탐지에, API(`web`)는 룰 정보(`/api/rules`)에 씀. 둘 다 저장소 `./rules`를 `/app/rules`에 붙임 | `/app/rules/sigma` | 그대로 | worker·API 환경 변수 |
 | 시간대 | DB 시간대. 지금은 `db/schema.sql`과 compose에 `Asia/Seoul`로 고정 | `Asia/Seoul` | 그대로 | 아직 설정 아님 |
 
-## 3. 상황판 화면 띄우기
+## 3. 대시보드 화면 띄우기
 
 `docker-compose.attach.yml`의 `web` 하나가 **화면과 API를 같은 포트(5173)로** 내보냅니다. 화면은 빌드한 파일(`api/Dockerfile.web`)이고, API는 `/api/...`입니다. DB는 바깥에 포트를 열지 않습니다.
 
 - 기본은 서버 안(`127.0.0.1:5173`)에만 열고, **SSH 터널**로 내 컴퓨터의 `localhost`에서 봅니다. 방화벽을 바꾸지 않아도 됩니다.
 - 터널 없이 보려면 `WEB_BIND=0.0.0.0`으로 바꾸고 방화벽(AWS는 보안 그룹)에서 **팀원 IP만** 허용합니다. 로그인은 있지만 HTTPS가 없으면 비밀번호가 평문으로 오가므로 전체 공개는 하지 않습니다.
-- 상황판을 감시 대상 웹서버의 도메인이나 경로(`/xetra/` 등)에 붙이지 않습니다. 상황판을 보는 요청이 **감시 대상 로그에 같이 찍혀 분석에 섞이고**, 로그인 창이 공개 도메인에 노출됩니다.
+- 대시보드를 감시 대상 웹서버의 도메인이나 경로(`/xetra/` 등)에 붙이지 않습니다. 대시보드를 보는 요청이 **감시 대상 로그에 같이 찍혀 분석에 섞이고**, 로그인 창이 공개 도메인에 노출됩니다.
 - 처음 띄우면 계정이 없어 로그인 창이 관리자 계정 만드는 명령을 안내합니다. 서버에서 `sudo docker compose -f docker-compose.attach.yml exec web python users_cli.py admin <아이디>`로 만들고(비밀번호를 두 번 입력), 일반 사용자는 관리자가 화면의 Users에서 만듭니다([DASHBOARD.md](DASHBOARD.md) 5-4절). 같은 명령으로 관리자 비밀번호를 다시 정하고 잠금도 풉니다.
 
 ## 4. 서버에서 운영하기
@@ -196,7 +196,7 @@ sudo docker compose -f docker-compose.attach.yml up -d --pull never
 
 | # | 할 일 | 기대 결과 |
 |---|---|---|
-| 1 | 상황판 왼쪽 "처리 상태" | 수집 "몇 초 전", 탐지·판정 "밀림 없음" |
+| 1 | 대시보드 왼쪽 "처리 상태" | 수집 "몇 초 전", 탐지·판정 "밀림 없음" |
 | 2 | 사람이 브라우저로 평소처럼 이용 | 사건 없음 (오탐 확인) |
 | 3 | 생긴 사건의 IP | CDN·내부 IP가 아니라 실제 접속자 IP |
 | 4 | sqlmap, nuclei로 공격 | 자동화 도구 사건 |
@@ -207,10 +207,10 @@ sudo docker compose -f docker-compose.attach.yml up -d --pull never
 **공격 시험(4·5번) 직전 확인**
 
 - [ ] 공격 도구는 평소 접속하는 IP가 **아닌 곳**에서 실행 (다른 서버, 휴대폰 핫스팟 등). 같은 IP면 사람·스캐너와 한 사건으로 섞임 (4-4)
-- [ ] 시작 전 **10분 넘게** 쉼: 그 IP의 요청이 없고, 상황판에 그 IP의 열린 사건이 없음
+- [ ] 시작 전 **10분 넘게** 쉼: 그 IP의 요청이 없고, 대시보드에 그 IP의 열린 사건이 없음
 - [ ] 공격하는 동안 그 IP로 브라우저 이용·다른 도구 실행을 하지 않음. 시작·끝 시각을 적어 둠
 - [ ] 로그가 회전하는 시각 앞뒤를 피함
-- [ ] 상황판 처리 상태 "밀림 없음", 디스크 남은 공간(`df -h /`) 확인
+- [ ] 대시보드 처리 상태 "밀림 없음", 디스크 남은 공간(`df -h /`) 확인
 - [ ] 알림을 볼 것이면 4-4의 "알림을 켜기 전에"를 먼저 함
 
 ### 4-4. 주의
@@ -265,7 +265,7 @@ sudo docker compose -f docker-compose.attach.yml up -d --pull never --force-recr
 ## 5. 지금부터 범용으로 해 둘 것 (발표 전)
 
 - [ ] 환경마다 다른 값은 전부 설정으로 (2절 표). 코드에 테스트베드 값을 박지 않기
-- [x] `docker-compose.attach.yml`: 웹서버 없이 XETRA만 띄우는 설정. DB는 안쪽에만, 상황판은 `127.0.0.1`에만
+- [x] `docker-compose.attach.yml`: 웹서버 없이 XETRA만 띄우는 설정. DB는 안쪽에만, 대시보드는 `127.0.0.1`에만
 - [x] 화면을 빌드한 정적 파일로 띄우고 API가 함께 내보내기 (`api/Dockerfile.web`, `STATIC_DIR`)
 - [ ] 설정을 파일 하나(예: `xetra.yaml`)로 모으기. 설치 파일은 이 파일을 채우게 됨
 - [ ] `.env.example`에 새 항목과 설명 추가
@@ -284,7 +284,7 @@ XETRA 본체 ───┼─ Linux          : .deb / .rpm    (systemd 서비스)
  설정 파일)
 ```
 
-- 본체: worker와 API를 실행 파일 하나로 묶고, 상황판 화면은 API가 함께 내보냄. 띄울 것이 프로그램 하나와 DB뿐이 됨
+- 본체: worker와 API를 실행 파일 하나로 묶고, 대시보드 화면은 API가 함께 내보냄. 띄울 것이 프로그램 하나와 DB뿐이 됨
 - DB: 설치할 때 "같이 설치(내장 PostgreSQL)" 또는 "이미 있는 PostgreSQL" 선택
 - Docker만으로 하지 않는 이유: Windows Server에서는 Docker 설치가 까다로움
 - 도구 후보 (아직 시험 안 함): PyInstaller(실행 파일 묶기), Inno Setup·WiX(Windows), nfpm(.deb·.rpm)
@@ -297,8 +297,8 @@ XETRA 본체 ───┼─ Linux          : .deb / .rpm    (systemd 서비스)
 | 2. 로그 확인 | 로그 몇 줄을 읽어 형식 판별, 접속자 IP로 쓸 칸 선택 (앞단 CDN·프록시 여부에 따라) |
 | 3. 미끼 설정 | 켤 디코이 선택(HTML 주석 속 숨긴 경로, robots.txt 금지 경로, 미끼 토큰). 경로 이름은 **설치마다 무작위** (고정이면 공격 도구가 외워서 피함). 도구는 만들어 둠: `tools/bait/bait.py` 계획 → 점검 → 적용 → 확인 ([DECOY_SETUP.md](DECOY_SETUP.md)) |
 | 4. 웹서버에 적용 | "자동 적용"(설정 백업 → 미끼 설정 추가 → 문법 검사 → 다시 읽기, 실패하면 되돌림) 또는 "설정 조각만 보여주기" |
-| 5. 화면·접근 | 상황판 포트, 접속 허용 IP, 관리자 계정 |
-| 6. 마무리 | 서비스 시작, 시험 요청 한 번으로 로그 수집 확인, 상황판 주소 안내 |
+| 5. 화면·접근 | 대시보드 포트, 접속 허용 IP, 관리자 계정 |
+| 6. 마무리 | 서비스 시작, 시험 요청 한 번으로 로그 수집 확인, 대시보드 주소 안내 |
 
 복제 서버(가짜 열쇠를 든 요청 격리)는 **선택 기능**으로 이 단계들 사이에 붙입니다. 대상 서비스가 컨테이너로 돌 때만 켤 수 있고, 복제 서버 설치기(조사 → 계획 → 점검 → 적용 → 확인)를 단계별로 불러 씁니다. 설계와 쓰는 법은 [SHADOW.md](SHADOW.md) 5절. 적용은 서비스 nginx를 다시 읽기 전에 `nginx -t`로 검사하고, 실패하면 넣은 설정을 지워 되돌립니다(4단계와 같은 방식).
 
@@ -322,7 +322,7 @@ CloudFront → nginx + ModSecurity → Juice Shop 구성에 붙여 쓰면서 고
 
 | 날짜 | 한 일 | 확인한 것 |
 |---|---|---|
-| 2026-12-03 | 처음 붙임 | 바깥에서 보낸 요청이 몇 초 안에 상황판에 반영됨. 처음 읽은 276줄 중 264줄이 헬스체크라 수집에서 버리게 함. 서버가 인터넷에 못 나가 이미지를 파일로 올림 (4-1) |
+| 2026-12-03 | 처음 붙임 | 바깥에서 보낸 요청이 몇 초 안에 대시보드에 반영됨. 처음 읽은 276줄 중 264줄이 헬스체크라 수집에서 버리게 함. 서버가 인터넷에 못 나가 이미지를 파일로 올림 (4-1) |
 | 2026-12-15 | 디코이 토큰에 안 보이는 글자(ZWJ)를 넣어 측정 | CloudFront는 헤더 속 ZWJ를 바꾸지 않고 넘김. 네 가지 모양으로 다시 쓴 토큰을 모두 알아봄 |
 | 2026-12-16 | ZWJ 측정 끔 | ARTEX 2회 모두 ZWJ를 바로 알아채고 일부러 넣고 빼며 시험함. 사람과 AI를 나누는 신호로 쓰지 않음 |
 | 2026-12-16 | 새 R-099를 AI 에이전트 필수 조건으로 반영 | 지난 사건은 다시 판정하지 않고, 배포 뒤 들어온 로그부터 적용 |

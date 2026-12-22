@@ -12,7 +12,7 @@
     POST  /api/decoys/config                    미끼 켜고 끄기·이름 다시 뽑기를 바로 적용 (XETRA_BAIT_CONTROL=1 일 때만)
     /api/auth/...                               로그인·로그아웃·내 정보·비밀번호 바꾸기 (auth.py)
     /api/users ...                              사용자 관리 (users.py)
-    /                            STATIC_DIR 가 있으면 빌드한 상황판 화면 (docs/DEPLOY.md 3절)
+    /                            STATIC_DIR 가 있으면 빌드한 대시보드 화면 (docs/DEPLOY.md 3절)
 
 값은 DB 값 그대로 (actor, stage, severity 등). 화면 표시 이름은 frontend에서 (docs/CONTRACTS.md 6절).
 로그인 (docs/DASHBOARD.md 5-4절): /api/health, /api/auth/login, /api/auth/setup 말고는 모두 로그인이 필요함.

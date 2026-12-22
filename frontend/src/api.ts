@@ -114,13 +114,13 @@ export function getDashboard(range: Range): Promise<DashboardData> {
   return req(`/api/dashboard?range=${range}`);
 }
 
-// 상황판의 열린 사건 목록 (observe 는 API 가 뺌)
+// 대시보드의 열린 사건 목록 (observe 는 API 가 뺌)
 export function listOpenIncidents(): Promise<IncidentList> {
   if (mock.isMock) return fake(mock.mockOpenIncidents);
   return req("/api/incidents?open=true&limit=200");
 }
 
-// 상황판: 근거 묶음 5개 + 판정 변화 2개. 사건 페이지(full): 전부
+// 대시보드: 근거 묶음 5개 + 판정 변화 2개. 사건 페이지(full): 전부
 export function getStoryline(id: number, full = false): Promise<Storyline> {
   if (mock.isMock) return fake(() => (full ? mock.mockStoryline(id, 100, 100) : mock.mockStoryline(id)));
   return req(`/api/incidents/${id}/storyline${full ? "?limit=100&verdicts=100" : ""}`);

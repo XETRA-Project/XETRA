@@ -394,4 +394,4 @@ nginx가 직접 답한 요청(`matched.nginx_reply`)의 "성공"도 성공 의�
 - 로그 값(경로, 쿼리, UA)은 공격 문자열이 그대로 들어 있습니다. 화면에는 반드시 텍스트로만 출력 (React `dangerouslySetInnerHTML` 금지).
 - SQL은 항상 파라미터 바인딩. 로그 값을 SQL 문자열에 이어 붙이지 않음.
 - 실제 로그 파일, `.env`는 git에 올리지 않음.
-- 상황판 비밀번호는 scrypt 해시만, 로그인 쿠키는 SHA-256만 DB에 남김. 비밀번호·임시 비밀번호·쿠키 값을 로그에 출력하지 않음 (docs/DASHBOARD.md 5-4절).
+- 대시보드 비밀번호는 scrypt 해시만, 로그인 쿠키는 SHA-256만 DB에 남김. 비밀번호·임시 비밀번호·쿠키 값을 로그에 출력하지 않음 (docs/DASHBOARD.md 5-4절).
