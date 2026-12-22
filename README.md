@@ -12,9 +12,11 @@ nginx 로그 파일 → worker(수집 → 정규화 → 탐지 → 판정, 1초�
 
 - Docker Desktop (Docker Compose v2)
 - Python 3.11 이상 (`tools/send_demo.py` 실행용, 표준 라이브러리만 사용)
-- 포트 8080(대상 앱), 8000(API), 5173(화면), 5432(DB)가 비어 있어야 함
+- 포트 8080(대상 앱), 8000(API), 5173(화면), 5432(DB)가 비어 있어야 함. 네 포트 모두 이 컴퓨터 안(`127.0.0.1`)에만 열림
 
 ## 실행
+
+아래는 대상 앱(Juice Shop)까지 함께 띄우는 로컬 시연입니다. 이미 돌고 있는 nginx 서버에 붙이려면 [docs/DEPLOY.md](docs/DEPLOY.md) 1-1절의 설치 순서를 따릅니다.
 
 ```
 cp .env.example .env
@@ -66,6 +68,7 @@ docker compose up -d --build
 - 다른 프로그램이 8000 포트를 쓰면 `.env`에 `API_PORT=8001`처럼 넣고, `python tools/send_demo.py --user admin --api http://localhost:8001`로 실행합니다. 화면(5173)은 컨테이너 안에서 API에 붙으므로 바꿀 필요 없습니다.
 - `db/schema.sql`은 워커가 시작할 때마다 적용됩니다(모두 `IF NOT EXISTS`라 기존 데이터는 그대로). 새 표는 `docker compose up -d --build`만으로 생깁니다. 이미 있는 표의 칸을 바꾼 경우에만 `docker compose down -v` 후 다시 띄웁니다.
 - 로그 파일(`logs/access.jsonl`)에 손으로 줄을 덧붙이지 않습니다. Windows 바인드 마운트에서 nginx 쓰기와 겹쳐 사라질 수 있습니다. 시험 줄은 `docker compose exec nginx sh -c '... >> /var/log/xetra/access.jsonl'`로 넣습니다.
+- 다른 컴퓨터에서 공격 도구로 시험하려면 `.env`에 `LOCAL_BIND=0.0.0.0`을 넣고 다시 띄웁니다. Juice Shop은 일부러 취약하게 만든 앱이므로 믿는 네트워크에서만 엽니다.
 - 시연은 `X-Forwarded-For`로 가짜 IP를 넣어 공격자를 구분합니다 (`.env`의 `CLIENT_IP_FIELD=forwarded_ip`). 실제 환경에서는 믿을 수 있는 프록시 뒤에서만 forwarded_ip를 씁니다.
 
 ## 문서
@@ -73,7 +76,7 @@ docker compose up -d --build
 - [docs/CONTRACTS.md](docs/CONTRACTS.md) 필드 이름, 탐지 결과 형식, 판정 규칙, 화면 표시 이름 (기준 문서)
 - [docs/SKELETON.md](docs/SKELETON.md) 뼈대 범위, 완료 기준, 구현하면서 확인할 것
 - [docs/DASHBOARD.md](docs/DASHBOARD.md) 대시보드(상황판) 화면 구성, API 응답 형식, 목업 모드
-- [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버(테스트베드)에 붙이는 방법, 설정 항목, 설치 파일 계획
+- [docs/DEPLOY.md](docs/DEPLOY.md) 실제 웹서버에 붙이는 설치 순서, 설정 항목, 테스트베드 기록, 설치 파일 계획
 - [docs/SHADOW.md](docs/SHADOW.md) 복제 서버(선택 기능): 가짜 열쇠 든 요청만 격리된 복제 서버로. 설치기 `python3 shadow/installer.py` (조사·계획·점검·적용·확인·지우기)
 - [docs/PROMPTS.md](docs/PROMPTS.md) Claude Code 단계별 요청문
 - [db/schema.sql](db/schema.sql) DB 구조
