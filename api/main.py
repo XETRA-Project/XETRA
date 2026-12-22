@@ -51,7 +51,7 @@ app.add_middleware(
 
 @app.exception_handler(pg_errors.UndefinedTable)
 def no_table(request, exc):
-    """새 표(users 등)가 아직 없음: worker가 시작할 때 db/schema.sql 을 적용함 (docs/DEPLOY.md 4-6)"""
+    """새 표(users 등)가 아직 없음: worker가 시작할 때 db/schema.sql 을 적용함 (docs/DEPLOY.md 4-5)"""
     return JSONResponse({"detail": "DB 표가 아직 없습니다. worker를 다시 띄워 db/schema.sql을 적용해 주세요"}, status_code=503)
 
 

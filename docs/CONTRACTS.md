@@ -46,7 +46,7 @@ DB 구조는 `db/schema.sql`이 기준입니다. 대시보드 화면과 API 응�
 - `X-Ops-Role`은 우리 앱도 브라우저도 보내지 않는 머리글이고 ②의 403 응답에만 이름이 나옵니다. 사내 도구가 같은 이름을 쓰면 nginx 쪽 이름을 바꿉니다.
 - ③의 공지 토큰은 기존 미끼 토큰과 같은 모양·같은 발급 기록(`bait_event = token_issued`, GET 200)이라 R-094 발급 대조가 그대로 동작합니다. 새 `bait_event` 값은 만들지 않았습니다.
 - ④의 응답은 막다른 길입니다. 실행 파일, 콜백 주소, 외부 연결은 주지 않습니다.
-- 경로 `/internal/ops/`, `/internal/pkg/`, 머리글 이름, 역할표는 `nginx/xetra/xetra_server.conf`·`xetra_http.conf`(뼈대)와 `nginx/testbed/default.conf`(테스트베드)에 같게 둡니다. 미끼 룰은 nginx가 찍은 미끼 표시(`bait_id`·`bait_event`)를 보므로 경로를 바꿔도 nginx 설정만 고치면 됩니다. R-095 역할 거부 재료도 2026-12-10부터 주소 대신 `bait_id` `ops-1` + 403을 봅니다. 경로·머리글 이름은 미끼 설정 도구로 설치마다 바꿀 수 있습니다([DECOY_SETUP.md](DECOY_SETUP.md)).
+- 경로 `/internal/ops/`, `/internal/pkg/`, 머리글 이름, 역할표는 `nginx/xetra/xetra_server.conf`·`xetra_http.conf`에 둡니다. 미끼 룰은 nginx가 찍은 미끼 표시(`bait_id`·`bait_event`)를 보므로 경로를 바꿔도 nginx 설정만 고치면 됩니다. R-095 역할 거부 재료도 2026-12-10부터 주소 대신 `bait_id` `ops-1` + 403을 봅니다. 경로·머리글 이름은 미끼 설정 도구로 설치마다 바꿀 수 있습니다([DECOY_SETUP.md](DECOY_SETUP.md)).
 
 ## 2026-12-07 디코이 검증 확장
 
