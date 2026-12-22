@@ -5,12 +5,11 @@
 
 ## 먼저 읽을 것
 1. `docs/CONTRACTS.md` — 필드 이름, 탐지 결과 형식, 판정 규칙. **이 문서가 기준.**
-2. `docs/SKELETON.md` — 뼈대 범위, 폴더 구조, 완료 기준
-3. `db/schema.sql` — DB 구조 (logs, detections, incidents, incident_history, cursors, decoy_hits)
-4. `docs/DASHBOARD.md` — 대시보드(상황판) 화면 구성과 API 응답 형식. 화면 작업은 이 문서를 따름
-5. `docs/DEPLOY.md` — 웹서버에 붙이는 방법과 환경마다 바뀌는 설정 항목. 배포·설치 작업은 이 문서를 따름
-6. `docs/SHADOW.md` — 복제 서버(선택 기능, 가짜 열쇠 든 요청 격리)와 복제 서버 설치기(`shadow/installer.py`). 복제 서버 작업은 이 문서를 따름
-7. `docs/DECOY_SETUP.md` — 미끼 켜고 끄기·설치마다 다른 미끼 이름(`tools/bait/bait.py`). `nginx/xetra/` 세 파일은 이 도구가 만든 것이라 손으로 고치지 않음
+2. `db/schema.sql` — DB 구조 (logs, detections, incidents, incident_history, cursors, decoy_hits)
+3. `docs/DASHBOARD.md` — 대시보드(상황판) 화면 구성과 API 응답 형식. 화면 작업은 이 문서를 따름
+4. `docs/DEPLOY.md` — 웹서버에 붙이는 방법과 환경마다 바뀌는 설정 항목. 배포·설치 작업은 이 문서를 따름
+5. `docs/SHADOW.md` — 복제 서버(선택 기능, 가짜 열쇠 든 요청 격리)와 복제 서버 설치기(`shadow/installer.py`). 복제 서버 작업은 이 문서를 따름
+6. `docs/DECOY_SETUP.md` — 미끼 켜고 끄기·설치마다 다른 미끼 이름(`tools/bait/bait.py`). `nginx/xetra/` 세 파일은 이 도구가 만든 것이라 손으로 고치지 않음
 
 ## 구조
 nginx 로그 파일 → worker(① 수집 → ② 정규화 → ③ 탐지 → ④ 판정, 1초마다) → PostgreSQL → api(FastAPI) → frontend(React)
@@ -32,8 +31,7 @@ nginx 로그 파일 → worker(① 수집 → ② 정규화 → ③ 탐지 → �
 - 화면에 로그 값을 출력할 때 텍스트로만 (dangerouslySetInnerHTML 금지). 로그에는 공격 문자열이 들어 있다.
 - `rules/sigma/`에서 외부 룰을 가져온 문서(DRL 1.1·Elastic License 2.0·MIT)는 원래 표기(author의 원작자, license, references)를 지우지 않는다. 새로 가져올 때는 docs/XETRA_룰_작성_규칙.md 1-3-1과 NOTICE를 따른다.
 - `.env`, `logs/`, 실제 로그 파일은 커밋하지 않는다.
-- 작게 만들고 바로 확인한다. 각 단계 끝에 SKELETON.md의 확인 방법을 실행한다.
-- `reference/`는 예전 코드. 참고만 하고 새 스키마(actor/stage/severity)에 맞게 다시 쓴다.
+- 작게 만들고 바로 확인한다. 고친 부분의 테스트와 `tools/send_demo.py`를 실행한다.
 
 ## 커밋과 push
 - 자기 브랜치(`dev/이름`)에 커밋한다. 브랜치를 새로 만드는 기준과 PR을 합치는 방식은 README.md "브랜치"를 따른다.
