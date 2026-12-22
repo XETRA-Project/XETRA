@@ -1,6 +1,7 @@
 # XETRA 뼈대 Docker Compose
 # 실행: docker compose up -d --build
 # 웹(대상 앱): http://localhost:8080   API: http://localhost:8000 (.env의 API_PORT)   화면: http://localhost:5173
+#   포트는 이 컴퓨터 안(127.0.0.1)에만 엶. 다른 컴퓨터에서 접속하려면 .env의 LOCAL_BIND (DB는 늘 이 컴퓨터 안에만)
 # worker, api, frontend의 Dockerfile은 각 폴더에 만든다 (docs/SKELETON.md 참고)
 
 services:
@@ -15,7 +16,7 @@ services:
       - dbdata:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro   # 첫 실행 때 자동 적용 (그 뒤로는 워커가 시작할 때 다시 적용)
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U xetra"]
       interval: 3s
@@ -30,7 +31,7 @@ services:
     image: nginx:1.27-alpine
     depends_on: [juice-shop]
     ports:
-      - "8080:80"
+      - "${LOCAL_BIND:-127.0.0.1}:8080:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ${XETRA_NGINX_DIR:-./nginx/xetra}:/etc/nginx/xetra:ro   # 미끼 설정 폴더. 무작위 미끼를 쓰면 tools/bait/bait.py apply 로 만든 폴더 (docs/DECOY_SETUP.md)
@@ -68,7 +69,7 @@ services:
       - ${XETRA_NGINX_DIR:-./nginx/xetra}:/app/nginx-xetra   # nginx와 같은 미끼 설정 폴더. bait.json 이 있는 폴더만 화면에서 바꿈
       - xetractl:/run/xetra-ctl               # nginx 다시 읽기 감시와 주고받는 폴더
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${LOCAL_BIND:-127.0.0.1}:${API_PORT:-8000}:8000"
 
   frontend:
     build: ./frontend
@@ -77,7 +78,7 @@ services:
       API_PROXY: http://api:8000                                  # vite가 /api를 여기로 전달
       VITE_DECOY_PATH: ${DECOY_PATH:-/api/internal/v3-k9x2/}     # 화면에서 디코이 경로를 따로 표시
     ports:
-      - "5173:5173"
+      - "${LOCAL_BIND:-127.0.0.1}:5173:5173"
 
 volumes:
   dbdata:
