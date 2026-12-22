@@ -423,6 +423,8 @@ python3 shadow/installer.py check --plan plan.json --survey survey.json [--out c
 
 ### 5-5. 쓰는 법 (3단계: 적용·확인·지우기)
 
+**적용하기 전에** 서비스 nginx 설정 맨 위(`http` 바깥)에 `load_module modules/ngx_http_js_module.so;`를 넣고 nginx를 다시 읽습니다(2-6). 로컬 시연용 `nginx/nginx.conf`에는 주석으로 들어 있으니 그 줄의 `#`만 지우고 `docker compose restart nginx`를 합니다. 없으면 적용이 시작 전에 멈춥니다.
+
 ```
 # ④ 적용 + ⑤ 확인: 돌고 있는 서비스를 조사한 조사서(survey --nginx)로만. 점검에 멈춤이 있으면 하지 않음
 #   적용 중 오류나 확인 실패가 나면 자동으로 지움 (--keep 이면 남겨 둠, 원인 볼 때)

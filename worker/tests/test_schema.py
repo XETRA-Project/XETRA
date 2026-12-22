@@ -6,12 +6,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import db  # noqa: E402
 
-REPO_SCHEMA = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
+# 컨테이너(compose가 붙인 /app/schema.sql)와 저장소(worker/../db/schema.sql) 둘 다에서 돌게 (test_sigma.py와 같은 방식)
+WORKER = Path(__file__).resolve().parents[1]
+SCHEMA = next(p for p in (WORKER / "schema.sql", WORKER.parent / "db" / "schema.sql") if p.is_file())
 
 
-def test_finds_repo_schema_outside_container(monkeypatch):
+def test_finds_schema_without_env(monkeypatch):
     monkeypatch.delenv("SCHEMA_FILE", raising=False)
-    assert Path(db.schema_path()).resolve() == REPO_SCHEMA
+    assert Path(db.schema_path()).resolve() == SCHEMA
 
 
 def test_schema_file_env_wins(monkeypatch, tmp_path):
@@ -25,7 +27,7 @@ def test_schema_file_env_wins(monkeypatch, tmp_path):
 
 
 def test_schema_is_safe_to_apply_again():
-    sql = re.sub(r"--[^\n]*", "", REPO_SCHEMA.read_text(encoding="utf-8"))
+    sql = re.sub(r"--[^\n]*", "", SCHEMA.read_text(encoding="utf-8"))
     creates = re.findall(r"CREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX)\b[^;]*", sql, re.I)
     assert creates and all(re.search(r"IF NOT EXISTS", c, re.I) for c in creates)
     assert not re.search(r"\b(DROP|ALTER|TRUNCATE|DELETE|UPDATE|INSERT)\b", sql, re.I)
@@ -48,7 +50,7 @@ def test_apply_schema_runs_file_on_own_connection(monkeypatch):
     monkeypatch.delenv("SCHEMA_FILE", raising=False)
     monkeypatch.setattr(db, "connect", lambda retries=30: Conn())
     assert db.apply_schema() is True
-    stmts = db.statements(REPO_SCHEMA.read_text(encoding="utf-8"))
+    stmts = db.statements(SCHEMA.read_text(encoding="utf-8"))
     assert ran == stmts + ["closed"]   # 문 하나씩, 따로 연결해 적용하고 닫음 (SET TIME ZONE이 워커 연결에 안 남게)
     assert stmts[0] == "SET TIME ZONE 'Asia/Seoul'" and stmts[-1].startswith("CREATE INDEX IF NOT EXISTS ix_user_sessions_user")
     assert not any("--" in s for s in stmts)

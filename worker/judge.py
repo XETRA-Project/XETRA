@@ -83,7 +83,7 @@ CLOSE_MINUTES = CONFIG["close_minutes"]
 
 # ---------------------------------------------------------------- 미끼 계획서 (bait.json, docs/CONTRACTS.md 맨 앞 "R-099")
 # 화면(Decoys)이나 tools/bait/bait.py apply 로 디코이를 켜고 끄면 nginx 미끼 설정 폴더의 bait.json 이 바뀜.
-# docker-compose.yml 이 그 폴더를 /app/nginx-xetra 에 읽기 전용으로 붙임. 계획서가 없으면(도구로 만들지 않은 nginx, 테스트베드)
+# 두 compose 파일이 그 폴더(XETRA_NGINX_DIR)를 /app/nginx-xetra 에 읽기 전용으로 붙임. 계획서가 없으면(도구로 만들지 않은 nginx, 테스트베드)
 # 다섯 묶음이 모두 켜진 기본값으로 봄. 읽지 못하면 마지막으로 읽은 값을 씀
 
 BAIT_PLAN = os.environ.get("XETRA_BAIT_PLAN", "/app/nginx-xetra/bait.json")

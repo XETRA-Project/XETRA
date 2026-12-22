@@ -1,0 +1,4 @@
+# 글자 파일은 어디서 받든 LF로 둠 (Windows에서 CRLF로 바뀌면 nginx 컨테이너의 시작 스크립트가 실행되지 않음)
+* text=auto eol=lf
+
+*.png binary

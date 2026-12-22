@@ -33,7 +33,97 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 
 세 파일은 미끼 설정 도구(`tools/bait/bait.py`)가 미끼 계획서로 만듭니다. 미끼를 켜고 끄거나 주소·가짜 값을 설치마다 무작위로 정할 때 씁니다([DECOY_SETUP.md](DECOY_SETUP.md)). 저장소의 세 파일은 기본 계획서(`config/bait.default.json`)로 만든 것입니다.
 
-저장소의 `docker-compose.yml`은 로컬 시연용이라 대상 앱(Juice Shop)과 nginx까지 같이 띄웁니다. 실제 웹서버에 붙일 때는 **XETRA 쪽(db, worker, api, frontend)만** 띄웁니다.
+저장소의 `docker-compose.yml`은 로컬 시연용이라 대상 앱(Juice Shop)과 nginx까지 같이 띄웁니다. 실제 웹서버에 붙일 때는 **XETRA 쪽(db, worker, web)만** 띄웁니다.
+
+### 1-1. 설치 순서 (이미 돌고 있는 nginx 서버에 붙이기)
+
+웹서버와 같은 서버에서 합니다. 2026-12-22에 로컬 Docker에서 이 순서로 확인했습니다(nginx 공식 이미지 1.27은 ①~⑥ 모두, Ubuntu 24.04 패키지 nginx 1.24는 디코이 적용과 로그까지). 인터넷에 나갈 수 없는 서버는 이미지를 밖에서 만들어 올립니다(4-3).
+
+**준비물**: nginx, Docker(Compose v2), Python 3(디코이 도구, 표준 라이브러리만 사용), 여유 메모리 640MB(컨테이너 상한의 합)
+
+**① 받고 디코이 이름 뽑기**
+
+```sh
+git clone https://github.com/XETRA-Project/XETRA-Tools.git && cd XETRA-Tools
+cp .env.example .env
+python3 tools/bait/bait.py plan --random --out config/bait.json
+```
+
+저장소에 든 기본 이름은 누구나 볼 수 있으므로 실제 서비스에는 쓰지 않고, 위처럼 설치마다 새로 뽑습니다. 켜고 끌 묶음은 [DECOY_SETUP.md](DECOY_SETUP.md) 2절.
+
+`robots` 묶음을 켜면 `robots.txt`를 XETRA가 대신 답합니다. `config/bait.json`의 `robots_keep`(기본 `["/ftp"]`)을 서비스 `robots.txt`에 원래 있던 금지 주소 목록으로 바꿉니다. 금지 주소 말고 다른 줄(`Sitemap` 등)이 있으면 그 줄은 빠지므로 `--off robots`로 끕니다.
+
+**② `.env` 채우기**
+
+| 항목 | 값 |
+|---|---|
+| `DB_PASSWORD` | `openssl rand -hex 24`로 만든 값 |
+| `LOG_DIR` | `/var/log/xetra` (XETRA 접근 로그가 쌓일 폴더) |
+| `XETRA_NGINX_DIR` | `/etc/nginx/xetra` (디코이 설정 폴더) |
+| `DECOY_PATH` | `config/bait.json`의 `skeleton_path` |
+| `CLIENT_IP_FIELD` | `peer_ip`. 앞에 CDN이나 프록시가 있으면 nginx의 `set_real_ip_from`·`real_ip_header`로 접속자 IP부터 맞춤. 예시 파일의 `forwarded_ip`는 로컬 시연용이라 그대로 두면 접속자가 IP를 꾸밀 수 있음 |
+
+**③ 점검하고 적용하기**
+
+```sh
+python3 tools/bait/bait.py check --plan config/bait.json --nginx-conf <서비스 nginx 설정 파일> --url http://localhost --env-file .env
+sudo mkdir -p /etc/nginx/xetra /var/log/xetra
+sudo python3 tools/bait/bait.py apply --plan config/bait.json --dir /etc/nginx/xetra
+```
+
+점검은 디코이 주소가 서비스의 진짜 주소와 겹치는지 봅니다. 문제가 나오면 ①의 `plan`을 다시 합니다.
+
+**④ nginx 설정에 세 줄 넣기**
+
+```nginx
+http {
+    include /etc/nginx/xetra/xetra_http.conf;            # XETRA
+    server {
+        include /etc/nginx/xetra/xetra_server.conf;      # XETRA
+        location / {
+            # … 원래 있던 proxy_pass 등 …
+            include /etc/nginx/xetra/xetra_location.conf;    # XETRA
+        }
+    }
+}
+```
+
+```sh
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+- `server`나 `location`에 `access_log`가 따로 있으면 그 블록에는 `access_log /var/log/xetra/access.jsonl xetra_json;`도 넣습니다. 넣지 않으면 그 블록의 요청이 XETRA에 보이지 않습니다.
+- `location /` 바깥에서 `proxy_set_header`를 쓰고 있었다면 그 줄들을 `location /` 안에도 넣습니다(nginx가 물려받지 않음).
+- nginx가 컨테이너면 `/etc/nginx/xetra`(읽기 전용)와 `/var/log/xetra`를 컨테이너의 같은 경로에 **폴더째** 붙여 다시 만들고, 컨테이너 안에서 `nginx -t`와 `nginx -s reload`를 합니다.
+
+**⑤ XETRA 띄우기**
+
+```sh
+docker compose -f docker-compose.attach.yml up -d --build
+docker compose -f docker-compose.attach.yml exec web python users_cli.py admin <아이디>    # 관리자 계정 (비밀번호를 두 번 입력)
+```
+
+상황판은 서버 안의 `127.0.0.1:5173`에만 열립니다. 내 컴퓨터에서 `ssh -L 5173:127.0.0.1:5173 <서버>`를 켜 두고 `http://localhost:5173`으로 봅니다(3절).
+
+**⑥ 확인**
+
+| 할 일 | 기대 결과 |
+|---|---|
+| `curl -s http://localhost/ \| grep 'dev note'` | 첫 화면에 숨은 메모가 보임 (`note` 묶음을 켰을 때) |
+| `sudo tail -1 /var/log/xetra/access.jsonl` | 방금 보낸 요청 한 줄 |
+| `docker compose -f docker-compose.attach.yml logs --tail 20 worker` | `탐지 룰 …개`, `[수집] 읽음 …` |
+| 상황판 왼쪽 "처리 상태" | "밀림 없음", 마지막 로그가 방금 시각 |
+| 휴대폰 등 다른 곳에서 접속 | 로그의 `peer_ip`가 CDN·내부 IP가 아니라 실제 접속자 IP |
+
+디코이가 모두 응답하는지는 `bait.py verify`로 봅니다. 공격을 흉내 내는 요청이라 사건과 알림이 생깁니다([DECOY_SETUP.md](DECOY_SETUP.md) 4절).
+
+**설치한 뒤**
+
+- **디코이를 끄거나 이름을 바꿀 때**: `plan --base config/bait.json …` → `apply` → nginx 다시 읽기. worker는 켜짐·꺼짐을 알아서 다시 읽습니다. `skeleton_path`가 바뀌면 `.env`의 `DECOY_PATH`도 바꾸고 ⑤의 `up -d --build`를 다시 합니다(화면은 빌드할 때 이 값을 넣음).
+- **XETRA를 새 버전으로 올릴 때**: `git pull` 뒤 ⑤의 `up -d --build`. DB는 남습니다. `down -v`는 DB를 지웁니다.
+- **로그 회전**: 파일이 바뀌거나 비워지면 수집기가 처음부터 다시 읽습니다. 서버의 logrotate에 `/var/log/xetra/access.jsonl`을 더해 둡니다(Ubuntu는 `/etc/logrotate.d/nginx`의 경로에 추가).
+- **디스코드 알림**(선택): `.env`의 `DISCORD_WEBHOOK_URL`을 채우고 worker를 다시 띄웁니다(4-5).
+- **복제 서버**(선택): 디코이 토큰을 쓴 IP를 격리된 복제 서버로 보냅니다. 서비스와 nginx가 모두 컨테이너로 돌고 nginx가 1.27.3 이상일 때만 됩니다. nginx 설정 맨 위(`http` 바깥)에 `load_module modules/ngx_http_js_module.so;`를 넣은 뒤 [SHADOW.md](SHADOW.md) 5절을 따릅니다.
 
 ## 2. 설정 항목
 
@@ -46,7 +136,8 @@ XETRA는 웹 서비스 앞에 끼우는 장비가 아니라, **웹서버 옆에�
 | `CLIENT_IP_FIELD` | 접속자 IP로 쓸 로그 칸 (`ip`, `peer_ip`, `forwarded_ip`, `cf_connecting_ip` 등). 값이 IP가 아니면 `peer_ip` | `forwarded_ip` | `ip` (4-1 참고) | `.env` |
 | `DECOY_PATH` | 토큰 디코이 경로 (IP를 바꾼 AI를 이어 붙이는 데 씀). 화면은 **빌드할 때** 이 값을 넣음 | `/api/internal/v3-k9x2/` | 없음 (4-5 참고) | `.env`, nginx 설정 |
 | 미끼 계획서 | 켤 미끼, 미끼 주소·가짜 값 (`tools/bait/bait.py plan`, [DECOY_SETUP.md](DECOY_SETUP.md)). 적용하면 XETRA nginx 폴더에 `bait.json`으로 남음 | `config/bait.default.json` (다섯 묶음 모두 켬) | 그대로 (테스트베드는 아직 도구로 만들지 않음) | `config/bait.json` (커밋 금지) |
-| `XETRA_NGINX_DIR` | 로컬 시연 compose에서 nginx에 붙일 미끼 설정 폴더 (API는 화면에서 바꾸려고, worker는 켜짐·꺼짐을 읽으려고 같은 폴더를 봄) | `./nginx/xetra` | 쓰지 않음 | `.env` |
+| `XETRA_NGINX_DIR` | 서비스 nginx가 불러오는 디코이 설정 폴더. worker는 켜짐·꺼짐을 읽고, 화면은 지금 적용된 디코이를 보여 줌. 로컬 시연 compose는 nginx에도 이 폴더를 붙이고 화면에서 바꿀 수 있음 (`docker-compose.attach.yml`은 읽기 전용) | `./nginx/xetra` | 쓰지 않음 | `.env` |
+| `LOCAL_BIND` | 로컬 시연 compose의 포트(8080·8000·5173)를 여는 주소. DB(5432)는 늘 `127.0.0.1` | `127.0.0.1` | 쓰지 않음 (`WEB_BIND`) | `.env` |
 | `XETRA_BAIT_PLAN` | worker가 읽는 미끼 계획서(컨테이너 안 경로). 설정 파일·가짜 직원 공지 디코이가 꺼져 있으면 AI 에이전트에 R-099를 요구하지 않음 ([CONTRACTS.md](CONTRACTS.md) 맨 앞 "R-099"). 파일이 없으면 디코이가 모두 켜진 것으로 봄 | `/app/nginx-xetra/bait.json` | 없음 (손으로 쓴 nginx라 모두 켜짐으로 봄. 디코이를 끄면 `CONFIG_DIR`의 `judge.yml`에서 `agent_required_rules: []`) | worker 환경 변수 |
 | `drop_paths`, `drop_ips` | 수집 단계에서 버릴 노이즈 (모니터링 서버 등). 헬스체크는 여기 넣지 않아도 노이즈 규칙이 버림 (CONTRACTS.md 2절) | `/health`, `/ping` | 그대로 | `CONFIG_DIR`의 `collect_rules.yml` |
 | `internal_ips` | 서버 내부로 믿는 접속 주소(`peer_ip`) 대역. 헬스체크 판별에 씀 | `127.0.0.0/8`, `172.16.0.0/12` | 그대로 | `CONFIG_DIR`의 `collect_rules.yml` |

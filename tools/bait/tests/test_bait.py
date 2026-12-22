@@ -85,8 +85,9 @@ class Random(unittest.TestCase):
         self.assertEqual(p["old_prefixes"], [{"prefix": "qz7k_", "until": "2026-12-17"}])
         self.assertEqual(B.watched_prefixes(p, dt.date(2026, 12, 17)), [p["names"]["token_prefix"], "qz7k_"])
         self.assertEqual(B.watched_prefixes(p, dt.date(2026, 12, 18)), [p["names"]["token_prefix"]])
-        self.assertIn("qz7k_", B.render(p)["xetra_http.conf"].split("log_format")[0])   # 오늘(12-10 기준 기간 안)은 nginx가 같이 찾음
-        self.assertNotIn('"qz7k_$request_id"', B.render(p)["xetra_http.conf"])           # 새로 주는 열쇠는 새 앞 글자만
+        http = B.render(B.make_plan(base=base, random=True))["xetra_http.conf"]     # render 는 오늘 날짜로 봄: 오늘 바꾼 계획서
+        self.assertIn("qz7k_", http.split("log_format")[0])            # 감시 기간 안에는 nginx가 예전 앞 글자도 같이 찾음
+        self.assertNotIn('"qz7k_$request_id"', http)                   # 새로 주는 열쇠는 새 앞 글자만
         same = B.make_plan(base=base, random=True, keep_prefix=True)
         self.assertEqual((same["names"]["token_prefix"], same["old_prefixes"]), ("qz7k_", []))
 
