@@ -1,4 +1,4 @@
-// 상황판 공통 조각. 모든 값은 JSX 텍스트로만 출력 (dangerouslySetInnerHTML 금지)
+// 대시보드 공통 조각. 모든 값은 JSX 텍스트로만 출력 (dangerouslySetInnerHTML 금지)
 import type { Actor, Severity, Stage } from "../types";
 import { SEVERITY_NAME } from "../labels";
 import type { Range } from "./types";

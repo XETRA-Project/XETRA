@@ -75,7 +75,7 @@ function incident(s: Seed): Incident {
 const RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
 const openIncidents = () => SEEDS.map(incident).sort((a, b) => RANK[b.severity] - RANK[a.severity] || b.score - a.score);
 
-// 1시간 동안 2분 칸 30개 (상황판 시안과 같은 모양). 다른 기간은 같은 모양을 칸 수에 맞게 늘이거나 줄임
+// 1시간 동안 2분 칸 30개 (대시보드 시안과 같은 모양). 다른 기간은 같은 모양을 칸 수에 맞게 늘이거나 줄임
 const AI = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 3, 5, 2, 1, 3, 4, 2, 6, 4, 7, 5];
 const AUTO = [12, 9, 14, 11, 8, 15, 22, 31, 148, 203, 231, 187, 64, 18, 12, 9, 14, 11, 13, 10, 16, 21, 19, 12, 10, 14, 17, 13, 11, 12];
 const RANGES: Record<Range, [number, number]> = { "15m": [900, 30], "1h": [3600, 120], "24h": [86400, 3600], "7d": [604800, 21600] };

@@ -6,7 +6,7 @@
 ## 먼저 읽을 것
 1. `docs/CONTRACTS.md` — 필드 이름, 탐지 결과 형식, 판정 규칙. **이 문서가 기준.**
 2. `db/schema.sql` — DB 구조 (logs, detections, incidents, incident_history, cursors, decoy_hits)
-3. `docs/DASHBOARD.md` — 대시보드(상황판) 화면 구성과 API 응답 형식. 화면 작업은 이 문서를 따름
+3. `docs/DASHBOARD.md` — 대시보드 화면 구성과 API 응답 형식. 화면 작업은 이 문서를 따름
 4. `docs/DEPLOY.md` — 웹서버에 붙이는 방법과 환경마다 바뀌는 설정 항목. 배포·설치 작업은 이 문서를 따름
 5. `docs/SHADOW.md` — 복제 서버(선택 기능, 가짜 열쇠 든 요청 격리)와 복제 서버 설치기(`shadow/installer.py`). 복제 서버 작업은 이 문서를 따름
 6. `docs/DECOY_SETUP.md` — 미끼 켜고 끄기·설치마다 다른 미끼 이름(`tools/bait/bait.py`). `nginx/xetra/` 세 파일은 이 도구가 만든 것이라 손으로 고치지 않음
@@ -35,7 +35,7 @@ nginx 로그 파일 → worker(① 수집 → ② 정규화 → ③ 탐지 → �
 
 ## 커밋과 push
 - 자기 브랜치(`dev/이름`)에 커밋한다. 브랜치를 새로 만드는 기준과 PR을 합치는 방식은 README.md "브랜치"를 따른다.
-- 커밋 메시지는 한글로, 첫 줄만 봐도 무엇을 바꿨는지 알 수 있게 쓴다. 예: `대시보드 API: 상황판 집계와 사건 스토리라인 추가`
+- 커밋 메시지는 한글로, 첫 줄만 봐도 무엇을 바꿨는지 알 수 있게 쓴다. 예: `대시보드 API: 집계와 사건 스토리라인 추가`
 - push는 하기 전에 사용자에게 커밋 목록을 보여주고 물어본다. 허락을 받은 뒤에만 push한다.
 
 ## 자주 쓰는 명령

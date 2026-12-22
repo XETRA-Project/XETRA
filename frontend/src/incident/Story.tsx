@@ -59,7 +59,7 @@ function Elapsed({ sec }: { sec: number }) {
   return sec <= FAST_REUSE_S ? <mark className="hit">{t}</mark> : <span>{t}</span>;
 }
 
-// 상황판 스토리라인과 같은 점 모양
+// 대시보드 스토리라인과 같은 점 모양
 function dotOf(e: EvidenceStep): string {
   if (e.linked_ip) return "link";
   if (e.kind === "decoy" || e.kind === "decoy_verified" || e.kind === "tool_fingerprint") return "decoy";

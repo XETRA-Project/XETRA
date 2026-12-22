@@ -1,4 +1,4 @@
-// 상황판 (docs/DASHBOARD.md). 5초마다 상황판 집계·열린 사건·고른 사건의 흐름을 다시 받음
+// 대시보드 (docs/DASHBOARD.md). 5초마다 대시보드 집계·열린 사건·고른 사건의 흐름을 다시 받음
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getDashboard, getStoryline, listOpenIncidents } from "../api";
 import { Changes, Matrix, TopEvidence } from "../dashboard/Bottom";

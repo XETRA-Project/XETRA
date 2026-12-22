@@ -155,7 +155,7 @@ CREATE TABLE IF NOT EXISTS decoy_pending (
     change_key  text NOT NULL                     -- 그 변경의 번호. 적용할 때 bait.json에도 적음
 );
 
--- 9. users: 상황판 로그인 계정 (docs/DASHBOARD.md 5-4절). API만 쓰고 읽음 (워커·판정은 읽지 않음)
+-- 9. users: 대시보드 로그인 계정 (docs/DASHBOARD.md 5-4절). API만 쓰고 읽음 (워커·판정은 읽지 않음)
 --    관리자(admin)는 서버 명령(api/users_cli.py)으로만, 일반 사용자(user)는 관리자가 화면에서 만듦
 --    권한 셋은 일반 사용자마다 따로 켜고 끔. 관리자는 권한 칸과 상관없이 모두 할 수 있음
 CREATE TABLE IF NOT EXISTS users (
