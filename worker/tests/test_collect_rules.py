@@ -54,6 +54,26 @@ def test_drop_paths_default(path, expected):
     assert ruled({**REC, "path": path}, collect.Rules()) is expected
 
 
+@pytest.mark.parametrize("change", [
+    {"query": "q=' or 1=1--"},                                  # 쿼리에 공격
+    {"method": "POST"},                                         # 본문에 공격
+    {"used_bait_token": 1}, {"used_bait_token": "1"}, {"honeytoken": "1"},   # 디코이 토큰을 든 요청
+    {"bait_event": "token_reused"},
+    {"raw_path": "/rest/x%2f..%2f..%2fhealth"},                 # 예전 로그: path는 nginx가 정리한 주소
+    {"raw_path": "/rest/../health"},
+])
+def test_drop_path_keeps_requests_that_can_carry_an_attack(change):
+    rec = {**REC, "path": "/health"}
+    assert ruled(rec, collect.Rules())
+    assert not ruled({**rec, **change}, collect.Rules())
+
+
+def test_drop_path_plain_requests_still_dropped():
+    for change in ({"method": "HEAD"}, {"query": "-"}, {"used_bait_token": 0}, {"used_bait_token": "0"},
+                   {"bait_event": ""}, {"raw_path": "/health/live"}):
+        assert ruled({**REC, "path": "/health", **change}, collect.Rules()), change
+
+
 def test_drop_path_rule_with_trailing_slash():
     rules = collect.parse_rules({"drop_paths": ["/metrics/"]})
     assert ruled({**REC, "path": "/metrics"}, rules)

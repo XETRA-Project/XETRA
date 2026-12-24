@@ -144,10 +144,22 @@ def path_matches(path, rule: str) -> bool:
     return path == rule or path == base or path.startswith(base + "/")
 
 
+def is_plain_request(rec: dict) -> bool:
+    """공격 내용을 실을 자리가 없는 요청이면 참: GET·HEAD, 쿼리 없음, 디코이 표시 없음. rec는 rename_old를 거친 것"""
+    return (rec.get("method") in ("GET", "HEAD")
+            and normalize._val(rec.get("query")) is None
+            and normalize._val(rec.get("bait_event")) is None
+            and rec.get("used_bait_token") in (None, "", "-", 0, "0"))
+
+
 def is_ruled_out(rec: dict, ip, rules: Rules) -> bool:
-    """수집 룰에 걸리면 참. ip는 normalize.client_ip 결과(없으면 None)."""
-    path = normalize._val(rec.get("path"))
-    if any(path_matches(path, r) for r in rules.drop_paths):
+    """수집 룰에 걸리면 참. ip는 normalize.client_ip 결과(없으면 None).
+
+    경로는 받은 그대로의 주소로 봄. 예전 로그의 path는 nginx가 정리한 주소라, /x/..%2fhealth 도 /health로 적힘
+    """
+    new = normalize.rename_old(rec)
+    path = normalize._val(new.get("path"))
+    if is_plain_request(new) and any(path_matches(path, r) for r in rules.drop_paths):
         return True
     return ip is not None and any(ip in net for net in rules.drop_ips)
 
