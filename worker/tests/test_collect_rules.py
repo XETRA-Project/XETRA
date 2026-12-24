@@ -38,6 +38,17 @@ def ruled(rec, rules, ip_field="xff"):
     ("/HEALTH", False),         # 대소문자 구분 (값을 바꾸지 않음)
     ("/%68ealth", False),       # URL 디코딩 안 함
     ("/", False),
+    ("/health/", True),
+    ("/health/v1.2/db_main", True),
+    # 다른 주소로 바뀔 수 있는 모양은 숨기지 않음
+    ("/health/../rest/user/login", False),
+    ("/health/..", False),
+    ("/health/./x", False),
+    ("/health/%2e%2e/ftp", False),
+    ("/health/..;/ftp", False),
+    ("/health/..\\ftp", False),
+    ("/health//x", False),
+    ("/ping/a'or'1", False),
 ])
 def test_drop_paths_default(path, expected):
     assert ruled({**REC, "path": path}, collect.Rules()) is expected

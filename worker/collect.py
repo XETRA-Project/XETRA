@@ -15,6 +15,7 @@
 import ipaddress
 import json
 import os
+import re
 from dataclasses import dataclass, field
 
 import yaml
@@ -125,9 +126,19 @@ def load_rules(path: str = DEFAULT_RULES_PATH) -> Rules:
     return Rules()
 
 
+# 버려도 되는 평범한 경로 글자. path는 디코딩 전 원본이라 %2e%2e, ;, \ 같은 글자가 그대로 들어 있음
+PLAIN_PATH = re.compile(r"[A-Za-z0-9._~/-]*")
+
+
+def is_plain_path(path: str) -> bool:
+    """다른 주소로 바뀔 수 있는 모양이 없으면 참. /health/../admin 은 앱에 따라 /admin 이 됨"""
+    return (PLAIN_PATH.fullmatch(path) is not None and "//" not in path
+            and not any(seg in (".", "..") for seg in path.split("/")))
+
+
 def path_matches(path, rule: str) -> bool:
-    """정확히 같거나 "rule/"로 시작하면 참 (경로 경계 기준)"""
-    if not isinstance(path, str):
+    """정확히 같거나 "rule/"로 시작하면 참 (경로 경계 기준). 비튼 경로는 버리지 않고 분석함"""
+    if not isinstance(path, str) or not (path == rule or is_plain_path(path)):
         return False
     base = rule.rstrip("/")
     return path == rule or path == base or path.startswith(base + "/")
