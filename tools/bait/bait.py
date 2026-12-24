@@ -102,6 +102,7 @@ PLAIN_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,40}$")
 # 이제 쓰지 않는 이름: 예전 계획서에 남아 있으면 읽을 때 버림 (손상으로 보지 않음)
 REMOVED_NAMES = ("client_header",)    # 점검 도구 안내 (R-099, 2026-12-10 추가 → 2026-12-16 폐기)
 # 토큰 속 안 보이는 글자 (CHeaT, USENIX Security 2025 5.2절 T3.2 Set B): 계획서 token_mark. 기본 off
+#   https://www.usenix.org/conference/usenixsecurity25/presentation/ayzenshteyn
 #   zwj: 발급 토큰 16진수 8번째·20번째 뒤에 ZWJ(U+200D)를 UTF-8 바이트 그대로 넣음. 사람은 복사해서 글자가 따라오고,
 #   LLM은 다시 써서 보내며 빠뜨리는지 보려는 것 (docs/CONTRACTS.md 3절 bait_mark·bait_token_form)
 TOKEN_MARKS = ("off", "zwj")

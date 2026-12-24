@@ -59,6 +59,22 @@ the Discord alerts show the `author` of third-party rules.
    License text: rules/sigma/licenses/MIT-ThreatDefence.txt
 
 
+Earlier commits in the git history contain versions of these rule files from
+before the `license` and `author` fields were added. The licenses and
+attributions above apply to those versions as well.
+
+
+Icons in frontend/src/icons.tsx
+-------------------------------
+
+The icon shapes come from Lucide (https://lucide.dev), including icons derived
+from Feather.
+License: ISC License; MIT License for the icons derived from Feather
+Copyright (c) Lucide Icons and Contributors
+Copyright (c) 2013-present Cole Bemis (Feather)
+License text: frontend/licenses/lucide.txt
+
+
 Quoted in docs/research/
 ------------------------
 

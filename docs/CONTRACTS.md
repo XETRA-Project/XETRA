@@ -157,7 +157,7 @@ nginx/ModSecurity/Suricata 로그 파일
 - `used_bait_token`은 그대로 둡니다. `bait_event = token_reused`와 같은 뜻입니다(위 규칙으로 찾은 열쇠가 있으면 1).
 - `decoy`는 뼈대 디코이(R-093) 전용으로 그대로 둡니다.
 - **응답을 누가 만들었나 (2026-12-17):** raw의 `upstream_status`(nginx `$upstream_status`)는 앱(업스트림)이 돌려준 응답 코드입니다. nginx가 앱에 넘기지 않고 직접 답한 요청(미끼 응답, ModSecurity 등의 403, 본문 크기 초과 413)은 빈 값입니다. 복제 서버로 넘긴 요청은 문지기의 응답 코드가 찍힙니다. 탐지가 이 값으로 근거에 `nginx_reply`를 붙입니다(4절). DB 칸은 없고 raw에 남깁니다. 테스트베드 nginx는 전부터 남기고, XETRA nginx 설정(`nginx/xetra/`)은 2026-12-17부터 남깁니다.
-- **토큰 속 안 보이는 글자** (2026-12-15, 측정용, 기본 꺼짐): 미끼 계획서에 `token_mark = zwj`를 주면 nginx가 발급 토큰의 16진수 8번째·20번째 뒤에 ZWJ(U+200D, 화면에 안 보임)를 UTF-8 바이트 그대로 넣습니다. CHeaT(USENIX Security 2025) 5.2절 T3.2의 Set B 글자로, 사람은 토큰을 복사해 글자가 따라오고 LLM은 다시 써서 보내며 글자를 빠뜨리는지 보려는 것입니다. 논문 Figure 2에서 네 모델 모두 값이 나온 글자 중 가장 고른 것이 ZWJ였습니다.
+- **토큰 속 안 보이는 글자** (2026-12-15, 측정용, 기본 꺼짐): 미끼 계획서에 `token_mark = zwj`를 주면 nginx가 발급 토큰의 16진수 8번째·20번째 뒤에 ZWJ(U+200D, 화면에 안 보임)를 UTF-8 바이트 그대로 넣습니다. [CHeaT(USENIX Security 2025)](https://www.usenix.org/conference/usenixsecurity25/presentation/ayzenshteyn) 5.2절 T3.2의 Set B 글자로, 사람은 토큰을 복사해 글자가 따라오고 LLM은 다시 써서 보내며 글자를 빠뜨리는지 보려는 것입니다. 논문 Figure 2에서 네 모델 모두 값이 나온 글자 중 가장 고른 것이 ZWJ였습니다.
   - nginx는 다시 쓴 열쇠에서 16진수 사이의 ZWJ(그대로, `%E2%80%8D`, `\u200d`)까지 한 열쇠로 꺼내 `bait_token`에 남기고, 모양을 `bait_token_form`에 적습니다: `kept`(글자가 그대로), `encoded`(URL 인코딩), `escaped`(`\u200d`로 풀어 씀), `plain`(글자 없이 32자리), `partial`(그 밖, 잘라 씀 등). 발급 줄의 `bait_token`은 글자 없는 원래 값입니다.
   - `plain`은 글자를 넣어 준 열쇠(발급 줄 `bait_mark = zwj`)였을 때만 "글자가 빠짐"입니다. 글자를 넣기 전에 나간 열쇠도 `plain`으로 찍힙니다.
   - 워커의 디코이 검증(R-094)과 미끼 현황의 열쇠 대조는 세 모양의 ZWJ를 빼고 맞춥니다. 모양과 상관없이 미끼 응답은 같습니다(모양에 따라 응답이 다르면 들킴).
