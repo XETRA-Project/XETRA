@@ -1,6 +1,5 @@
 # Suricata 조사
 
-> 담당: 개발 C · 화이트보드 "조사해야 할"
 > 목적: 살 붙이기 "Suricata TLS 지문" Issue의 기초 자료
 > 표시: **[이미지 실행]** 공식 이미지 `jasonish/suricata:8.0`으로 돌린 결과 · **[실행]** Ubuntu 패키지(7.0.3)로 돌린 결과 · **[출처]** 공식 문서·저장소 원본 파일 · **[추정]** 출처·실행 근거 없이 판단한 내용
 > **공식 이미지 확인 결과는 8절**, 원본 출력은 부록 B-3
@@ -155,7 +154,7 @@ logging:
 
 기동:
 ```
-$ sudo suricata -c /home/claude/lab/suricata.yaml --pcap=lo -k none -S /dev/null
+$ sudo suricata -c /home/user/lab/suricata.yaml --pcap=lo -k none -S /dev/null
 i: suricata: This is Suricata version 7.0.3 RELEASE running in SYSTEM mode
 W: counters: stats are enabled but no loggers are active
 W: ioctl: lo: failed to set SIOCETHTOOL ioctl: Operation not supported
@@ -202,7 +201,7 @@ $ jq -r 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | .eve
 
 **실험으로 확인** [실행] (부록 B-1의 3절): 두 줄만 지우고 룰 없이 HTTPS 요청
 ```
-$ diff /home/claude/lab/suricata.yaml /home/claude/lab/suricata-nofp.yaml
+$ diff /home/user/lab/suricata.yaml /home/user/lab/suricata-nofp.yaml
 17,18d16
 <       ja3-fingerprints: yes
 <       ja4-fingerprints: yes
@@ -325,7 +324,7 @@ Features: NFQ PCAP_SET_BUFF AF_PACKET HAVE_PACKET_FANOUT LIBCAP_NG LIBNET1.1 HAV
 
 **설정 파일을 `:ro`로 마운트하면 실패**
 ```
-$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/claude/imgtest/suricata-xetra.yaml:/etc/suricata/xetra.yaml:ro -v /home/claude/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
+$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/user/imgtest/suricata-xetra.yaml:/etc/suricata/xetra.yaml:ro -v /home/user/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
 $ sudo docker logs xetra-suri
 Checking for capability sys_nice: yes
 Checking for capability net_admin: yes
@@ -335,7 +334,7 @@ chown: changing ownership of '/etc/suricata/xetra.yaml': Read-only file system
 
 **폴더로 마운트하면 성공** (빈 폴더면 기본 설정 파일이 채워짐)
 ```
-$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/claude/imgtest/suri-etc:/etc/suricata -v /home/claude/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
+$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/user/imgtest/suri-etc:/etc/suricata -v /home/user/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
 $ sudo docker logs xetra-suri
 Creating /etc/suricata/classification.config.
 Creating /etc/suricata/reference.config.
@@ -428,7 +427,7 @@ suricata: unrecognized option '--help'
 	-S <path>                            : path to signature file loaded exclusively (optional)
 	--disable-detection                  : disable detection engine
 
-$ cat /home/claude/lab/suricata.yaml
+$ cat /home/user/lab/suricata.yaml
 %YAML 1.1
 ---
 vars:
@@ -477,7 +476,7 @@ logging:
 
 ########## 1. 방법 A: 룰 없이 (-S /dev/null), JA3/JA4 설정 yes
 
-$ sudo suricata -c /home/claude/lab/suricata.yaml --pcap=lo -k none -S /dev/null
+$ sudo suricata -c /home/user/lab/suricata.yaml --pcap=lo -k none -S /dev/null
 i: suricata: This is Suricata version 7.0.3 RELEASE running in SYSTEM mode
 W: counters: stats are enabled but no loggers are active
 W: ioctl: lo: failed to set SIOCETHTOOL ioctl: Operation not supported
@@ -523,7 +522,7 @@ $ jq -c 'select(.event_type=="alert")' /var/log/xetra/suricata/eve.json | wc -l
 
 ########## 2. 방법 B: --disable-detection
 
-$ sudo suricata -c /home/claude/lab/suricata.yaml --pcap=lo -k none --disable-detection
+$ sudo suricata -c /home/user/lab/suricata.yaml --pcap=lo -k none --disable-detection
 i: suricata: This is Suricata version 7.0.3 RELEASE running in SYSTEM mode
 W: counters: stats are enabled but no loggers are active
 W: ioctl: lo: failed to set SIOCETHTOOL ioctl: Operation not supported
@@ -545,12 +544,12 @@ $ jq -c 'select(.dest_port==8080 or .dest_port==8443) | {event_type, dest_port, 
 
 ########## 3. ja3/ja4-fingerprints 설정을 지우고 룰 없이
 
-$ diff /home/claude/lab/suricata.yaml /home/claude/lab/suricata-nofp.yaml
+$ diff /home/user/lab/suricata.yaml /home/user/lab/suricata-nofp.yaml
 17,18d16
 <       ja3-fingerprints: yes
 <       ja4-fingerprints: yes
 
-$ sudo suricata -c /home/claude/lab/suricata-nofp.yaml --pcap=lo -k none -S /dev/null
+$ sudo suricata -c /home/user/lab/suricata-nofp.yaml --pcap=lo -k none -S /dev/null
 i: suricata: This is Suricata version 7.0.3 RELEASE running in SYSTEM mode
 W: counters: stats are enabled but no loggers are active
 W: ioctl: lo: failed to set SIOCETHTOOL ioctl: Operation not supported
@@ -574,7 +573,7 @@ $ jq -c 'select(.event_type=="tls" and .dest_port==8443) | {dest_port, tls}' /va
 # Suricata 실험 전체 재실행. 출력은 가공 없이 남긴다.
 # 실험 PC에는 이번 실험과 무관한 루프백 통신도 있어서, eve.json은
 # 실험 포트(8080 nginx HTTP, 8443 nginx HTTPS, 3000 백엔드)만 jq로 골라 보여 준다.
-LAB=/home/claude/lab
+LAB=/home/user/lab
 EVE=/var/log/xetra/suricata/eve.json
 PORTS='select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000)'
 run() { echo; echo "\$ $*"; eval "$@" 2>&1; }
@@ -631,7 +630,7 @@ sudo pkill suricata
 ````
 ########## 1. 방법 A: 룰 없이 (-S /dev/null), JA3/JA4 설정 yes
 
-$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/claude/imgtest/suricata-xetra.yaml:/etc/suricata/xetra.yaml:ro -v /home/claude/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
+$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/user/imgtest/suricata-xetra.yaml:/etc/suricata/xetra.yaml:ro -v /home/user/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
 e26ebb33d015e3e841a7e9392d0c806298785e515f0db116d116e1cd5e55dc6a
 
 $ sudo docker logs xetra-suri
@@ -648,25 +647,25 @@ $ curl -sk -o /dev/null -w '%{http_code}\n' 'https://127.0.0.1:18443/rest/produc
 $ python3 -I -c "import ssl,urllib.request;ctx=ssl._create_unverified_context();print(urllib.request.urlopen('https://127.0.0.1:18443/',context=ctx).status)"
 200
 
-$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000)' /home/claude/imgtest/slogs/eve.json
-jq: error: Could not open file /home/claude/imgtest/slogs/eve.json: No such file or directory
+$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000)' /home/user/imgtest/slogs/eve.json
+jq: error: Could not open file /home/user/imgtest/slogs/eve.json: No such file or directory
 
-$ jq -r 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | .event_type' /home/claude/imgtest/slogs/eve.json | sort | uniq -c
-jq: error: Could not open file /home/claude/imgtest/slogs/eve.json: No such file or directory
+$ jq -r 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | .event_type' /home/user/imgtest/slogs/eve.json | sort | uniq -c
+jq: error: Could not open file /home/user/imgtest/slogs/eve.json: No such file or directory
 
-$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | select(.event_type=="http") | {dest_port, url:.http.url, ua:.http.http_user_agent, xff:.xff}' /home/claude/imgtest/slogs/eve.json
-jq: error: Could not open file /home/claude/imgtest/slogs/eve.json: No such file or directory
+$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | select(.event_type=="http") | {dest_port, url:.http.url, ua:.http.http_user_agent, xff:.xff}' /home/user/imgtest/slogs/eve.json
+jq: error: Could not open file /home/user/imgtest/slogs/eve.json: No such file or directory
 
-$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | select(.event_type=="tls") | {dest_port, ja3:.tls.ja3.hash, ja4:.tls.ja4}' /home/claude/imgtest/slogs/eve.json
-jq: error: Could not open file /home/claude/imgtest/slogs/eve.json: No such file or directory
+$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | select(.event_type=="tls") | {dest_port, ja3:.tls.ja3.hash, ja4:.tls.ja4}' /home/user/imgtest/slogs/eve.json
+jq: error: Could not open file /home/user/imgtest/slogs/eve.json: No such file or directory
 
-$ jq -c 'select(.event_type=="alert")' /home/claude/imgtest/slogs/eve.json | wc -l
-jq: error: Could not open file /home/claude/imgtest/slogs/eve.json: No such file or directory
+$ jq -c 'select(.event_type=="alert")' /home/user/imgtest/slogs/eve.json | wc -l
+jq: error: Could not open file /home/user/imgtest/slogs/eve.json: No such file or directory
 0
 
 ########## 2. 방법 B: --disable-detection
 
-$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/claude/imgtest/suricata-xetra.yaml:/etc/suricata/xetra.yaml:ro -v /home/claude/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f --disable-detection -k none
+$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/user/imgtest/suricata-xetra.yaml:/etc/suricata/xetra.yaml:ro -v /home/user/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f --disable-detection -k none
 ````
 
 수정 후 전체:
@@ -686,7 +685,7 @@ xetra-net 21fc1d2a781fd98ef7ffa6fbecb32db92c443cb99f783de4407cf4fcaedacb67
 $ ip -br link show br-21fc1d2a781f
 br-21fc1d2a781f  UP             a6:e6:5d:aa:1b:5d <BROADCAST,MULTICAST,UP,LOWER_UP> 
 
-$ cat /home/claude/imgtest/suricata-xetra.yaml
+$ cat /home/user/imgtest/suricata-xetra.yaml
 %YAML 1.1
 ---
 vars:
@@ -735,7 +734,7 @@ logging:
 
 ########## 1. 방법 A: 룰 없이 (-S /dev/null), JA3/JA4 설정 yes
 
-$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/claude/imgtest/suri-etc:/etc/suricata -v /home/claude/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
+$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/user/imgtest/suri-etc:/etc/suricata -v /home/user/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
 8cb4e9b5017edaa9d21ddfca3f70d3693f846139ff89f62e585e073fe35d5dc5
 
 $ sudo docker logs xetra-suri
@@ -761,7 +760,7 @@ $ curl -sk -o /dev/null -w '%{http_code}\n' 'https://127.0.0.1:18443/rest/produc
 $ python3 -I -c "import ssl,urllib.request;ctx=ssl._create_unverified_context();print(urllib.request.urlopen('https://127.0.0.1:18443/',context=ctx).status)"
 200
 
-$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000)' /home/claude/imgtest/slogs/eve.json
+$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000)' /home/user/imgtest/slogs/eve.json
 {"timestamp":"2026-11-25T06:05:06.215286+0000","flow_id":594907858116914,"in_iface":"br-21fc1d2a781f","event_type":"http","src_ip":"172.18.0.3","src_port":41730,"dest_ip":"172.18.0.2","dest_port":3000,"proto":"TCP","ip_v":4,"pkt_src":"wire/pcap","tx_id":0,"http":{"hostname":"shop.test","url":"/rest/products/search?q=1%27%20OR%201=1--","http_user_agent":"sqlmap/1.8#stable (https://sqlmap.org)","xff":"172.18.0.1","http_content_type":"text/html","http_method":"GET","protocol":"HTTP/1.1","status":500,"length":952},"xff":"172.18.0.1"}
 {"timestamp":"2026-11-25T06:05:06.217544+0000","flow_id":585129807620209,"in_iface":"br-21fc1d2a781f","event_type":"http","src_ip":"172.18.0.1","src_port":58482,"dest_ip":"172.18.0.3","dest_port":8080,"proto":"TCP","ip_v":4,"pkt_src":"wire/pcap","tx_id":0,"http":{"hostname":"shop.test","url":"/rest/products/search?q=1%27%20OR%201=1--","http_user_agent":"sqlmap/1.8#stable (https://sqlmap.org)","xff":"198.51.100.23","http_content_type":"text/html","http_method":"GET","protocol":"HTTP/1.1","status":500,"length":1051},"xff":"198.51.100.23"}
 {"timestamp":"2026-11-25T06:05:06.227884+0000","flow_id":681617493174231,"in_iface":"br-21fc1d2a781f","event_type":"tls","src_ip":"172.18.0.1","src_port":57396,"dest_ip":"172.18.0.3","dest_port":8443,"proto":"TCP","ip_v":4,"pkt_src":"wire/pcap","tls":{"version":"TLS 1.3","ja3":{"hash":"78f0dc5ac5b19daf131a133cfdee9691","string":"771,4866-4867-4865-49196-49200-159-52393-52392-52394-49195-49199-158-49188-49192-107-49187-49191-103-49162-49172-57-49161-49171-51-157-156-61-60-53-47-255,11-10-16-22-23-49-13-43-45-51-21,29-23-30-25-24-256-257-258-259-260,0-1-2"},"ja3s":{"hash":"15af977ce25de452b96affa2addb1036","string":"771,4866,43-51"},"ja4":"t13i3111h2_e8f1e7e78f70_b26ce05bbdd6","client_alpns":["h2","http/1.1"]}}
@@ -769,26 +768,26 @@ $ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000)' /home
 {"timestamp":"2026-11-25T06:05:06.291898+0000","flow_id":677557054255070,"in_iface":"br-21fc1d2a781f","event_type":"tls","src_ip":"172.18.0.1","src_port":57408,"dest_ip":"172.18.0.3","dest_port":8443,"proto":"TCP","ip_v":4,"pkt_src":"wire/pcap","tls":{"version":"TLS 1.3","ja3":{"hash":"dbb158bbf02cb040164d288c9b1d8492","string":"771,4866-4867-4865-49196-49200-49195-49199-52393-52392-49188-49192-49187-49191-159-158-107-103,65281-11-10-35-22-23-13-43-45-51,4588-29-23-30-24-25-256-257,0-1-2"},"ja3s":{"hash":"15af977ce25de452b96affa2addb1036","string":"771,4866,43-51"},"ja4":"t13i171000_ab0a1bf427ad_8e6e362c5eac"}}
 {"timestamp":"2026-11-25T06:05:06.295926+0000","flow_id":698559106725369,"in_iface":"br-21fc1d2a781f","event_type":"http","src_ip":"172.18.0.3","src_port":41746,"dest_ip":"172.18.0.2","dest_port":3000,"proto":"TCP","ip_v":4,"pkt_src":"wire/pcap","tx_id":0,"http":{"hostname":"127.0.0.1","url":"/","http_user_agent":"Python-urllib/3.13","xff":"172.18.0.1","http_content_type":"text/html","http_method":"GET","protocol":"HTTP/1.1","status":200,"length":9831},"xff":"172.18.0.1"}
 
-$ jq -r 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | .event_type' /home/claude/imgtest/slogs/eve.json | sort | uniq -c
+$ jq -r 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | .event_type' /home/user/imgtest/slogs/eve.json | sort | uniq -c
       4 http
       2 tls
 
-$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | select(.event_type=="http") | {dest_port, url:.http.url, ua:.http.http_user_agent, xff:.xff}' /home/claude/imgtest/slogs/eve.json
+$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | select(.event_type=="http") | {dest_port, url:.http.url, ua:.http.http_user_agent, xff:.xff}' /home/user/imgtest/slogs/eve.json
 {"dest_port":3000,"url":"/rest/products/search?q=1%27%20OR%201=1--","ua":"sqlmap/1.8#stable (https://sqlmap.org)","xff":"172.18.0.1"}
 {"dest_port":8080,"url":"/rest/products/search?q=1%27%20OR%201=1--","ua":"sqlmap/1.8#stable (https://sqlmap.org)","xff":"198.51.100.23"}
 {"dest_port":3000,"url":"/rest/products/search?q=1%27%20OR%201=1--","ua":"sqlmap/1.8#stable (https://sqlmap.org)","xff":"172.18.0.1"}
 {"dest_port":3000,"url":"/","ua":"Python-urllib/3.13","xff":"172.18.0.1"}
 
-$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | select(.event_type=="tls") | {dest_port, ja3:.tls.ja3.hash, ja4:.tls.ja4}' /home/claude/imgtest/slogs/eve.json
+$ jq -c 'select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000) | select(.event_type=="tls") | {dest_port, ja3:.tls.ja3.hash, ja4:.tls.ja4}' /home/user/imgtest/slogs/eve.json
 {"dest_port":8443,"ja3":"78f0dc5ac5b19daf131a133cfdee9691","ja4":"t13i3111h2_e8f1e7e78f70_b26ce05bbdd6"}
 {"dest_port":8443,"ja3":"dbb158bbf02cb040164d288c9b1d8492","ja4":"t13i171000_ab0a1bf427ad_8e6e362c5eac"}
 
-$ jq -c 'select(.event_type=="alert")' /home/claude/imgtest/slogs/eve.json | wc -l
+$ jq -c 'select(.event_type=="alert")' /home/user/imgtest/slogs/eve.json | wc -l
 0
 
 ########## 2. 방법 B: --disable-detection
 
-$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/claude/imgtest/suri-etc:/etc/suricata -v /home/claude/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f --disable-detection -k none
+$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/user/imgtest/suri-etc:/etc/suricata -v /home/user/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f --disable-detection -k none
 224f18d0b04b1b4f40fc6dd07456d4093d2fb130de37c656c5af9b95bdc9f26a
 
 $ sudo docker logs xetra-suri
@@ -806,18 +805,18 @@ $ curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:18080/?mode=nodetec
 $ curl -sk -o /dev/null -w '%{http_code}\n' 'https://127.0.0.1:18443/' -H 'Host: shop.test'
 200
 
-$ jq -c 'select(.dest_port==8080 or .dest_port==8443) | {event_type, dest_port, url:.http.url, ja3:.tls.ja3.hash, ja4:.tls.ja4}' /home/claude/imgtest/slogs/eve.json
+$ jq -c 'select(.dest_port==8080 or .dest_port==8443) | {event_type, dest_port, url:.http.url, ja3:.tls.ja3.hash, ja4:.tls.ja4}' /home/user/imgtest/slogs/eve.json
 {"event_type":"http","dest_port":8080,"url":"/?mode=nodetect","ja3":null,"ja4":null}
 {"event_type":"tls","dest_port":8443,"url":null,"ja3":"78f0dc5ac5b19daf131a133cfdee9691","ja4":"t13i3111h2_e8f1e7e78f70_b26ce05bbdd6"}
 
 ########## 3. ja3/ja4-fingerprints 설정을 지우고 룰 없이
 
-$ diff /home/claude/imgtest/suricata-xetra.yaml /home/claude/imgtest/suricata-nofp.yaml
+$ diff /home/user/imgtest/suricata-xetra.yaml /home/user/imgtest/suricata-nofp.yaml
 17,18d16
 <       ja3-fingerprints: yes
 <       ja4-fingerprints: yes
 
-$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/claude/imgtest/suri-etc:/etc/suricata -v /home/claude/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
+$ sudo docker run -d --name xetra-suri --net=host --cap-add=net_admin --cap-add=net_raw --cap-add=sys_nice   -v /home/user/imgtest/suri-etc:/etc/suricata -v /home/user/imgtest/slogs:/var/log/suricata   jasonish/suricata:8.0 -c /etc/suricata/xetra.yaml -i br-21fc1d2a781f -S /dev/null -k none
 09ac10e8adaa89364f910d09292a6a59edf199f955156804ca9dad41d0989f6d
 
 $ sudo docker logs xetra-suri
@@ -832,7 +831,7 @@ i: threads: Threads created -> W: 2 FM: 1 FR: 1   Engine started.
 $ curl -sk -o /dev/null -w '%{http_code}\n' 'https://127.0.0.1:18443/' -H 'Host: shop.test'
 200
 
-$ jq -c 'select(.event_type=="tls" and .dest_port==8443) | {dest_port, tls}' /home/claude/imgtest/slogs/eve.json
+$ jq -c 'select(.event_type=="tls" and .dest_port==8443) | {dest_port, tls}' /home/user/imgtest/slogs/eve.json
 {"dest_port":8443,"tls":{"version":"TLS 1.3","ja4":"t13i3111h2_e8f1e7e78f70_b26ce05bbdd6","client_alpns":["h2","http/1.1"]}}
 ````
 
@@ -841,7 +840,7 @@ $ jq -c 'select(.event_type=="tls" and .dest_port==8443) | {dest_port, tls}' /ho
 #!/bin/bash
 # 공식 이미지 jasonish/suricata:8.0 확인. Docker 브리지(xetra-net)를 감시한다.
 # 출력은 가공 없이 남긴다. eve.json은 실험 포트(8080, 8443, 3000)만 jq로 고른다.
-D=/home/claude/imgtest
+D=/home/user/imgtest
 EVE=$D/slogs/eve.json
 PORTS='select(.dest_port==8080 or .dest_port==8443 or .dest_port==3000)'
 run() { echo; echo "\$ $*"; eval "$@" 2>&1; }

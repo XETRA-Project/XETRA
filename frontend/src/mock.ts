@@ -144,7 +144,7 @@ export function mockOpenIncidents(): IncidentList {
 }
 
 // ---------- 스토리라인·사건 페이지 ----------
-// 1042 는 실제 테스트베드 사건 모양을 줄여 옮김: 자동화 도구 → AI 의심(미끼를 따라감) → AI 에이전트(발급 기록과 일치하는 미끼 토큰 재사용) → 공격 시도.
+// 1042 는 실제 측정에서 본 사건의 흐름을 본뜬 가짜 데이터: 자동화 도구 → AI 의심(미끼를 따라감) → AI 에이전트(발급 기록과 일치하는 미끼 토큰 재사용) → 공격 시도.
 // 판정 변화(시각·이유·알림)는 위 changes 의 1042 줄과 맞춤
 type Group = EvidenceStep & { hits: [number, string, string, string | null, number][] };   // [몇 분 전, 메서드, 경로, 쿼리, 응답]
 const SIG: Record<string, [string, Grade]> = {
