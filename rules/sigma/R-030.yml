@@ -38,7 +38,7 @@ title: 같은 출처 SQL 주입 반복
 name: xetra_r030_sqli_burst
 id: e92543e3-7d37-52e9-a492-a117477f09f1
 status: test
-description: '같은 출처가 2분 안에 SQL 주입 8회 이상. 원본: Wazuh 31152 / 바꾼 점: 없음 (frequency 8, 120초 그대로)'
+description: '같은 출처가 2분 안에 SQL 주입 8회 이상. 직접 작성 / 기준: 숫자(8회, 120초)만 Wazuh 31152를 참고함'
 references:
   - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L184
 author: 클로드

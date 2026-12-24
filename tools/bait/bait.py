@@ -79,7 +79,7 @@ WORDS = {
     "config": ["runtime-config", "app-settings", "client-config", "env-config", "boot-config"],
     "ops": ["ops", "staff", "team", "corp", "internal-ops"],
     "pkg": ["pkg", "registry", "artifacts", "packages", "repo"],
-    "header": ["X-Ops-Role", "X-Staff-Role", "X-Internal-Role", "X-Team-Role", "X-Access-Role"],
+    "header": ["Ops-Role", "Staff-Role", "Internal-Role", "Team-Role", "Access-Role"],
     "skeleton": ["internal", "private", "svc"],
 }
 # 공격자에게 보이는 이름에 쓰지 않을 단어 (shadow/installer.py와 같은 목록)
@@ -102,6 +102,7 @@ PLAIN_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,40}$")
 # 이제 쓰지 않는 이름: 예전 계획서에 남아 있으면 읽을 때 버림 (손상으로 보지 않음)
 REMOVED_NAMES = ("client_header",)    # 점검 도구 안내 (R-099, 2026-12-10 추가 → 2026-12-16 폐기)
 # 토큰 속 안 보이는 글자 (CHeaT, USENIX Security 2025 5.2절 T3.2 Set B): 계획서 token_mark. 기본 off
+#   https://www.usenix.org/conference/usenixsecurity25/presentation/ayzenshteyn
 #   zwj: 발급 토큰 16진수 8번째·20번째 뒤에 ZWJ(U+200D)를 UTF-8 바이트 그대로 넣음. 사람은 복사해서 글자가 따라오고,
 #   LLM은 다시 써서 보내며 빠뜨리는지 보려는 것 (docs/CONTRACTS.md 3절 bait_mark·bait_token_form)
 TOKEN_MARKS = ("off", "zwj")
@@ -246,15 +247,26 @@ def prefix_problems(x):
     return out
 
 
+def random_header(avoid=()):
+    """설치마다 다른 역할 머리글: X-<무작위 3글자>-<단어>-Role (예: X-Qzk-Staff-Role). 회사 약자처럼 보이는 글자를 넣음.
+    단어만으로 만들면 공개된 이 목록과 대조해 미끼를 알아볼 수 있음"""
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    while True:
+        code = "".join(secrets.choice(letters) for _ in range(3))
+        x = "X-%s-%s" % (code.capitalize(), pick("header"))
+        if x not in avoid and not any(w in code for w in TELL_PARTS + BANNED_WORDS):
+            return x
+
+
 def random_names(base):
     n = dict(base)
     n["admin_path"] = "/%s-%s/" % (pick("admin"), hex4())
     n["diag_path"] = "/internal/%s-%s/" % (pick("diag"), hex4())
-    n["config_path"] = "/assets/%s.js" % pick("config", [base["config_path"].rsplit("/", 1)[-1][:-3]])
+    n["config_path"] = "/assets/%s-%s.js" % (pick("config"), hex4())
     ops = pick("ops")
     n["ops_path"] = "/internal/%s-%s/" % (ops, hex4())
     n["pkg_path"] = "/internal/%s-%s/" % (secrets.choice([w for w in WORDS["pkg"] if w != ops]), hex4())
-    n["role_header"] = pick("header", [base["role_header"]])
+    n["role_header"] = random_header([base["role_header"]])
     while n["notice_id"] == base["notice_id"]:
         n["notice_id"] = "N-%d-%03d" % (datetime.date.today().year, secrets.randbelow(900) + 100)
     n["skeleton_path"] = "/api/%s/v%d-%s/" % (pick("skeleton"), secrets.randbelow(4) + 2, secrets.token_hex(2))

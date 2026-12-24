@@ -96,7 +96,7 @@
 | Elastic Detection Rules | `Elastic-2.0` | `Elastic` (원본 toml의 `author`) | `rules/sigma/licenses/Elastic-2.0.txt` |
 | ThreatDefence 공개 지표 (도메인·경로·표식·UA 목록) | `MIT` | `ThreatDefence` | `rules/sigma/licenses/MIT-ThreatDefence.txt` |
 
-- 숫자 기준만 참고하고 문구를 옮기지 않았으면(예: Wazuh 임계값) `license`를 쓰지 않는다. `references`와 `description`의 `원본: …`에만 남긴다
+- 숫자 기준만 참고하고 문구를 옮기지 않았으면(예: Wazuh 임계값) `license`를 쓰지 않는다. `references`와 `description`의 `직접 작성 / 기준: …`에만 남긴다
 - 위 표에 없는 곳에서 룰이나 목록을 가져오면, 그 라이선스가 Apache-2.0 저장소에 넣을 수 있는지 먼저 확인하고 `NOTICE`와 이 표, `rules/sigma/licenses/`에 전문을 더한다
 - `worker/tests/test_rule_license.py`가 `references`의 MalwareMustDie·SigmaHQ·Elastic 주소와 `license`·`author`가 맞는지 확인한다
 
@@ -294,7 +294,7 @@ title: 같은 출처 SQL 주입 반복
 name: xetra_r030_sqli_burst
 id: e92543e3-7d37-52e9-a492-a117477f09f1
 status: test
-description: '같은 출처가 2분 안에 SQL 주입 8회 이상. 원본: Wazuh 31152 기준 그대로'
+description: '같은 출처가 2분 안에 SQL 주입 8회 이상. 직접 작성 / 기준: 숫자(8회, 120초)만 Wazuh 31152를 참고함'
 references:
   - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L184
 author: 클로드

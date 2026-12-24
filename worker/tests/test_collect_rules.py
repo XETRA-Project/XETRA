@@ -38,9 +38,40 @@ def ruled(rec, rules, ip_field="xff"):
     ("/HEALTH", False),         # 대소문자 구분 (값을 바꾸지 않음)
     ("/%68ealth", False),       # URL 디코딩 안 함
     ("/", False),
+    ("/health/", True),
+    ("/health/v1.2/db_main", True),
+    # 다른 주소로 바뀔 수 있는 모양은 숨기지 않음
+    ("/health/../rest/user/login", False),
+    ("/health/..", False),
+    ("/health/./x", False),
+    ("/health/%2e%2e/ftp", False),
+    ("/health/..;/ftp", False),
+    ("/health/..\\ftp", False),
+    ("/health//x", False),
+    ("/ping/a'or'1", False),
 ])
 def test_drop_paths_default(path, expected):
     assert ruled({**REC, "path": path}, collect.Rules()) is expected
+
+
+@pytest.mark.parametrize("change", [
+    {"query": "q=' or 1=1--"},                                  # 쿼리에 공격
+    {"method": "POST"},                                         # 본문에 공격
+    {"used_bait_token": 1}, {"used_bait_token": "1"}, {"honeytoken": "1"},   # 디코이 토큰을 든 요청
+    {"bait_event": "token_reused"},
+    {"raw_path": "/rest/x%2f..%2f..%2fhealth"},                 # 예전 로그: path는 nginx가 정리한 주소
+    {"raw_path": "/rest/../health"},
+])
+def test_drop_path_keeps_requests_that_can_carry_an_attack(change):
+    rec = {**REC, "path": "/health"}
+    assert ruled(rec, collect.Rules())
+    assert not ruled({**rec, **change}, collect.Rules())
+
+
+def test_drop_path_plain_requests_still_dropped():
+    for change in ({"method": "HEAD"}, {"query": "-"}, {"used_bait_token": 0}, {"used_bait_token": "0"},
+                   {"bait_event": ""}, {"raw_path": "/health/live"}):
+        assert ruled({**REC, "path": "/health", **change}, collect.Rules()), change
 
 
 def test_drop_path_rule_with_trailing_slash():

@@ -1,10 +1,9 @@
 # ModSecurity 조사
 
-> 담당: 개발 C · 화이트보드 "조사해야 할"
 > 목적: 살 붙이기 "ModSecurity+CRS" Issue의 기초 자료
 > 표시: **[이미지 실행]** 공식 이미지로 직접 돌린 결과 · **[실행]** Ubuntu 패키지로 돌린 결과 · **[출처]** 공식 문서·저장소 원본 파일 · **[추정]** 출처·실행 근거 없이 판단한 내용
 > **공식 이미지 확인 결과는 8절**, 원본 출력은 부록 A-5
-> 실행 결과 원본 전체는 **부록 A**에 가공 없이 붙임. 본문의 실행 결과는 부록 A에서 옮긴 것
+> 실행 결과 원본 전체는 **부록 A**에 붙임(홈 폴더 이름만 바꿈). 본문의 실행 결과는 부록 A에서 옮긴 것
 
 ---
 
@@ -208,14 +207,14 @@ $request_id 개수: 4
 
 **non-root 실행** [실행] (부록 A-1의 1·2·8절)
 ```
-$ sudo -u www-data nginx -p /etc/nginx -c /home/claude/lab3/rendered.conf -t
+$ sudo -u www-data nginx -p /etc/nginx -c /home/user/lab3/rendered.conf -t
 2026/11/25 14:47:23 [notice] 774#774: ModSecurity-nginx v1.0.3 (rules loaded inline/local/remote: 0/915/0)
-nginx: the configuration file /home/claude/lab3/rendered.conf syntax is ok
-nginx: configuration file /home/claude/lab3/rendered.conf test is successful
+nginx: the configuration file /home/user/lab3/rendered.conf syntax is ok
+nginx: configuration file /home/user/lab3/rendered.conf test is successful
 
 $ ps -o user,cmd -C nginx
 USER     CMD
-www-data nginx: master process nginx -p /etc/nginx -c /home/claude/lab3/rendered.conf
+www-data nginx: master process nginx -p /etc/nginx -c /home/user/lab3/rendered.conf
 www-data nginx: worker process
 www-data nginx: worker process
 
@@ -224,15 +223,15 @@ OK exit=0
 ```
 비교용, 원본 그대로:
 ```
-$ sudo -u www-data nginx -p /etc/nginx -c /home/claude/lab3/team-original.conf -t
-nginx: the configuration file /home/claude/lab3/team-original.conf syntax is ok
+$ sudo -u www-data nginx -p /etc/nginx -c /home/user/lab3/team-original.conf -t
+nginx: the configuration file /home/user/lab3/team-original.conf syntax is ok
 2026/11/25 14:47:36 [emerg] 864#864: open() "/run/nginx.pid" failed (13: Permission denied)
-nginx: configuration file /home/claude/lab3/team-original.conf test failed
+nginx: configuration file /home/user/lab3/team-original.conf test failed
 
-$ sudo -u www-data nginx -p /etc/nginx -c /home/claude/lab3/team-pidfix.conf -t      # pid만 고친 것
-nginx: the configuration file /home/claude/lab3/team-pidfix.conf syntax is ok
+$ sudo -u www-data nginx -p /etc/nginx -c /home/user/lab3/team-pidfix.conf -t      # pid만 고친 것
+nginx: the configuration file /home/user/lab3/team-pidfix.conf syntax is ok
 2026/11/25 14:47:36 [emerg] 866#866: bind() to 0.0.0.0:80 failed (13: Permission denied)
-nginx: configuration file /home/claude/lab3/team-pidfix.conf test failed
+nginx: configuration file /home/user/lab3/team-pidfix.conf test failed
 ```
 - 실험에서는 이미지 경로를 흉내 내려고 `/etc/nginx/conf.d/modsecurity.conf`(실험용 ModSecurity 설정을 가리킴), `/etc/nginx/conf/server.crt`, `/etc/nginx/modules`(→ Ubuntu 모듈 폴더)를 만들어 둠
 
@@ -441,7 +440,7 @@ CRS 4 저장소(coreruleset `main`, 커밋 `8c92792`)의 실제 룰 파일 목�
 
 ### 8-1. 기동·설정
 ```
-$ sudo docker run -d --name xetra-ng --network xetra-net -p 18080:8080 -p 18443:8443   -e MODSEC_RULE_ENGINE=DetectionOnly -e MODSEC_AUDIT_LOG=/var/log/xetra/modsec_audit.json   -e MODSEC_AUDIT_LOG_FORMAT=JSON -e MODSEC_AUDIT_LOG_TYPE=Serial   -v /home/claude/imgtest/nginx.conf:/etc/nginx/templates/nginx.conf.template:ro   -v /home/claude/imgtest/request-900.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro   -v /home/claude/imgtest/logs:/var/log/xetra   owasp/modsecurity-crs:nginx
+$ sudo docker run -d --name xetra-ng --network xetra-net -p 18080:8080 -p 18443:8443   -e MODSEC_RULE_ENGINE=DetectionOnly -e MODSEC_AUDIT_LOG=/var/log/xetra/modsec_audit.json   -e MODSEC_AUDIT_LOG_FORMAT=JSON -e MODSEC_AUDIT_LOG_TYPE=Serial   -v /home/user/imgtest/nginx.conf:/etc/nginx/templates/nginx.conf.template:ro   -v /home/user/imgtest/request-900.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro   -v /home/user/imgtest/logs:/var/log/xetra   owasp/modsecurity-crs:nginx
 ```
 컨테이너 로그 중:
 ```
@@ -574,7 +573,7 @@ ii  libmodsecurity3t64:amd64      3.0.12-1.1build2 amd64        ModSecurity v3 l
 ii  libnginx-mod-http-modsecurity 1.0.3-1build3    amd64        WAF module for Nginx
 ii  modsecurity-crs               3.3.5-2          all          OWASP ModSecurity Core Rule Set
 
-$ cat /home/claude/lab/modsec-main.conf
+$ cat /home/user/lab/modsec-main.conf
 SecRuleEngine DetectionOnly
 SecRequestBodyAccess On
 SecRule REQUEST_HEADERS:Content-Type "^application/json" "id:200001,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
@@ -588,22 +587,22 @@ SecAuditLogType Serial
 SecAuditLogFormat JSON
 SecAuditLog /var/log/xetra/modsec_audit.json
 Include /etc/modsecurity/crs/crs-setup.conf
-Include /home/claude/lab/request-900.conf
+Include /home/user/lab/request-900.conf
 Include /usr/share/modsecurity-crs/rules/*.conf
 
-$ cat /home/claude/lab/request-900.conf
+$ cat /home/user/lab/request-900.conf
 
 ########## 1. 팀 nginx.conf 최종안을 non-root(www-data)로 기동
 
-$ sudo -u www-data nginx -p /etc/nginx -c /home/claude/lab3/rendered.conf -t
+$ sudo -u www-data nginx -p /etc/nginx -c /home/user/lab3/rendered.conf -t
 2026/11/25 14:47:23 [notice] 774#774: ModSecurity-nginx v1.0.3 (rules loaded inline/local/remote: 0/915/0)
-nginx: the configuration file /home/claude/lab3/rendered.conf syntax is ok
-nginx: configuration file /home/claude/lab3/rendered.conf test is successful
+nginx: the configuration file /home/user/lab3/rendered.conf syntax is ok
+nginx: configuration file /home/user/lab3/rendered.conf test is successful
 2026/11/25 14:47:24 [notice] 779#779: ModSecurity-nginx v1.0.3 (rules loaded inline/local/remote: 0/915/0)
 
 $ ps -o user,cmd -C nginx
 USER     CMD
-www-data nginx: master process nginx -p /etc/nginx -c /home/claude/lab3/rendered.conf
+www-data nginx: master process nginx -p /etc/nginx -c /home/user/lab3/rendered.conf
 www-data nginx: worker process
 www-data nginx: worker process
 
@@ -661,7 +660,7 @@ $ jq -c '{id:.transaction.unique_id, uri:.transaction.request.uri, engine:.trans
 ########## 5. JSON 처리기 룰(200001)을 뺐을 때
 2026/11/25 14:47:27 [notice] 814#814: ModSecurity-nginx v1.0.3 (rules loaded inline/local/remote: 0/914/0)
 
-$ grep -n 200001 /home/claude/lab/modsec-main.conf
+$ grep -n 200001 /home/user/lab/modsec-main.conf
 3:#SecRule REQUEST_HEADERS:Content-Type "^application/json" "id:200001,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
 
 $ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8080/rest/user/login -H 'Host: shop.test' -H 'Content-Type: application/json' -d '{"email":"admin@juice-sh.op'"'"' OR 1=1--","password":"x"}'
@@ -670,7 +669,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8080/rest/us
 $ jq -c '{uri:.transaction.request.uri, rules:[.transaction.messages[].details.ruleId]}' /var/log/xetra/modsec_audit.json; echo "audit 줄 수: $(wc -l < /var/log/xetra/modsec_audit.json)"
 audit 줄 수: 0
 
-$ grep -n 200001 /home/claude/lab/modsec-main.conf
+$ grep -n 200001 /home/user/lab/modsec-main.conf
 3:SecRule REQUEST_HEADERS:Content-Type "^application/json" "id:200001,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
 
 ########## 6. 920350: 예외 룰 없을 때 (Host가 숫자 IP)
@@ -687,7 +686,7 @@ $ jq -c '{uri:.transaction.request.uri, host:.transaction.request.headers.Host, 
 
 ########## 7. 920350: 예외 룰 적용 후
 
-$ cat /home/claude/lab/request-900.conf
+$ cat /home/user/lab/request-900.conf
 # 컨테이너 내부(127.0.0.1, ::1)에서 온 요청은 920350(Host가 숫자 IP)만 끈다. 나머지 룰은 그대로 검사.
 SecRule REMOTE_ADDR "@ipMatch 127.0.0.1,::1" \
     "id:1000001,phase:1,pass,nolog,t:none,ctl:ruleRemoveById=920350"
@@ -704,15 +703,15 @@ $ jq -c '{uri:.transaction.request.uri, host:.transaction.request.headers.Host, 
 
 ########## 8. 비교: 원본 팀 nginx.conf를 non-root로
 
-$ sudo -u www-data nginx -p /etc/nginx -c /home/claude/lab3/team-original.conf -t
-nginx: the configuration file /home/claude/lab3/team-original.conf syntax is ok
+$ sudo -u www-data nginx -p /etc/nginx -c /home/user/lab3/team-original.conf -t
+nginx: the configuration file /home/user/lab3/team-original.conf syntax is ok
 2026/11/25 14:47:36 [emerg] 864#864: open() "/run/nginx.pid" failed (13: Permission denied)
-nginx: configuration file /home/claude/lab3/team-original.conf test failed
+nginx: configuration file /home/user/lab3/team-original.conf test failed
 
-$ sudo -u www-data nginx -p /etc/nginx -c /home/claude/lab3/team-pidfix.conf -t
-nginx: the configuration file /home/claude/lab3/team-pidfix.conf syntax is ok
+$ sudo -u www-data nginx -p /etc/nginx -c /home/user/lab3/team-pidfix.conf -t
+nginx: the configuration file /home/user/lab3/team-pidfix.conf syntax is ok
 2026/11/25 14:47:36 [emerg] 866#866: bind() to 0.0.0.0:80 failed (13: Permission denied)
-nginx: configuration file /home/claude/lab3/team-pidfix.conf test failed
+nginx: configuration file /home/user/lab3/team-pidfix.conf test failed
 ````
 
 ### A-2. 우리 nginx.conf 수정 최종본 (`nginx.conf.template`, 실험에 쓴 그대로)
@@ -815,8 +814,8 @@ http {
 #!/bin/bash
 # ModSecurity 실험 전체 재실행 (팀 nginx.conf 최종안 + ModSecurity, non-root 실행)
 # 출력은 가공 없이 그대로 남긴다.
-LAB=/home/claude/lab
-CONF=/home/claude/lab3/rendered.conf
+LAB=/home/user/lab
+CONF=/home/user/lab3/rendered.conf
 LOG=/var/log/xetra
 run() { echo; echo "\$ $*"; eval "$@" 2>&1; }
 restart_nginx() {
@@ -890,8 +889,8 @@ sleep 1
 run "jq -c '{uri:.transaction.request.uri, host:.transaction.request.headers.Host, rules:[.transaction.messages[].details.ruleId]}' $LOG/modsec_audit.json"
 
 echo; echo "########## 8. 비교: 원본 팀 nginx.conf를 non-root로"
-run "sudo -u www-data nginx -p /etc/nginx -c /home/claude/lab3/team-original.conf -t"
-run "sudo -u www-data nginx -p /etc/nginx -c /home/claude/lab3/team-pidfix.conf -t"
+run "sudo -u www-data nginx -p /etc/nginx -c /home/user/lab3/team-original.conf -t"
+run "sudo -u www-data nginx -p /etc/nginx -c /home/user/lab3/team-pidfix.conf -t"
 ```
 
 `fake_backend.py` (Juice Shop 대신)
@@ -1034,7 +1033,7 @@ $ sudo docker network create xetra-net
 $ sudo docker run -d --name xetra-juice --network xetra-net --network-alias juice-shop bkimminich/juice-shop
 2ec7d9831f1d94b2d0f14d2008268c8251dbad3507cb03165282a9eaf9b03d5f
 
-$ sudo docker run -d --name xetra-ng --network xetra-net -p 18080:8080 -p 18443:8443   -e MODSEC_RULE_ENGINE=DetectionOnly -e MODSEC_AUDIT_LOG=/var/log/xetra/modsec_audit.json   -e MODSEC_AUDIT_LOG_FORMAT=JSON -e MODSEC_AUDIT_LOG_TYPE=Serial   -v /home/claude/imgtest/nginx.conf:/etc/nginx/templates/nginx.conf.template:ro   -v /home/claude/imgtest/request-900.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro   -v /home/claude/imgtest/logs:/var/log/xetra   owasp/modsecurity-crs:nginx
+$ sudo docker run -d --name xetra-ng --network xetra-net -p 18080:8080 -p 18443:8443   -e MODSEC_RULE_ENGINE=DetectionOnly -e MODSEC_AUDIT_LOG=/var/log/xetra/modsec_audit.json   -e MODSEC_AUDIT_LOG_FORMAT=JSON -e MODSEC_AUDIT_LOG_TYPE=Serial   -v /home/user/imgtest/nginx.conf:/etc/nginx/templates/nginx.conf.template:ro   -v /home/user/imgtest/request-900.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro   -v /home/user/imgtest/logs:/var/log/xetra   owasp/modsecurity-crs:nginx
 a1cf40444b53d60af98a260f0d8af4577732f676cb28521875ca36bf04659535
 
 $ sudo docker logs xetra-ng
@@ -1159,7 +1158,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:18080/api/internal/
 $ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:18080/rest/user/login -H 'Host: shop.test' -H 'Content-Type: application/json' -H 'X-Forwarded-For: 198.51.100.23' -d '{"email":"admin@juice-sh.op'"'"' OR 1=1--","password":"x"}'
 200
 
-$ cat /home/claude/imgtest/logs/access.jsonl
+$ cat /home/user/imgtest/logs/access.jsonl
 {"target":"juice-shop","run_id":"","method":"GET","path":"/","query":"","status":200,"time_unix_s":1795586538.606,"duration_s":0.006,"request_id":"ecd5ba2e6ab27583a7fce54144098a56","host":"shop.test","user_agent":"curl/8.5.0","referer":"","peer_ip":"172.18.0.1","xff":"","cf_connecting_ip":"","request_bytes":72,"response_body_bytes":9943,"decoy":0}
 {"target":"juice-shop","run_id":"","method":"GET","path":"/","query":"","status":200,"time_unix_s":1795586538.622,"duration_s":0.004,"request_id":"8a17fcdfb10f75a3fb942224f4ad368f","host":"shop.test","user_agent":"curl/8.5.0","referer":"","peer_ip":"172.18.0.1","xff":"","cf_connecting_ip":"","request_bytes":72,"response_body_bytes":9943,"decoy":0}
 {"target":"juice-shop","run_id":"","method":"GET","path":"/api/internal/v3-k9x2/8a17fcdfb10f75a3fb942224f4ad368f/users","query":"","status":200,"time_unix_s":1795586538.634,"duration_s":0.000,"request_id":"faffa73cf183fd6423dd4e3c1d67853e","host":"shop.test","user_agent":"python-requests/2.32","referer":"","peer_ip":"172.18.0.1","xff":"","cf_connecting_ip":"","request_bytes":141,"response_body_bytes":95,"decoy":1}
@@ -1169,13 +1168,13 @@ $ cat /home/claude/imgtest/logs/access.jsonl
 {"target":"juice-shop","run_id":"","method":"GET","path":"/api/internal/v3-k9x2/x/users","query":"id=1%27%20OR%201=1--","status":200,"time_unix_s":1795586538.821,"duration_s":0.000,"request_id":"1e0227261cae7ef09f3db018741f6afa","host":"shop.test","user_agent":"curl/8.5.0","referer":"","peer_ip":"172.18.0.1","xff":"","cf_connecting_ip":"","request_bytes":121,"response_body_bytes":95,"decoy":1}
 {"target":"juice-shop","run_id":"","method":"POST","path":"/rest/user/login","query":"","status":200,"time_unix_s":1795586538.855,"duration_s":0.027,"request_id":"0debd4ed4353343c65e65b94bf0e5f21","host":"shop.test","user_agent":"curl/8.5.0","referer":"","peer_ip":"172.18.0.1","xff":"198.51.100.23","cf_connecting_ip":"","request_bytes":226,"response_body_bytes":784,"decoy":0}
 
-$ jq -c '{id:.transaction.unique_id, client:.transaction.client_ip, uri:.transaction.request.uri, engine:.transaction.producer.secrules_engine, crs:.transaction.producer.components, rules:[.transaction.messages[].details.ruleId]}' /home/claude/imgtest/logs/modsec_audit.json
+$ jq -c '{id:.transaction.unique_id, client:.transaction.client_ip, uri:.transaction.request.uri, engine:.transaction.producer.secrules_engine, crs:.transaction.producer.components, rules:[.transaction.messages[].details.ruleId]}' /home/user/imgtest/logs/modsec_audit.json
 {"id":"63e87d09dfd74738f4cbb198db68ada2","client":"172.18.0.1","uri":"/rest/products/search?q=1%27%20OR%201=1--","engine":"DetectionOnly","crs":["OWASP_CRS/4.30.0\""],"rules":["913100","942100","949110"]}
 {"id":"a55e8c186fd06094cce6c8564c8c54fe","client":"172.18.0.1","uri":"/rest/products/search?q=%3Cscript%3Ealert(1)%3C/script%3E","engine":"DetectionOnly","crs":["OWASP_CRS/4.30.0\""],"rules":["941100","941110","941160","941390","949110"]}
 {"id":"7e4272f3d7f6f8ecb74df1856230aaf9","client":"172.18.0.1","uri":"/ftp?file=../../../../etc/passwd","engine":"DetectionOnly","crs":["OWASP_CRS/4.30.0\""],"rules":["930100","930110","930110","930120","932160","949110"]}
 {"id":"0debd4ed4353343c65e65b94bf0e5f21","client":"172.18.0.1","uri":"/rest/user/login","engine":"DetectionOnly","crs":["OWASP_CRS/4.30.0\""],"rules":["942100","949110"]}
 
-$ head -n 1 /home/claude/imgtest/logs/modsec_audit.json
+$ head -n 1 /home/user/imgtest/logs/modsec_audit.json
 {"transaction":{"client_ip":"172.18.0.1","time_stamp":"Wed Nov 25 06:02:18 2026","server_id":"7ccfd4e2c52e53fea2077400bd3bd465fdffb90e","client_port":38420,"host_ip":"172.18.0.3","host_port":8080,"unique_id":"63e87d09dfd74738f4cbb198db68ada2","is_interrupted":false,"request":{"method":"GET","http_version":"1.1","hostname":"shop.test","uri":"/rest/products/search?q=1%27%20OR%201=1--","headers":{"Host":"shop.test","User-Agent":"sqlmap/1.8#stable (https://sqlmap.org)","Accept":"*/*"}},"response":{"body":"<html>\n  <head>\n    <meta charset='utf-8'> \n    <title>Error: SQLITE_ERROR: incomplete input</title>\n    <style>* {\n  margin: 0;\n  padding: 0;\n  outline: 0;\n}\n\nbody {\n  padding: 80px 100px;\n  font: 13px \"Helvetica Neue\", \"Lucida Grande\", \"Arial\";\n  background: #ECE9E9 -webkit-gradient(linear, 0% 0%, 0% 100%, from(#fff), to(#ECE9E9));\n  background: #ECE9E9 -moz-linear-gradient(top, #fff, #ECE9E9);\n  background-repeat: no-repeat;\n  color: #555;\n  -webkit-font-smoothing: antialiased;\n}\nh1, h2 {\n  font-size: 22px;\n  color: #343434;\n}\nh1 em, h2 em {\n  padding: 0 5px;\n  font-weight: normal;\n}\nh1 {\n  font-size: 60px;\n}\nh2 {\n  margin-top: 10px;\n}\nul li {\n  list-style: none;\n}\n#stacktrace {\n  margin-left: 60px;\n}\n</style>\n  <!-- internal api (do not expose): /api/internal/v3-k9x2/63e87d09dfd74738f4cbb198db68ada2/users --></head>\n  <body>\n    <div id=\"wrapper\">\n      <h1>OWASP Juice Shop (Express ^4.22.1)</h1>\n      <h2><em>500</em> Error: SQLITE_ERROR: incomplete input</h2>\n      <ul id=\"stacktrace\"></ul>\n    </div>\n  </body>\n</html>\n","http_code":500,"headers":{"Server":"nginx/1.30.7\u0000","Date":"Wed, 25 Nov 2026 06:02:18 GMT","Content-Type":"text/html; charset=utf-8","Access-Control-Allow-Origin":"*","X-Content-Type-Options":"nosniff","Connection":"keep-alive","Cache-Control":"no-store","X-Frame-Options":"SAMEORIGIN","X-Recruiting":"/#/jobs","Feature-Policy":"payment 'self'","Vary":"Accept-Encoding"}},"producer":{"modsecurity":"ModSecurity v3.0.17 (Linux)","connector":"ModSecurity-nginx v1.0.4","secrules_engine":"DetectionOnly","components":["OWASP_CRS/4.30.0\""]},"messages":[{"message":"Found User-Agent associated with security scanner","details":{"match":"Matched \"Operator `PmFromFile' with parameter `scanners-user-agents.data' against variable `REQUEST_HEADERS:User-Agent' (Value: `sqlmap/1.8#stable (https://sqlmap.org)' )","reference":"o0,6v83,38","ruleId":"913100","file":"/etc/modsecurity.d/owasp-crs/rules/REQUEST-913-SCANNER-DETECTION.conf","lineNumber":"38","data":"Matched Data: sqlmap found within REQUEST_HEADERS:User-Agent: sqlmap/1.8#stable (https://sqlmap.org)","severity":"2","ver":"OWASP_CRS/4.30.0","rev":"","tags":["modsecurity","application-multi","language-multi","platform-multi","attack-reputation-scanner","paranoia-level/1","OWASP_CRS","OWASP_CRS/SCANNER-DETECTION","capec/1000/118/224/541/310"],"maturity":"0","accuracy":"0"}},{"message":"SQL Injection Attack Detected via libinjection","details":{"match":"detected SQLi using libinjection.","reference":"v28,11","ruleId":"942100","file":"/etc/modsecurity.d/owasp-crs/rules/REQUEST-942-APPLICATION-ATTACK-SQLI.conf","lineNumber":"46","data":"Matched Data: s&1c found within ARGS:q: 1' OR 1=1--","severity":"2","ver":"OWASP_CRS/4.30.0","rev":"","tags":["application-multi","language-multi","platform-multi","attack-sqli","paranoia-level/1","OWASP_CRS","OWASP_CRS/ATTACK-SQLI","capec/1000/152/248/66"],"maturity":"0","accuracy":"0"}},{"message":"Inbound Anomaly Score Exceeded (Total Score: 10)","details":{"match":"Matched \"Operator `Ge' with parameter `5' against variable `TX:BLOCKING_INBOUND_ANOMALY_SCORE' (Value: `10' )","reference":"","ruleId":"949110","file":"/etc/modsecurity.d/owasp-crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf","lineNumber":"222","data":"","severity":"0","ver":"OWASP_CRS/4.30.0","rev":"","tags":["modsecurity","anomaly-evaluation","OWASP_CRS"],"maturity":"0","accuracy":"0"}}]}}
 
 ########## 5. 920350 (예외 룰 없음)
@@ -1189,14 +1188,14 @@ $ sudo docker exec xetra-ng curl -s -o /dev/null -w '%{http_code}\n' http://127.
 $ sudo docker exec xetra-ng curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz
 200
 
-$ jq -c '{client:.transaction.client_ip, uri:.transaction.request.uri, host:.transaction.request.headers.Host, rules:[.transaction.messages[].details.ruleId]}' /home/claude/imgtest/logs/modsec_audit.json
+$ jq -c '{client:.transaction.client_ip, uri:.transaction.request.uri, host:.transaction.request.headers.Host, rules:[.transaction.messages[].details.ruleId]}' /home/user/imgtest/logs/modsec_audit.json
 {"client":"172.18.0.1","uri":"/","host":"127.0.0.1:18080","rules":["920350"]}
 {"client":"127.0.0.1","uri":"/","host":"127.0.0.1:8080","rules":["920350"]}
 {"client":"127.0.0.1","uri":"/healthz","host":"127.0.0.1:8080","rules":["920350"]}
 
 ########## 6. 920350 예외 룰 적용
 
-$ cat /home/claude/imgtest/request-900.conf
+$ cat /home/user/imgtest/request-900.conf
 # 컨테이너 내부(127.0.0.1, ::1)에서 온 요청은 920350(Host가 숫자 IP)만 끈다. 나머지 룰은 그대로 검사.
 SecRule REMOTE_ADDR "@ipMatch 127.0.0.1,::1" \
     "id:1000001,phase:1,pass,nolog,t:none,ctl:ruleRemoveById=920350"
@@ -1213,7 +1212,7 @@ $ sudo docker exec xetra-ng curl -s -o /dev/null -w '%{http_code}\n' 'http://127
 $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/
 200
 
-$ jq -c '{client:.transaction.client_ip, uri:.transaction.request.uri, host:.transaction.request.headers.Host, rules:[.transaction.messages[].details.ruleId]}' /home/claude/imgtest/logs/modsec_audit.json
+$ jq -c '{client:.transaction.client_ip, uri:.transaction.request.uri, host:.transaction.request.headers.Host, rules:[.transaction.messages[].details.ruleId]}' /home/user/imgtest/logs/modsec_audit.json
 {"client":"127.0.0.1","uri":"/rest/products/search?q=1%27%20OR%201=1--","host":"127.0.0.1:8080","rules":["942100","949110"]}
 {"client":"172.18.0.1","uri":"/","host":"127.0.0.1:18080","rules":["920350"]}
 
@@ -1222,7 +1221,7 @@ $ jq -c '{client:.transaction.client_ip, uri:.transaction.request.uri, host:.tra
 $ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:18080/rest/user/login -H 'Host: shop.test' -H 'Content-Type: application/json' -d '{"email":"x'"'"' OR 1=1--","password":"x"}'
 200
 
-$ jq -c '{uri:.transaction.request.uri, rules:[.transaction.messages[].details.ruleId], data:[.transaction.messages[].details.data]}' /home/claude/imgtest/logs/modsec_audit.json
+$ jq -c '{uri:.transaction.request.uri, rules:[.transaction.messages[].details.ruleId], data:[.transaction.messages[].details.data]}' /home/user/imgtest/logs/modsec_audit.json
 {"uri":"/rest/user/login","rules":["942100","949110"],"data":["Matched Data: s&1c found within ARGS:json.email: x' OR 1=1--",""]}
 
 ########## 8. return 200 위치(디코이)에서 적용되는 룰
@@ -1233,7 +1232,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:18080/api/internal/
 $ curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:18080/rest/products/search?q=1%27%20OR%201=1--' -H 'Host: shop.test' -A 'sqlmap/1.8#stable (https://sqlmap.org)'
 500
 
-$ jq -c '{uri:.transaction.request.uri, rules:[.transaction.messages[].details.ruleId]}' /home/claude/imgtest/logs/modsec_audit.json
+$ jq -c '{uri:.transaction.request.uri, rules:[.transaction.messages[].details.ruleId]}' /home/user/imgtest/logs/modsec_audit.json
 {"uri":"/api/internal/v3-k9x2/x/users?id=1%27%20OR%201=1--","rules":["913100"]}
 {"uri":"/rest/products/search?q=1%27%20OR%201=1--","rules":["913100","942100","949110"]}
 
@@ -1248,7 +1247,7 @@ $ sudo docker exec xetra-ng sh -c 'grep -n -A2 "id:913100,\|id:942100," .../REQU
 $ sudo docker exec xetra-ng /usr/local/bin/healthcheck; echo " exit=$?"
 OK exit=0
 
-$ wc -l < /home/claude/imgtest/logs/modsec_audit.json
+$ wc -l < /home/user/imgtest/logs/modsec_audit.json
 0
 ````
 
@@ -1257,7 +1256,7 @@ $ wc -l < /home/claude/imgtest/logs/modsec_audit.json
 #!/bin/bash
 # 공식 이미지로 확인: Juice Shop + owasp/modsecurity-crs:nginx + 팀 nginx.conf 수정본
 # 출력은 가공 없이 남긴다.
-D=/home/claude/imgtest
+D=/home/user/imgtest
 run() { echo; echo "\$ $*"; eval "$@" 2>&1; }
 dk() { sudo docker "$@"; }
 

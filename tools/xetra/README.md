@@ -17,4 +17,5 @@ python tools/xetra/make_list.py rules/sigma --artex2 <2차.jsonl> --artex3 <3차
 
 - 판정 기준(쉼 비율, 분당 요청 수 등)과 꼬리표 → 역할 대응은 `judge_config.yaml`에서 고칩니다.
 - 예전 이름으로 찍힌 로그(`raw_path`, `client_ip` …)도 새 이름으로 바꿔 읽습니다. 이름표: `docs/필드_이름표.md`
+- `rules_list.csv`에서 숫자 칸이 빈 룰은 아직 로그로 세지 않은 룰입니다. `작성자`의 "원본: …"은 외부 룰의 원작자이고, 라이선스는 [NOTICE](../../NOTICE)에 있습니다.
 - 접근 로그(.jsonl)에는 실제 IP가 들어 있어 저장소에 올리지 않습니다.

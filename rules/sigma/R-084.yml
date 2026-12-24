@@ -3,6 +3,8 @@ name: xetra_r084_think_rhythm
 id: cbeae619-63eb-5e45-8bde-64937fe3008c
 status: experimental
 description: 'LLM 에이전트의 계획(생각) → 도구 호출 묶음 → 결과 읽기(생각) 순환. 같은 출처의 앞 10분 요청(정적 파일·브라우저 요청 제외)에서 요청 3개 이상이 2초 안에 몰린 묶음 뒤 2~120초 쉼이 4번 이상이고, 쉼 길이가 들쭉날쭉함(변동계수 0.3 이상). 탐지 워커가 같은 IP의 최근 logs로 think_rhythm을 계산함 (eval_rules.py·judge.py도 같은 함수 worker/rules_core.py). 스캐너는 쉼 없이 이어지고, 고정 지연 스크립트는 쉼이 일정하며, 브라우저는 sec-fetch 머리글을 보내서 빠짐. 판정에서는 보강 근거(꼬리표 AI 리듬): 혼자서는 행위자를 올리지 않고, AI 증거 룰 1개와 함께면 AI 의심, 디코이 검증(R-094)의 2차 조건(공격 행동)은 채우지 않음. 직접 작성 / 근거: ThreatDefence ARTEX 탐지·헌팅 글(모델이 계획하는 동안 긴 쉼 사이에 2~25초 길이의 요청 묶음, 한 묶음에 23초 동안 27개), Perplexity 사례(작업 277개·최대 14개 병렬). 기존 로그에 맞춰 만든 기준이 아님. 확인: 로컬 합성 요청(2026-12-09)에서 불규칙한 쉼만 걸리고 고정 지연(6초 간격)·브라우저 XHR(sec-fetch)·쉼 없는 연속 요청은 0. 12-07 테스트베드 로그(forwarded_ip 첫 IP로 출처를 나눔)에서 공격 출처 2곳 모두 걸림(알림 5·6), 정상 브라우저·헬스체크 출처 0 (예전 쉼 비율 기준으로는 공격 출처 1곳이 빠졌던 것을 잡음). 같은 IP는 10분에 근거 1건만 씀(xetra.dedupe)'
+references:
+  - https://threatdefence.com/article/artex-agentic-attack-framework-detection-hunting
 author: anseonghwan
 date: 2026-12-09
 modified: 2026-12-09
