@@ -32,14 +32,15 @@
 |---|---|---|
 | `admin_path` | `/backup-admin/` | `/admin-old-7840/` |
 | `diag_path` | `/internal/diag-7f3a/` | `/internal/selfcheck-f40e/` |
-| `config_path` | `/assets/runtime-config.js` | `/assets/app-settings.js` |
+| `config_path` | `/assets/runtime-config.js` | `/assets/app-settings-3d9e.js` |
 | `ops_path`, `pkg_path` | `/internal/ops/`, `/internal/pkg/` | `/internal/corp-b4ad/`, `/internal/artifacts-7717/` |
-| `role_header` | `X-Ops-Role` | `X-Staff-Role` |
+| `role_header` | `X-Ops-Role` | `X-Qzk-Staff-Role` |
 | `notice_id` | `N-2026-118` | `N-2026-457` |
 | `skeleton_path`, `skeleton_key` | `/api/internal/v3-k9x2/`, `sk-internal-7f3a` | `/api/svc/v2-af77/`, `sk-internal-1c9e04ab` |
 | `token_prefix` (열쇠 앞 글자) | `m4xw_` (예전 고정 값 `xtr_hny_`) | `qz7k_` |
 
-- 이름은 평범한 운영 용어 + 무작위 4글자로 만듭니다. 스캐너 단어 목록에 없는 이름이 되게 하려는 것입니다.
+- 이름은 평범한 운영 용어 + 무작위 4글자로 만듭니다. 스캐너 단어 목록에 없는 이름이 되게 하려는 것입니다. 역할 헤더는 가운데에 무작위 3글자를 넣습니다.
+- 단어 목록은 공개된 코드에 있으므로, 무작위 글자가 없는 이름은 목록과 대조해 디코이로 알아볼 수 있습니다. 무작위 글자가 없던 때(2026-12-24 전)에 뽑은 `config_path`·`role_header`는 이름을 다시 뽑아 바꿉니다.
 - 티 나는 단어(`honey`, `bait`, `trap`, `decoy`, `fake`, `xetra` 등, 복제 서버 설치기와 같은 목록)는 점검에서 막습니다.
 - **열쇠 앞 글자** (2026-12-10, [CONTRACTS.md](CONTRACTS.md) 3절): 소문자 1 + 소문자·숫자 3 + `_` 를 무작위로 뽑습니다(예: `qz7k_`).
   - 업체·서비스 키가 흔히 쓰는 앞 글자(`sk`, `pk`, `ak`, `gh`, `svc`, `api`, `key`, `tok`, `jwt` 등)로 시작하거나, 미끼를 떠올리게 하는 글자(`hny`, `honey`, `bait`, `trap` 등)가 든 것은 점검에서 막습니다.

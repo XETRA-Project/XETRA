@@ -375,8 +375,8 @@ const decoyState: { on: Record<DecoyGroupKey, boolean>; names: Record<string, st
   oldNames: [],
   on: { ...ALL_ON, skeleton: false },
   names: {
-    admin_path: "/legacy-admin-3979/", robots_keep: ["/ftp"], diag_path: "/internal/monitor-c497/", config_path: "/assets/app-settings.js",
-    ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Internal-Role", notice_id: "N-2026-491",
+    admin_path: "/legacy-admin-3979/", robots_keep: ["/ftp"], diag_path: "/internal/monitor-c497/", config_path: "/assets/app-settings-7b1e.js",
+    ops_path: "/internal/staff-a462/", pkg_path: "/internal/repo-3a13/", role_header: "X-Kdw-Internal-Role", notice_id: "N-2026-491",
     skeleton_path: "/api/internal/v2-269a/", skeleton_key: "sk-internal-49877618", token_prefix: "q3sm_",
   },
   madeAt: iso(26 * 60 * MIN),
@@ -405,10 +405,10 @@ export function mockApplyDecoys(on: Record<DecoyGroupKey, boolean>, rename: bool
     for (const key of ["admin_path", "diag_path", "config_path", "ops_path", "pkg_path", "role_header"]) decoyState.oldNames.unshift({ key, value: n[key] as string, until });
     n.admin_path = `/${pickOne(["legacy-admin", "admin-old", "staff-console", "mgmt"])}-${hex4()}/`;
     n.diag_path = `/internal/${pickOne(["diag", "health", "probe", "selfcheck"])}-${hex4()}/`;
-    n.config_path = `/assets/${pickOne(["app-settings", "env-config", "boot-config", "runtime-config"])}.js`;
+    n.config_path = `/assets/${pickOne(["app-settings", "env-config", "boot-config", "runtime-config"])}-${hex4()}.js`;
     n.ops_path = `/internal/${pickOne(["ops", "staff", "team"])}-${hex4()}/`;
     n.pkg_path = `/internal/${pickOne(["registry", "artifacts", "packages"])}-${hex4()}/`;
-    n.role_header = pickOne(["X-Ops-Role", "X-Staff-Role", "X-Internal-Role", "X-Team-Role"]);
+    n.role_header = `X-${pickOne(["Qzk", "Vbn", "Tlm", "Kdw"])}-${pickOne(["Ops", "Staff", "Internal", "Team"])}-Role`;
     n.notice_id = `N-2026-${100 + Math.floor(Math.random() * 900)}`;
   }
   decoyState.madeAt = new Date().toISOString();

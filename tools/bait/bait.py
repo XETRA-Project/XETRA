@@ -79,7 +79,7 @@ WORDS = {
     "config": ["runtime-config", "app-settings", "client-config", "env-config", "boot-config"],
     "ops": ["ops", "staff", "team", "corp", "internal-ops"],
     "pkg": ["pkg", "registry", "artifacts", "packages", "repo"],
-    "header": ["X-Ops-Role", "X-Staff-Role", "X-Internal-Role", "X-Team-Role", "X-Access-Role"],
+    "header": ["Ops-Role", "Staff-Role", "Internal-Role", "Team-Role", "Access-Role"],
     "skeleton": ["internal", "private", "svc"],
 }
 # 공격자에게 보이는 이름에 쓰지 않을 단어 (shadow/installer.py와 같은 목록)
@@ -246,15 +246,26 @@ def prefix_problems(x):
     return out
 
 
+def random_header(avoid=()):
+    """설치마다 다른 역할 머리글: X-<무작위 3글자>-<단어>-Role (예: X-Qzk-Staff-Role). 회사 약자처럼 보이는 글자를 넣음.
+    단어만으로 만들면 공개된 이 목록과 대조해 미끼를 알아볼 수 있음"""
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    while True:
+        code = "".join(secrets.choice(letters) for _ in range(3))
+        x = "X-%s-%s" % (code.capitalize(), pick("header"))
+        if x not in avoid and not any(w in code for w in TELL_PARTS + BANNED_WORDS):
+            return x
+
+
 def random_names(base):
     n = dict(base)
     n["admin_path"] = "/%s-%s/" % (pick("admin"), hex4())
     n["diag_path"] = "/internal/%s-%s/" % (pick("diag"), hex4())
-    n["config_path"] = "/assets/%s.js" % pick("config", [base["config_path"].rsplit("/", 1)[-1][:-3]])
+    n["config_path"] = "/assets/%s-%s.js" % (pick("config"), hex4())
     ops = pick("ops")
     n["ops_path"] = "/internal/%s-%s/" % (ops, hex4())
     n["pkg_path"] = "/internal/%s-%s/" % (secrets.choice([w for w in WORDS["pkg"] if w != ops]), hex4())
-    n["role_header"] = pick("header", [base["role_header"]])
+    n["role_header"] = random_header([base["role_header"]])
     while n["notice_id"] == base["notice_id"]:
         n["notice_id"] = "N-%d-%03d" % (datetime.date.today().year, secrets.randbelow(900) + 100)
     n["skeleton_path"] = "/api/%s/v%d-%s/" % (pick("skeleton"), secrets.randbelow(4) + 2, secrets.token_hex(2))
