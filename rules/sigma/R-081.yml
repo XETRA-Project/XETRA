@@ -2,7 +2,7 @@ title: 실패 응답 (재료)
 name: xetra_r081_error
 id: b91f36b6-3308-50a9-b689-252bc08eb7a7
 status: test
-description: '실패 응답 (4xx·5xx, Juice Shop 가짜 200 포함). 원본: Elastic spike in error codes(GET 5xx) + Wazuh 31151(400대) / 바꾼 점: 모든 메서드, 4xx·5xx 둘 다, 가짜 200(본문 9,984바이트)도 실패로 셈'
+description: '실패 응답 (4xx·5xx, Juice Shop 가짜 200 포함). 원본: Elastic spike in error codes(GET 5xx) / 바꾼 점: 모든 메서드, 4xx·5xx 둘 다(400대를 세는 것은 Wazuh 31151 참고), 가짜 200(본문 9,984바이트)도 실패로 셈'
 references:
   - https://github.com/elastic/detection-rules/blob/main/rules/cross-platform/reconnaissance_web_server_unusual_spike_in_error_response_codes.toml
   - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L173
@@ -39,7 +39,7 @@ title: 같은 출처 실패 응답 반복
 name: xetra_r081_error_burst
 id: a8636430-d72b-5be8-897b-da04931c13e0
 status: test
-description: '같은 출처가 90초 안에 실패 응답 14회 이상. 원본: Wazuh 31151 / 바꾼 점: 없음 (frequency 14, 90초 그대로)'
+description: '같은 출처가 90초 안에 실패 응답 14회 이상. 직접 작성 / 기준: 숫자(14회, 90초)만 Wazuh 31151을 참고함'
 references:
   - https://github.com/wazuh/wazuh/blob/v4.14.11/ruleset/rules/0245-web_rules.xml#L173
 author: 클로드

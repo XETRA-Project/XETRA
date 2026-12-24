@@ -204,7 +204,7 @@ def test_matched_field_keeps_path_when_rule_reads_bait_mark():
 BAIT_RULES = ("xetra_r090_decoy_path", "xetra_r091_root_page", "xetra_r091_bait_path",
               "xetra_r092_token_issued", "xetra_r095_ops_path")
 
-# nginx(테스트베드 PR #25, nginx/xetra/xetra_http.conf)가 실제로 찍은 표시: 주소, 응답 코드, bait_event, bait_id, 열쇠
+# nginx(nginx/xetra/xetra_http.conf)가 실제로 찍은 표시: 주소, 응답 코드, bait_event, bait_id, 열쇠
 NGINX_MARKS = [
     ("/", 200, "note_served", "note-1", 0),
     ("/robots.txt", 200, "robots_served", "robots-1", 0),

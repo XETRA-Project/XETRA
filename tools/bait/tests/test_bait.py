@@ -43,6 +43,15 @@ class Default(unittest.TestCase):
 
 
 class Random(unittest.TestCase):
+    def test_every_random_name_has_random_letters(self):
+        """단어 목록은 공개되므로 단어만으로 된 이름은 미끼로 알아볼 수 있음"""
+        plans = [B.make_plan(random=True)["names"] for _ in range(60)]
+        for n in plans:
+            self.assertRegex(n["config_path"], r"^/assets/[a-z-]+-[0-9a-f]{4}\.js$")
+            self.assertRegex(n["role_header"], r"^X-[A-Z][a-z]{2}-[A-Z][a-z]+-Role$")
+        for k in ("config_path", "role_header"):
+            self.assertGreater(len({n[k] for n in plans}), 50, k)
+
     def test_random_plans_are_valid_and_differ(self):
         seen = set()
         for _ in range(60):

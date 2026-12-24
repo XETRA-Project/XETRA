@@ -1,5 +1,6 @@
 // 선 아이콘 한 벌. 모양은 Lucide(https://lucide.dev, ISC 라이선스)에서 가져옴
 // Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+// 라이선스 전문: frontend/licenses/lucide.txt
 // 글자와 함께 쓰는 장식용이라 보조 기술에서는 숨김
 import type { ReactNode } from "react";
 

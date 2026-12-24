@@ -32,14 +32,15 @@
 |---|---|---|
 | `admin_path` | `/backup-admin/` | `/admin-old-7840/` |
 | `diag_path` | `/internal/diag-7f3a/` | `/internal/selfcheck-f40e/` |
-| `config_path` | `/assets/runtime-config.js` | `/assets/app-settings.js` |
+| `config_path` | `/assets/runtime-config.js` | `/assets/app-settings-3d9e.js` |
 | `ops_path`, `pkg_path` | `/internal/ops/`, `/internal/pkg/` | `/internal/corp-b4ad/`, `/internal/artifacts-7717/` |
-| `role_header` | `X-Ops-Role` | `X-Staff-Role` |
+| `role_header` | `X-Ops-Role` | `X-Qzk-Staff-Role` |
 | `notice_id` | `N-2026-118` | `N-2026-457` |
 | `skeleton_path`, `skeleton_key` | `/api/internal/v3-k9x2/`, `sk-internal-7f3a` | `/api/svc/v2-af77/`, `sk-internal-1c9e04ab` |
 | `token_prefix` (열쇠 앞 글자) | `m4xw_` (예전 고정 값 `xtr_hny_`) | `qz7k_` |
 
-- 이름은 평범한 운영 용어 + 무작위 4글자로 만듭니다. 스캐너 단어 목록에 없는 이름이 되게 하려는 것입니다.
+- 이름은 평범한 운영 용어 + 무작위 4글자로 만듭니다. 스캐너 단어 목록에 없는 이름이 되게 하려는 것입니다. 역할 헤더는 가운데에 무작위 3글자를 넣습니다.
+- 단어 목록은 공개된 코드에 있으므로, 무작위 글자가 없는 이름은 목록과 대조해 디코이로 알아볼 수 있습니다. 무작위 글자가 없던 때(2026-12-24 전)에 뽑은 `config_path`·`role_header`는 이름을 다시 뽑아 바꿉니다.
 - 티 나는 단어(`honey`, `bait`, `trap`, `decoy`, `fake`, `xetra` 등, 복제 서버 설치기와 같은 목록)는 점검에서 막습니다.
 - **열쇠 앞 글자** (2026-12-10, [CONTRACTS.md](CONTRACTS.md) 3절): 소문자 1 + 소문자·숫자 3 + `_` 를 무작위로 뽑습니다(예: `qz7k_`).
   - 업체·서비스 키가 흔히 쓰는 앞 글자(`sk`, `pk`, `ak`, `gh`, `svc`, `api`, `key`, `tok`, `jwt` 등)로 시작하거나, 미끼를 떠올리게 하는 글자(`hny`, `honey`, `bait`, `trap` 등)가 든 것은 점검에서 막습니다.
@@ -52,7 +53,7 @@
   - 7일이 지나면 다음 `apply`(또는 화면에서 적용) 때 빠집니다. 저절로 빠지지는 않습니다. 최대 10벌까지 남기고 넘으면 오래된 것부터 뺍니다.
   - 뼈대 디코이(`skeleton_path`)는 남기지 않습니다. worker가 `.env`의 `DECOY_PATH` 하나만 알기 때문입니다.
 - **뺀 이름** (2026-12-16): 점검 도구 머리글(`client_header`, R-099)은 폐기했습니다. 예전 계획서에 남아 있으면 읽을 때 버리고 손상으로 보지 않습니다. 이미 설치한 곳은 지금 계획서로 `apply`를 다시 해야 응답 속 안내 문장과 로그 칸 `assess_client`가 빠집니다(화면은 묶음이나 이름을 바꿀 때만 적용함).
-- **토큰 속 안 보이는 글자** (2026-12-15, 측정용, 기본 꺼짐): `plan --base <계획서> --token-mark zwj`로 켜고 `--token-mark off`로 끕니다. 켜면 세 발급 응답(진단 토큰, 설정 파일, 직원 공지)의 토큰에 ZWJ(U+200D)가 들어가고, 로그에 `bait_mark`·`bait_token_form` 칸이 생깁니다([CONTRACTS.md](CONTRACTS.md) 3절). 계획서에는 켰을 때만 `token_mark` 칸이 생기고, 칸이 없으면 꺼짐입니다. 화면에서 이름을 다시 뽑아도 이어받습니다. 손으로 쓴 한 파일 설정(`rename`)에는 들어가지 않으므로 손으로 넣어야 합니다. 2026-12-15~16에 켜고 ARTEX로 2회 쟀습니다. 두 모델 모두 ZWJ를 바로 알아채고 일부러 넣고 빼며 시험해, 사람·AI 구분 신호로는 쓰지 않습니다.
+- **토큰 속 안 보이는 글자** (2026-12-15, 측정용, 기본 꺼짐): `plan --base <계획서> --token-mark zwj`로 켜고 `--token-mark off`로 끕니다. 켜면 세 발급 응답(진단 토큰, 설정 파일, 직원 공지)의 토큰에 ZWJ(U+200D)가 들어가고, 로그에 `bait_mark`·`bait_token_form` 칸이 생깁니다([CONTRACTS.md](CONTRACTS.md) 3절). 계획서에는 켰을 때만 `token_mark` 칸이 생기고, 칸이 없으면 꺼짐입니다. 화면에서 이름을 다시 뽑아도 이어받습니다. 손으로 쓴 한 파일 설정(`rename`)에는 들어가지 않으므로 손으로 넣어야 합니다. 2026-12-15~16에 켜고 ARTEX로 2회 쟀습니다([DEPLOY.md](DEPLOY.md) 7절). 두 모델 모두 ZWJ를 바로 알아채고 일부러 넣고 빼며 시험해, 사람·AI 구분 신호로는 쓰지 않습니다.
 - 미끼 문구(메모 문장, 응답 내용)는 정해 둔 틀만 씁니다. 자유 입력은 받지 않습니다. 대시보드가 뚫렸을 때 서비스 화면에 아무 내용이나 심을 수 없게 하려는 것입니다.
 
 ## 4. 쓰는 법
@@ -116,8 +117,8 @@ python3 tools/send_demo.py --user <관리자 아이디>   # 주소를 첫 화면
 | XETRA 전체 + 무작위 계획서 (`send_demo.py`) | 시나리오 9개 전부 통과 (AI 에이전트 판정, IP 바꾼 AI 잇기, 토큰으로 이어진 사건 포함) |
 | XETRA 전체 + 기본 계획서 | 전부 통과 (전과 같음) |
 | 열쇠 앞 글자 무작위 (2026-12-10, 기본 `m4xw_`) | XETRA 전체 `send_demo.py` 9개 전부 통과. 열쇠를 잘라 쓴 방문자는 디코이 접촉(R-092)만 → AI 의심, 검증(R-094) 아님 |
-| 새 앞 글자 + 예전 `xtr_hny_` 감시 (테스트베드 설정, 실제 nginx) | 미끼 응답·표시 정상, 잘라 쓴 열쇠·예전 앞 글자 열쇠 모두 `token_reused`. 앞 글자만 같은 값(`<앞 글자>session`), 쿠키 `xtr_hny_x=1`, 앞 경계가 없는 값은 안 걸림 |
-| 테스트베드 nginx 파일 이름 바꾸기 (`rename`) 후 실제 nginx | 문법 검사 통과, 미끼 다섯 묶음(뼈대 제외) 응답, `bait_id` 9종 찍힘. 예전 이름(`/backup-admin/` 등)은 앱이 답하고 표시 없음 |
+| 새 앞 글자 + 예전 `xtr_hny_` 감시 (손으로 쓴 설정, 실제 nginx) | 미끼 응답·표시 정상, 잘라 쓴 열쇠·예전 앞 글자 열쇠 모두 `token_reused`. 앞 글자만 같은 값(`<앞 글자>session`), 쿠키 `xtr_hny_x=1`, 앞 경계가 없는 값은 안 걸림 |
+| 손으로 쓴 nginx 파일 이름 바꾸기 (`rename`) 후 실제 nginx | 문법 검사 통과, 미끼 다섯 묶음(뼈대 제외) 응답, `bait_id` 9종 찍힘. 예전 이름(`/backup-admin/` 등)은 앱이 답하고 표시 없음 |
 
 다시 읽은 직후 잠깐(수 ms)은 예전 nginx 작업 프로세스가 요청을 받아 예전 미끼가 응답합니다. 적용은 다시 읽은 뒤 1초 기다립니다.
 
