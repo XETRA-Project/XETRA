@@ -231,6 +231,41 @@ class PlanCheckTest(unittest.TestCase):
         sv["source"]["nginx_version"] = "1.27.5"
         self.assertNotIn("nginx_old", codes())
 
+    def test_nginx_hooks(self):
+        d = os.path.join(os.path.dirname(__file__), "..", "..", "nginx")
+        parts = [os.path.join(d, "nginx.conf")] + \
+                [os.path.join(d, "xetra", "xetra_%s.conf" % k) for k in ("http", "server", "location")]
+        local = ""
+        for f in parts:
+            with open(f, encoding="utf-8") as fh:
+                local += fh.read() + "\n"
+        self.assertEqual([], I.nginx_hooks_missing(local))               # 저장소의 nginx 설정에는 다 있음
+        self.assertEqual(6, len(I.nginx_hooks_missing(NGINX)))           # 직접 쓴 설정: 하나도 없음
+        self.assertEqual(6, len(I.nginx_hooks_missing("")))
+        # 한 줄만 빼거나 주석으로 막으면 그 자리만 알려 줌
+        for line, word in (("include /etc/nginx/xetra/b/*_http.conf;", "*_http.conf"),
+                           ("include /etc/nginx/xetra/b/*_server.conf;", "*_server.conf"),
+                           ("include /etc/nginx/xetra/b/*_location.conf;", "*_location.conf"),
+                           ("$xetra_used_bait_token {", "$xetra_used_bait_token"),
+                           ("map $proxy_host $xetra_shadow {", "map $proxy_host $xetra_shadow"),
+                           ('"shadow":$xetra_shadow,', '"shadow":$xetra_shadow')):
+            self.assertEqual(1, local.count(line), line)
+            commented = "\n".join("# " + x if line in x else x for x in local.splitlines())
+            for changed in (local.replace(line, ""), commented):
+                miss = I.nginx_hooks_missing(changed)
+                self.assertEqual(1, len(miss), (line, miss))
+                self.assertIn(word, miss[0])
+
+    def test_nginx_hooks_in_check(self):
+        sv = make_survey(crapi_like())
+        p = make_plan(sv)
+        errs = lambda: [r["code"] for r in I.check_plan(p, sv) if r["level"] == "error"]
+        self.assertNotIn("nginx_hook_missing", errs())       # 이 칸이 없는 예전 조사서, compose 파일만 본 조사서
+        sv["source"]["nginx_hooks_missing"] = []
+        self.assertNotIn("nginx_hook_missing", errs())
+        sv["source"]["nginx_hooks_missing"] = I.nginx_hooks_missing(NGINX)
+        self.assertEqual(6, errs().count("nginx_hook_missing"))
+
     def test_compose_file_private(self):
         import tempfile
         f = os.path.join(tempfile.mkdtemp(), "c.json")

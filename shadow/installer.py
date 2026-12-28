@@ -366,7 +366,8 @@ def survey(args):
         vr = subprocess.run(["docker", "exec", args.nginx, "nginx", "-v"], capture_output=True, text=True)
         vm = re.search(r"nginx/(\d+\.\d+\.\d+)", vr.stderr + vr.stdout)
         source = {"mode": "running", "nginx_container": args.nginx, "project": project,
-                  "nginx_version": vm.group(1) if vm else None}
+                  "nginx_version": vm.group(1) if vm else None,
+                  "nginx_hooks_missing": nginx_hooks_missing(nginx_text)}
     else:
         cmd = ["docker", "compose"]
         for f in args.compose:
@@ -656,6 +657,8 @@ def check_plan(p, sv=None):
             add("warn", "nginx_version_unknown", "서비스 nginx 버전을 모름. 분기 설정(upstream ... resolve)은 nginx 1.27.3 이상이 필요")
         elif tuple(int(x) for x in ver.split(".")[:3]) < NGINX_MIN:
             add("error", "nginx_old", "서비스 nginx %s 는 분기 설정(upstream ... resolve)을 못 씀. 1.27.3 이상 필요" % ver)
+        for m in (sv.get("source") or {}).get("nginx_hooks_missing") or []:
+            add("error", "nginx_hook_missing", "서비스 nginx에 분기를 받을 자리가 없음: %s (docs/SHADOW.md 5-11)" % m)
     # 보내는 기준
     r = route_of(p)
     if r.get("mode") not in ROUTE_MODES:
@@ -914,6 +917,25 @@ def nginx_reload(nginx):
     return True, ""
 
 
+def nginx_hooks_missing(text):
+    """서비스 nginx 설정(nginx -T)에 복제 서버 분기를 받을 자리가 있는지. 없는 것의 목록 (비어 있으면 다 있음)
+    로컬 시연 nginx는 nginx/xetra/*.conf 에 이 자리가 있음. 설정을 직접 쓴 서비스는 손으로 넣어야 함 (docs/SHADOW.md 5-11)"""
+    t = strip_comments(text or "")
+    miss = []
+    for kind, where in (("http", "http 블록"), ("server", "server 블록"), ("location", "요청을 넘기는 location")):
+        inc = "include %s/b/*_%s.conf;" % (XETRA_NGINX_DIR, kind)
+        if not re.search(r"\binclude\s+%s\s*;" % re.escape(inc[len("include "):-1]), t):
+            miss.append("%s에 %s" % (where, inc))
+    # 변수 이름 바로 뒤에 { 가 오면 그 변수를 만드는 map
+    if not re.search(r"\$xetra_used_bait_token\s*\{", t):
+        miss.append("디코이 토큰을 든 요청이면 1인 변수 $xetra_used_bait_token (map)")
+    if not re.search(r"\$xetra_shadow\s*\{", t):
+        miss.append("복제 서버로 보낸 요청이면 1인 변수: map $proxy_host $xetra_shadow { xetra_b 1; default 0; }")
+    if not re.search(r'"shadow"\s*:\s*"?\$xetra_shadow\b', t):
+        miss.append('로그 칸 "shadow":$xetra_shadow')
+    return miss
+
+
 def step(msg):
     print("  - " + msg, file=sys.stderr)
 
@@ -934,8 +956,11 @@ def apply(args):
     xdir = mount_source(nc, XETRA_NGINX_DIR)
     if not xdir:
         raise SystemExit("서비스 nginx에 XETRA 설정 폴더(%s)가 붙어 있지 않음 (docs/DEPLOY.md 1절)" % XETRA_NGINX_DIR)
+    full = run(["docker", "exec", nginx, "nginx", "-T"])
+    miss = nginx_hooks_missing(full)            # 조사한 뒤에 설정이 바뀌었을 수 있어 지금 설정으로 다시 봄
+    if miss:
+        raise SystemExit("서비스 nginx에 분기를 받을 자리가 없음 (docs/SHADOW.md 5-11):\n" + "\n".join("  " + m for m in miss))
     if route_of(p)["mode"] == "source":
-        full = subprocess.run(["docker", "exec", nginx, "nginx", "-T"], capture_output=True, text=True).stdout
         if not re.search(r"(?m)^\s*load_module\s+\S*ngx_http_js_module\.so\s*;", full):
             raise SystemExit("출처 단위로 보내려면 서비스 nginx 설정 맨 위(main)에 njs 모듈이 켜져 있어야 함:\n"
                              "  load_module modules/ngx_http_js_module.so;\n"
