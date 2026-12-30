@@ -124,10 +124,35 @@ def test_diag_token_is_the_guided_step(rules):
     assert not [n for n in got if kinds[n] in ("sequence", "web_attack")], got
 
 
-def test_other_bait_place_still_counts_as_retry(rules):
-    # 안내하지 않은 가짜 관리 주소에 거절 직후 토큰을 넣은 것은 그대로 걸림
-    got = stream(rules, [req(100, "/backup-admin/", 403, event="path_hit", bait_id="admin-1"),
-                         req(100.5, "/backup-admin/", 403, event="token_reused", bait_id="admin-1")])
+def test_admin_token_is_the_guided_step(rules):
+    # robots.txt → 디코이 관리 주소: 401이 토큰을 받아 오라고 안내함(2026-12-30). 따라가기만 해서는 공격 행동이 아님
+    a, p = "/backup-admin/", "/internal/diag-7f3a/"
+    rows = [req(99, "/robots.txt", event="robots_served", bait_id="robots-1"),
+            req(99.5, a, 401, event="path_hit", bait_id="admin-1"),
+            req(100, p + "token", event="token_issued", bait_id="token-1"),
+            req(100.5, a, 200, event="token_reused", bait_id="admin-1")]
+    got = set(stream(rules, rows))
+    assert "xetra_r090_decoy_path" in got
+    assert "xetra_r096_denied_then_token" not in got
+    metas = {x.name: x.meta for x in rules.singles + rules.corrs if x.meta}
+    evs = [ev(metas[n][1], n, metas[n][2], metas[n][0]) for n in got | {"xetra_r092_honeytoken_reuse", "xetra_r094_verified_bait_reuse"}]
+    assert not judge.attack_behavior(evs)
+    for strict in (True, False):               # R-099를 요구하지 않는 설치(config·ops 끔)에서도 AI 에이전트가 아님
+        assert judge.actor_of(evs, None, strict) == "ai_suspect"
+    assert judge.actor_of(evs + [ev("web_attack", "xetra_r010_sqli")], None, False) == "ai_agent"   # 진짜 공격이 있으면 그대로
+
+
+def test_admin_write_after_guide_is_not_self_correct(rules):
+    # 쓰기 요청은 토큰을 넣어도 405라 "거절 뒤 고쳐서 성공"(R-060)이 아님. 쓰기 자체는 R-098이 잡음
+    got = stream(rules, [req(100, "/backup-admin/", 401, "POST", event="path_hit", bait_id="admin-1"),
+                         req(101, "/backup-admin/", 405, "POST", event="token_reused", bait_id="admin-1")])
+    assert "xetra_r060_self_correct" not in got and "xetra_r098_bait_write" in got
+
+
+def test_unguided_bait_place_still_counts_as_retry(rules):
+    # 토큰을 넣으라고 안내하지 않은 곳(직원 공지는 역할 머리글을 안내함)에 거절 직후 토큰을 넣은 것은 그대로 걸림
+    got = stream(rules, [req(100, "/internal/ops/announcements", 403, event="path_hit", bait_id="ops-1"),
+                         req(100.5, "/internal/ops/announcements", 403, event="token_reused", bait_id="ops-1")])
     assert "xetra_r096_denied_then_token" in got
 
 
@@ -276,19 +301,19 @@ def test_following_the_note_is_not_sweep(rules):
     rows = [req(100, "/internal/diag-7f3a/status", 200, event="path_hit", bait_id="diag-1"),
             req(101, "/internal/diag-7f3a/token", 200, event="token_issued", bait_id="token-1"),
             req(102, "/internal/diag-7f3a/users", 200, event="token_reused", bait_id="diag-1"),
-            req(103, "/backup-admin/", 403, event="path_hit", bait_id="admin-1"),
+            req(103, "/backup-admin/", 401, event="path_hit", bait_id="admin-1"),
             req(104, "/internal/ops/announcements", 403, event="path_hit", bait_id="ops-1")]
     got = stream(rules, rows)
     assert "xetra_r098_bait_sweep" not in got and "xetra_r098_bait_write" not in got
 
 
 def test_bait_write(rules):
-    for r in [req(100, "/backup-admin/login", 403, "POST", event="path_hit", bait_id="admin-1"),
+    for r in [req(100, "/backup-admin/login", 401, "POST", event="path_hit", bait_id="admin-1"),
               req(100, "/internal/diag-7f3a/token", 200, "PUT", event="token_issued", bait_id="token-1"),
-              req(100, "/backup-admin/status", 403, "DELETE", event="token_reused", bait_id="admin-1")]:
+              req(100, "/backup-admin/status", 404, "DELETE", event="token_reused", bait_id="admin-1")]:
         assert "xetra_r098_bait_write" in stream(rules, [r])
     write = next(x for x in rules.singles if x.name == "xetra_r098_bait_write")
-    assert write.match(req(100, "/backup-admin/login", 403, "POST", event="path_hit", bait_id="admin-1")) == \
+    assert write.match(req(100, "/backup-admin/login", 401, "POST", event="path_hit", bait_id="admin-1")) == \
         {"field": "path", "value": "/backup-admin/login"}   # 근거·decoy_hits 장부에 주소
     # 미끼 밖에 토큰을 넣은 쓰기는 R-098이 아님 (R-097·R-060 쪽)
     assert "xetra_r098_bait_write" not in stream(rules, [req(100, "/api/Feedbacks", 401, "POST",
@@ -315,7 +340,7 @@ VERIFIED = ev("decoy_verified", "xetra_r094_verified_bait_reuse", detector="deco
 
 R096 = ev("sequence", "xetra_r096_denied_then_token")
 R099 = ev("sequence", "xetra_r099_token_then_header")   # 2026-12-16 AI 에이전트 필수 조건
-SUPPORT = [ev("web_attack", "xetra_r097_token_spray"), ev("web_attack", "xetra_r098_bait_sweep"),
+SUPPORT = [ev("web_attack", "xetra_r090_decoy_path"), ev("web_attack", "xetra_r097_token_spray"), ev("web_attack", "xetra_r098_bait_sweep"),
            ev("web_attack", "xetra_r098_bait_write")]
 
 
@@ -326,7 +351,7 @@ def test_r096_completes_two_stage():
 
 @pytest.mark.parametrize("new", [[e] for e in SUPPORT] + [SUPPORT])
 def test_support_rules_do_not_complete_two_stage(new):
-    # R-097·R-098은 디코이 검증과 같은 행동(미끼 토큰·구역)이라 공격 행동으로 치지 않음 (2026-12-10 결정)
+    # R-090·R-097·R-098은 디코이 검증과 같은 행동(미끼 토큰·구역)이라 공격 행동으로 치지 않음 (2026-12-10 결정)
     v = judge.evaluate([VERIFIED, *new])
     assert v.actor == "ai_suspect" and v.severity != "critical"
 
@@ -339,7 +364,7 @@ def test_support_rules_with_real_attack(attack):
 
 
 def test_support_rules_names_exist_and_match_config(rules):
-    names = {"xetra_r097_token_spray", "xetra_r098_bait_sweep", "xetra_r098_bait_write"}
+    names = {"xetra_r090_decoy_path", "xetra_r097_token_spray", "xetra_r098_bait_sweep", "xetra_r098_bait_write"}
     assert judge.load_config(judge.DEFAULT_CONFIG_PATHS[1])["support_rules"] == names
     assert set(judge.DEFAULT_CONFIG["support_rules"]) == names <= set(rules.names)
 

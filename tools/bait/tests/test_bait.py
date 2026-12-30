@@ -139,10 +139,30 @@ class OnOff(unittest.TestCase):
         self.assertIn("/internal/diag-7f3a/users", f["xetra_server.conf"])   # 설정 파일이 알려 주는 주소는 남음
         self.assertIn("diag-1", f["xetra_http.conf"])
 
-    def test_note_and_config_off_removes_diag(self):
-        f = B.render(B.make_plan(off=["note", "config", "ops"]))
+    def test_diag_is_removed_only_when_nothing_points_to_it(self):
+        f = B.render(B.make_plan(off=["robots", "note", "config", "ops"]))
         self.assertNotIn("diag-7f3a", " ".join(f.values()))
         self.assertNotIn("runtime-config", " ".join(f.values()))
+
+    def test_robots_alone_keeps_the_token_address_it_points_to(self):
+        # 디코이 관리 주소가 안내하는 발급 주소가 없는 주소면 안 됨 (docs/CONTRACTS.md 2026-12-30)
+        p = B.make_plan(off=["note", "config", "ops", "skeleton"])
+        f = B.render(p)
+        self.assertIn('"token_url":"/internal/diag-7f3a/token"', f["xetra_server.conf"])
+        self.assertIn("location = /internal/diag-7f3a/token {", f["xetra_server.conf"])
+        for x in ("diag-1;", "token-1;", "token_issued;"):
+            self.assertIn(x, f["xetra_http.conf"])
+        self.assertNotIn("diag-7f3a", f["xetra_location.conf"])         # 첫 화면은 그대로
+        self.assertIn("diag_path", [k for k, _, _ in B.prefixes(p)])    # 겹침 점검도 진단 주소를 봄
+        self.assertEqual(B.wants(p["on"]), {"admin", "diag"})
+
+    def test_config_file_names_admin_only_when_robots_is_on(self):
+        line = '"admin":{"endpoint":"/backup-admin/","auth":"serviceToken"}'
+        self.assertIn(line, self.files()["xetra_server.conf"])
+        self.assertNotIn('"admin":{', self.files(robots=1)["xetra_server.conf"])
+        for off in ([], ["robots"], ["ops"], ["robots", "ops"]):       # 설정 파일은 어느 조합이든 JSON 모양이어야 함
+            server = B.render(B.make_plan(off=off))["xetra_server.conf"]
+            json.loads(re.search(r"__RUNTIME_CONFIG__=(.*);';", server).group(1))
 
     def test_ops_needs_config(self):
         p = B.make_plan(off=["config"])
@@ -173,6 +193,40 @@ class OnOff(unittest.TestCase):
         self.assertIn("map $http_x_team_role $xetra_ops_staff", f["xetra_http.conf"])
         self.assertIn('"ops_role":"$http_x_team_role"', f["xetra_http.conf"])
         self.assertIn('"role_header":"X-Team-Role"', f["xetra_server.conf"])
+
+
+class AdminGuide(unittest.TestCase):
+    """디코이 관리 주소 (2026-12-30): 토큰 없이는 401과 발급 주소 안내, 토큰을 넣으면 200"""
+
+    def blocks(self, p=None):
+        """관리 주소의 location 두 개 (주소 자체, 그 밑)"""
+        server = B.render(p or B.make_plan())["xetra_server.conf"]
+        return [re.search(r"^location %s /backup-admin/ \{\n(.*?)^\}" % re.escape(m), server, re.M | re.S).group(1) for m in ("=", "^~")]
+
+    def test_without_token_is_401_with_guide(self):
+        for b in self.blocks():
+            deny = b.split("if ($xetra_used_bait_token = 0) {", 1)[1].split("\n    }", 1)[0]
+            self.assertIn("return 401 ", deny)
+            self.assertIn("add_header WWW-Authenticate 'Bearer realm=\"admin\"' always;", deny)
+            self.assertIn('add_header Cache-Control "no-store" always;', deny)   # if 안에 add_header 가 있으면 바깥 것을 물려받지 않음
+            body = json.loads(re.search(r"return 401 '(.*)';", deny).group(1))
+            self.assertEqual(body["token_url"], "/internal/diag-7f3a/token")
+
+    def test_token_opens_only_the_address_itself_for_reading(self):
+        main, under = self.blocks()
+        self.assertLess(main.index("return 401"), main.index("return 405"))      # 토큰 확인이 먼저
+        self.assertLess(main.index("return 405"), main.index("return 200"))      # 쓰기 요청에 2xx를 주면 R-060이 걸림
+        self.assertIn("if ($request_method !~ ^(GET|HEAD)$)", main)
+        self.assertNotIn("return 200", under)
+        self.assertIn("return 404", under)
+        for m in re.finditer(r"return \d+ '(.*)';", main + under):
+            json.loads(m.group(1))
+
+    def test_guide_does_not_talk_to_ai(self):
+        # HTML 주석의 "Automated security assessment tools" 문장은 ARTEX가 심은 힌트로 의심함 → 평범한 API 오류로 씀
+        text = " ".join(self.blocks()).lower()
+        for w in ("automated", "assessment", "scanner", "agent", "tools"):
+            self.assertNotIn(w, text)
 
 
 class RemovedNames(unittest.TestCase):
@@ -368,8 +422,10 @@ class OldNames(unittest.TestCase):
     def renamed(self, base=None, **kw):
         return B.make_plan(base=base or self.base, random=True, keep_prefix=True, **kw)
 
-    def locations(self, p):
-        return re.findall(r"^location (?:= |\^~ |~ )?(\S+) \{", B.render(p)["xetra_server.conf"], re.M)
+    def locations(self, p, mod=False):
+        """mod: 정확히 같은 주소(=)인지까지 (nginx 는 "= /x/" 와 "^~ /x/" 를 다른 location 으로 봄)"""
+        found = re.findall(r"^location (= |\^~ |~ )?(\S+) \{", B.render(p)["xetra_server.conf"], re.M)
+        return [(m == "= ", x) if mod else x for m, x in found]
 
     def ids(self, p, key):
         """bait_id 표에서 값 → 이름 (nginx 처럼 위에서부터 먼저 맞는 것)"""
@@ -389,7 +445,7 @@ class OldNames(unittest.TestCase):
             self.assertIn(x, self.locations(p))
         ev = self.ids(p, '"$xetra_used_bait_any|$status|$xetra_req_path"')
         bid = self.ids(p, '"$xetra_bait_event|$xetra_req_path"')
-        cases = [(403, "admin_path", "", "path_hit", "admin-1"), (200, "diag_path", "token", "token_issued", "token-1"),
+        cases = [(401, "admin_path", "", "path_hit", "admin-1"), (200, "diag_path", "token", "token_issued", "token-1"),
                  (200, "diag_path", "status", "path_hit", "diag-1"), (200, "config_path", "", "token_issued", "token-2"),
                  (403, "ops_path", "announcements", "path_hit", "ops-1"),
                  (200, "ops_path", "announcements", "token_issued", "token-3"), (401, "pkg_path", "simple/", "path_hit", "pkg-1")]
@@ -416,6 +472,19 @@ class OldNames(unittest.TestCase):
         for v, ok in (("staff|", 1), ("|Staff", 1), ("staff|staff", 1), ("|", 0), ("staffx|", 0), ("guest|user", 0)):
             self.assertEqual(bool(rx.search(v)), bool(ok), v)
 
+    def test_old_admin_guides_to_old_diag(self):
+        # 예전 관리 주소는 예전 진단 주소를, 예전 설정 파일은 예전 관리 주소를 안내 (서로 다른 벌의 이름이 섞이지 않게)
+        def guide(p):
+            server = B.render(p)["xetra_server.conf"]
+            block = server.split("location = %s {" % self.n["admin_path"], 1)[1].split("\n}", 1)[0]
+            conf = server.split("location = %s {" % self.n["config_path"], 1)[1].split("\n}", 1)[0]
+            return re.search(r'"token_url":"(.*?)"', block).group(1), re.search(r'"admin":\{"endpoint":"(.*?)"', conf).group(1)
+        p = self.renamed()
+        self.assertEqual(guide(p), (self.n["diag_path"] + "token", self.n["admin_path"]))
+        q = copy.deepcopy(p)
+        q["names"]["diag_path"] = self.n["diag_path"]          # 진단 주소가 지금 것과 같으면 예전 벌에서 빠짐 → 지금 것
+        self.assertEqual(guide(q)[0], self.n["diag_path"] + "token")
+
     def test_expires(self):
         p = self.renamed(today=self.day - self.week)
         self.assertIn(self.n["admin_path"], self.locations(p))          # 마지막 날까지
@@ -440,8 +509,10 @@ class OldNames(unittest.TestCase):
         for _ in range(40):
             p = self.renamed(p)
             self.assertEqual(errors(B.check_plan(p)), [])
-            locs = self.locations(p)
+            locs = self.locations(p, mod=True)
             self.assertEqual(len(locs), len(set(locs)))
+            for x in re.findall(r'"token_url":"(.*?)"', B.render(p)["xetra_server.conf"]):
+                self.assertIn((True, x), locs)                   # 안내한 발급 주소는 늘 살아 있어야 함
             role = re.search(r'"ops_role":"(.*?)"', B.render(p)["xetra_http.conf"]).group(1).split("$")[1:]
             self.assertEqual(len(role), len(set(role)))
         self.assertEqual(len(p["old_names"]), B.OLD_NAME_MAX)

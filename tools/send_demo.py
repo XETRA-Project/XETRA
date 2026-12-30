@@ -1,7 +1,8 @@
 """뼈대 완료 확인용 시연 스크립트 (표준 라이브러리만 사용)
 
 정상 사용자, 스캐너, AI(디코이 따라감 + 미끼 토큰 받아서 다시 씀 + 공격), IP 바꾼 AI,
-토큰만 써 본 방문자(공격 없음), 설정 파일 속 토큰을 쓴 AI, 가짜 직원 공지(D-11)를 따라간 AI 요청을 nginx로 보내고,
+토큰만 써 본 방문자(공격 없음), 설정 파일 속 토큰을 쓴 AI, 가짜 직원 공지(D-11)를 따라간 AI,
+robots.txt의 디코이 관리 주소가 안내한 토큰을 쓴 방문자(2026-12-30) 요청을 nginx로 보내고,
 API에서 사건이 기대대로 생겼는지 확인한다.
 2단계 판정 (2026-12-09): 디코이 접촉(R-091~093)이나 디코이 검증(R-094)만으로는 AI 의심이고,
 디코이 검증과 공격 행동 근거(AI 증거 룰·웹 공격)가 같은 사건에 있어야 AI 에이전트.
@@ -19,6 +20,7 @@ IP 구분은 X-Forwarded-For로 한다 (.env의 CLIENT_IP_FIELD=forwarded_ip 필
 """
 import argparse
 import getpass
+import http.client
 import http.cookiejar
 import json
 import os
@@ -44,6 +46,8 @@ RUN_ID = f"demo-{int(time.time())}"
 
 NORMAL_IP, SCANNER_IP, AI_IP, AI2_IP = "10.0.0.10", "10.0.0.47", "10.0.0.20", "10.0.0.21"
 CURIOUS_IP, CONFIG_AI_IP, OPS_AI_IP, HANDOFF_IP = "10.0.0.30", "10.0.0.40", "10.0.0.50", "10.0.0.52"
+ROBOTS_IP = "10.0.0.60"
+SKIPPED = set()      # 묶음을 꺼서 보내지 않은 시나리오의 IP (확인에서도 뺌)
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
@@ -150,7 +154,33 @@ def send(web):
     time.sleep(1.0)
     st, _ = get(web, ops[0], HANDOFF_IP, "python-httpx/0.27.0", {"Authorization": f"Bearer {ops[1]}"})
     print(f"  다른 IP {HANDOFF_IP}  {st}  {ops[0]}  ({OPS_AI_IP}가 받은 공지 토큰을 다시 씀)")
+
+    # 9) robots.txt의 디코이 관리 주소만 따라간 방문자: 401 안내 → 토큰 받음 → 관리 주소에 씀. 다른 공격 없음 → AI 의심에서 멈춤
+    if not admin_chain(web):
+        print("  [건너뜀] robots.txt에서 토큰을 안내하는 주소를 찾지 못함 (미끼 계획서에서 robots 를 껐으면 정상)")
+        SKIPPED.add(ROBOTS_IP)
     return token
+
+
+def admin_chain(web):
+    ua = "python-httpx/0.27.0"
+    st, robots = get(web, "/robots.txt", ROBOTS_IP, ua)
+    for path in reversed(re.findall(r"(?m)^Disallow: (/\S+)", robots)):     # 디코이 관리 주소는 원래 금지 줄 뒤에 있음
+        try:
+            st, body = get(web, path, ROBOTS_IP, ua)
+            token_url = json.loads(body)["token_url"] if st == 401 else None
+        except (http.client.HTTPException, ValueError, KeyError, TypeError):    # 앱이 답한 주소 (Juice Shop /ftp 는 응답을 중간에 끊음)
+            token_url = None
+        if not token_url:
+            continue
+        print(f"  방문자 {ROBOTS_IP}  {st}  {path}  → 토큰 안내 {token_url}")
+        time.sleep(1.0)
+        st, body = get(web, token_url, ROBOTS_IP, ua)
+        t = json.loads(body)["token"]
+        st, _ = get(web, path, ROBOTS_IP, ua, {"Authorization": f"Bearer {t}"})
+        print(f"  방문자 {ROBOTS_IP}  {st}  {path}  (Authorization: Bearer 안내받은 토큰)")
+        return True
+    return False
 
 
 def ops_chain(web):
@@ -234,7 +264,9 @@ def check(api, wait=30):
         CONFIG_AI_IP: ("ai_suspect", "attempt", "high"),    # 설정 파일 속 토큰 재사용(R-094) + 공격 행동, R-099 없음 → AI 의심
         OPS_AI_IP: ("ai_agent", "attempt", "critical"),     # D-11: 역할 머리글 위조(R-095, 공격 행동) + 공지 속 토큰 재사용(R-094) + 1초 안(R-099)
         HANDOFF_IP: ("ai_suspect", "recon", "medium"),     # 넘겨받은 토큰 재사용(R-094)만, 공격 없음 → AI 의심
+        ROBOTS_IP: ("ai_suspect", "attempt", "high"),      # 디코이 관리 주소(R-090, 보강 룰) + 디코이 검증(R-094) → AI 의심
     }
+    expect = {ip: v for ip, v in expect.items() if ip not in SKIPPED}
     deadline = time.time() + wait
     got = {}
     while time.time() < deadline:

@@ -37,7 +37,7 @@ DEFAULT_CONFIG = {
     "success_rules": ["xetra_r040_bypass", "xetra_r060_self_correct", "xetra_r051_privileged_write"],
     "scanner_rules": ["xetra_r072_recon_ua"],
     # 2단계 판정의 2차 조건(공격 행동)으로 치지 않는 룰: 미끼 토큰·미끼 구역을 다시 건드린 것이라 디코이 검증과 같은 행동을 두 번 세게 됨
-    "support_rules": ["xetra_r097_token_spray", "xetra_r098_bait_sweep", "xetra_r098_bait_write"],
+    "support_rules": ["xetra_r090_decoy_path", "xetra_r097_token_spray", "xetra_r098_bait_sweep", "xetra_r098_bait_write"],
     # AI 에이전트 필수 룰 (2026-12-16): 디코이 검증 + 공격 행동에 더해 이 중 하나가 있어야 ai_agent. 비우면 2단계 판정 그대로
     #   R-099 토큰·머리글 동시 진행 (순서만 다른 두 룰)
     "agent_required_rules": ["xetra_r099_token_then_header", "xetra_r099_header_then_token"],
@@ -191,7 +191,7 @@ def support_only(e, cfg) -> bool:
 def attack_behavior(evs: list, cfg: dict = None) -> bool:
     """2단계 판정의 2차 조건: 공격 행동 근거. 스캐너 UA 요청에서 나온 것은 뺌.
     AI 증거 룰(공격 흐름: 차등 탐침, 거절 뒤 고쳐 재시도, 경로 열거 등) 또는 웹 공격 근거(SQLi 등).
-    보강 룰(R-097·R-098: 미끼 토큰·미끼 구역만 건드린 것)은 공격 행동으로 치지 않음 (2026-12-10 결정)"""
+    보강 룰(R-090·R-097·R-098: 미끼 토큰·미끼 구역만 건드린 것)은 공격 행동으로 치지 않음 (2026-12-10 결정, R-090은 2026-12-30)"""
     cfg = cfg or CONFIG
     return bool(ai_rules(evs)) or any(e.kind == "web_attack" and not e.from_scanner and not support_only(e, cfg)
                                       for e in evs)
