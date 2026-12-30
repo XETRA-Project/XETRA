@@ -206,7 +206,7 @@ export interface DecoyConfig {
 export interface DecoyApplyResult { ok: boolean; warnings: string[]; config: DecoyConfig }
 
 // GET /api/decoys/status?range= (docs/DASHBOARD.md 5-3절 "현황")
-export type DecoyStepKey = "robots_served" | "admin_hit" | "note_served" | "diag_hit" | "issued" | "reused" | "verified" | "ops_hit" | "decoy_hit";
+export type DecoyStepKey = "robots_served" | "admin_hit" | "admin_token" | "note_served" | "diag_hit" | "issued" | "reused" | "verified" | "ops_hit" | "decoy_hit";
 export type DecoyLevel = "hit" | "issued" | "reused" | "verified";
 export interface DecoyStatus {
   range: "15m" | "1h" | "24h" | "7d";
