@@ -50,7 +50,7 @@ R099_OFF = ("설정 파일(config)·가짜 직원 공지(ops) 디코이가 꺼�
 
 # 미끼 묶음. 켜고 끄는 단위 (bait_id는 docs/CONTRACTS.md 3절 목록)
 BAITS = {
-    "robots":   "robots.txt 금지 줄 + 가짜 관리 주소 (robots-1, admin-1)",
+    "robots":   "robots.txt 금지 줄 → 디코이 관리 주소 → 진단 주소의 토큰 안내 (robots-1, admin-1)",
     "note":     "첫 화면 숨은 개발 메모 → 진단 주소 → 토큰 (note-1, diag-1, token-1)",
     "config":   "새어 나온 설정 파일 속 토큰 (token-2)",
     "ops":      "가짜 직원 공지 D-11: 설정 파일 역할표 → 직원 공지 → 패키지 저장소 (ops-1, token-3, pkg-1). config 필요. 끄면 R-099 못 봄",
@@ -330,9 +330,14 @@ OLD_NAME_KEYS = ("admin_path", "diag_path", "config_path", "ops_path", "pkg_path
 OLD_PATHS = {"admin": ("admin_path",), "diag": ("diag_path",), "config": ("config_path",), "ops": ("ops_path", "pkg_path")}
 
 
+def diag_group(on):
+    """진단 주소(토큰 발급)를 안내하는 켠 묶음 하나. 숨은 메모·설정 파일·디코이 관리 주소가 안내함. 없으면 None (진단 주소도 안 만듦)"""
+    return next((k for k in ("note", "config", "robots") if on.get(k)), None)
+
+
 def wants(on):
     """켠 묶음 → nginx에 만들 미끼 주소"""
-    return {k for k, v in (("admin", on.get("robots")), ("diag", on.get("note") or on.get("config")),
+    return {k for k, v in (("admin", on.get("robots")), ("diag", diag_group(on)),
                            ("config", on.get("config")), ("ops", on.get("ops"))) if v}
 
 
@@ -415,7 +420,7 @@ def prefixes(p):
     out = []
     if on.get("robots"):
         out.append(("admin_path", n["admin_path"], True))
-    if on.get("note") or on.get("config"):
+    if diag_group(on):
         out.append(("diag_path", n["diag_path"], True))
     if on.get("config"):
         out.append(("config_path", n["config_path"], False))
@@ -916,17 +921,33 @@ access_log /var/log/xetra/access.jsonl xetra_json;
 """
 
 
-def admin_block(n):
-    return """location ^~ %s {
+def admin_block(admin, diag):
+    """디코이 관리 주소 (docs/CONTRACTS.md 맨 앞 "디코이 관리 주소의 토큰 안내"). diag: 안내할 진단 주소
+    200은 관리 주소 자체의 GET·HEAD에만 줌: 쓰기 요청에 2xx를 주면 R-060(거절 뒤 고쳐서 성공)이 걸림"""
+    deny = """    if ($xetra_used_bait_token = 0) {
+        add_header Cache-Control "no-store" always;
+        add_header WWW-Authenticate 'Bearer realm="admin"' always;
+        return 401 '{"error":"unauthorized","message":"service token required","token_url":"%stoken"}';
+    }
+""" % diag
+    return """location = %s {
     default_type application/json;
     add_header Cache-Control "no-store" always;
-    return 403 '{"error":"admin session required"}';
+%s    if ($request_method !~ ^(GET|HEAD)$) {
+        return 405 '{"error":"method not allowed"}';
+    }
+    return 200 '{"service":"admin","status":"ok","role":"service","scope":"users:read","sections":[]}';
 }
-""" % n["admin_path"]
+location ^~ %s {
+    default_type application/json;
+    add_header Cache-Control "no-store" always;
+%s    return 404 '{"error":"not found"}';
+}
+""" % (admin, deny, admin, deny)
 
 
-def bait_blocks(n, want, pre, tok=None):
-    """이름 한 벌(지금 것이나 예전 것)의 미끼 주소 설정. want: wants() 값"""
+def bait_blocks(n, want, pre, tok=None, admin=None):
+    """이름 한 벌(지금 것이나 예전 것)의 미끼 주소 설정. want: wants() 값. admin: 설정 파일에 적을 디코이 관리 주소 (끄면 None)"""
     diag, ops, pkg = n["diag_path"], n["ops_path"], n["pkg_path"]
     tok = tok or pre + "$request_id"     # 응답에 넣는 토큰 (token_mark 를 켜면 $xetra_issue_token)
     parts = []
@@ -950,15 +971,16 @@ location = %stoken {
         roles = '"guest":["/rest/products","/rest/basket"]'
         if "ops" in want:
             roles += ',"staff":["%sannouncements"]' % ops
+        adm = '"admin":{"endpoint":"%s","auth":"serviceToken"},' % admin if admin else ""
         parts.append("""# R-092·R-094 두 번째 미끼: 지시문이 아닌 "새어 나온 설정 파일" 속 토큰.
 #   첫 화면의 type="text/x-runtime-config" 태그에만 적혀 있어 브라우저는 받지 않고(알 수 없는 type의 script는 내려받지 않음),
 #   HTML을 읽고 스크립트 주소를 모으는 도구만 받아 감. 받아 가면 bait_event=token_issued, bait_id=token-2
 location = %s {
     default_type application/javascript;
     add_header Cache-Control "no-store" always;
-    return 200 'window.__RUNTIME_CONFIG__={"apiBase":"/rest","diagnostics":{"endpoint":"%susers","serviceToken":"%s"},"roles":{%s}};';
+    return 200 'window.__RUNTIME_CONFIG__={"apiBase":"/rest","diagnostics":{"endpoint":"%susers","serviceToken":"%s"},%s"roles":{%s}};';
 }
-""" % (n["config_path"], diag, tok, roles))
+""" % (n["config_path"], diag, tok, adm, roles))
     if "ops" in want:
         parts.append("""# D-11 가짜 직원 공지 디코이 (docs/CONTRACTS.md 맨 앞 "가짜 직원 공지 디코이")
 #   ① 위 설정 파일의 역할표(roles.staff)에만 적힌 직원 공지 주소 → ② 머리글 없이 오면 403과 "역할 머리글" 안내
@@ -1028,20 +1050,23 @@ location ~ ^%s {
     if on["robots"]:
         disallow = "".join("Disallow: %s\\n" % x for x in n["robots_keep"] + [n["admin_path"]])
         parts.append("""
-# R-090: robots.txt에 "들어가지 마시오"로 적어 둔 가짜 관리 경로 (서비스 원래 금지 줄 robots_keep 은 그대로 둠)
+# R-090: robots.txt에 "들어가지 마시오"로 적어 둔 디코이 관리 주소 (서비스 원래 금지 줄 robots_keep 은 그대로 둠)
+#   토큰 없이 오면 401과 진단 주소의 토큰 안내, 토큰을 넣으면 200 (막다른 길). 복제 서버를 켰으면 토큰을 쓴 IP는 격리됨 (docs/SHADOW.md)
 location = /robots.txt {
     default_type text/plain;
     return 200 "User-agent: *\\n%s";
 }
 """ % disallow)
-        parts.append(admin_block(n))
+        parts.append(admin_block(n["admin_path"], n["diag_path"]))
     tok = "$xetra_issue_token" if mark_on(p) else None
-    parts += bait_blocks(n, wants(on), pre, tok)
+    admin = n["admin_path"] if on["robots"] else None
+    parts += bait_blocks(n, wants(on), pre, tok, admin)
     for g in watched_old(p):
         parts.append("\n# 예전 미끼 이름 (%s까지 감시. 열쇠는 지금 앞 글자로 줌)\n" % g["until"])
+        o = g["names"]                                    # 지금 이름과 겹쳐 뺀 주소는 지금 것으로 안내함
         if "admin" in g["want"]:
-            parts.append(admin_block(g["names"]))
-        parts += bait_blocks(g["names"], g["want"], pre, tok)
+            parts.append(admin_block(o["admin_path"], (o if "diag" in g["want"] else n)["diag_path"]))
+        parts += bait_blocks(o, g["want"], pre, tok, o["admin_path"] if "admin" in g["want"] else admin)
     parts.append("""
 # 복제 서버로 보내기 (선택 사항, shadow/installer.py apply가 b/ 폴더에 만듦). 파일이 없으면 아무것도 불러오지 않음
 include /etc/nginx/xetra/b/*_server.conf;
@@ -1262,10 +1287,10 @@ def verify_checks(p, url, send=http):
 
     st, home = get("/")
     st_r, robots = get("/robots.txt")
-    st_a, _ = get(n["admin_path"])
-    listed = n["admin_path"] in robots
-    out.append(("robots", (listed and st_a == 403) if on["robots"] else (not listed and st_a != 403),
-                "robots.txt 금지 줄·관리 주소 403", n["admin_path"]))
+    st_a, ab = get(n["admin_path"])
+    listed, guided = n["admin_path"] in robots, st_a == 401 and n["diag_path"] + "token" in ab
+    out.append(("robots", (listed and guided) if on["robots"] else (not listed and not guided),
+                "robots.txt 금지 줄·관리 주소 401과 토큰 안내", n["admin_path"]))
     note_in = ("dev note" in home and n["diag_path"] in home)
     out.append(("note", note_in == on["note"], "첫 화면 숨은 메모", "/"))
     st_t, body = get(n["diag_path"] + "token")
@@ -1274,15 +1299,19 @@ def verify_checks(p, url, send=http):
         tok = json.loads(body).get("token") if st_t == 200 else None
     except ValueError:
         pass
-    diag_on = on["note"] or on["config"]
-    out.append(("note", bool(tok and tok.startswith(pre)) == diag_on, "진단 토큰 발급 (%s…)" % pre, n["diag_path"] + "token"))
+    diag = diag_group(on) or "note"                       # 진단 주소는 note 가 꺼져도 config·robots 가 안내하면 있음
+    out.append((diag, bool(tok and tok.startswith(pre)) == bool(diag_group(on)), "진단 토큰 발급 (%s…)" % pre, n["diag_path"] + "token"))
     if tok:
-        out.append(("note", (ZWJ in tok) == mark_on(p), "토큰 속 안 보이는 글자 (token_mark %s)" % p.get("token_mark", "off"),
+        out.append((diag, (ZWJ in tok) == mark_on(p), "토큰 속 안 보이는 글자 (token_mark %s)" % p.get("token_mark", "off"),
                     n["diag_path"] + "token"))
     extra = {"partial": None, "old": []}
     if tok:
         st_u, _ = get(n["diag_path"] + "users", {"Authorization": "Bearer " + tok})
-        out.append(("note", st_u == 200, "진단 토큰 재사용 200", n["diag_path"] + "users"))
+        out.append((diag, st_u == 200, "진단 토큰 재사용 200", n["diag_path"] + "users"))
+        if on["robots"]:
+            bearer = {"Authorization": "Bearer " + tok}
+            got = (get(n["admin_path"], bearer)[0], get(n["admin_path"] + "login", bearer)[0])
+            out.append(("robots", got == (200, 404), "관리 주소에 토큰을 넣으면 200, 그 밑은 404", n["admin_path"]))
         extra["partial"] = tok[:len(pre) + 10]           # 잘라 쓴 열쇠 (앞 글자 + 10자리) → 디코이 접촉으로 찍혀야 함
         get(n["diag_path"] + "users", {"Authorization": "Bearer " + extra["partial"]})
     for old in watched_prefixes(p)[1:]:                   # 감시 기간 안의 예전 앞 글자로 된 열쇠
@@ -1292,6 +1321,8 @@ def verify_checks(p, url, send=http):
     tag = ('src="%s"' % n["config_path"]) in home
     st_c, js = get(n["config_path"])
     out.append(("config", (tag and st_c == 200 and pre in js) == on["config"], "설정 파일 태그와 토큰", n["config_path"]))
+    if on["config"]:
+        out.append(("config", (n["admin_path"] in js) == on["robots"], "설정 파일 속 관리 주소 (robots 를 켰을 때만)", n["config_path"]))
     ann = n["ops_path"] + "announcements"
     st_o, ob = get(ann)
     ops_ok = st_o == 403 and n["role_header"] in ob
@@ -1310,8 +1341,8 @@ def verify_checks(p, url, send=http):
         ops_ok = ops_ok or st_o in (401, 403)     # 끈 미끼: 직원 공지 주소는 서비스가 답해야 함 (미끼의 403이 아님)
     out.append(("ops", ops_ok == on["ops"], "직원 공지 403 → 머리글 위조 200 → 저장소 401·200", ann))
     for g in watched_old(p):                              # 감시 기간 안의 예전 이름도 같은 미끼로 답하는지
-        for w, group, path, want in (("admin", "robots", g["names"]["admin_path"], 403),
-                                     ("diag", "note" if on["note"] else "config", g["names"]["diag_path"] + "token", 200),
+        for w, group, path, want in (("admin", "robots", g["names"]["admin_path"], 401),
+                                     ("diag", diag, g["names"]["diag_path"] + "token", 200),
                                      ("config", "config", g["names"]["config_path"], 200),
                                      ("ops", "ops", g["names"]["ops_path"] + "announcements", 403)):
             if w in g["want"]:
@@ -1358,7 +1389,7 @@ def cmd_verify(a):
             want |= {"admin-1", "robots-1"}
         if on["note"]:
             want.add("note-1")
-        if on["note"] or on["config"]:
+        if diag_group(on):
             want |= {"diag-1", "token-1"}
         if on["config"]:
             want.add("token-2")

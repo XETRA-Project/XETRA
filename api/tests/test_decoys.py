@@ -354,6 +354,38 @@ def test_status_is_unknown_while_plan_is_damaged(app):
     assert on() == ({None}, {None})
 
 
+class HitDB(FakeDB):
+    """현황 조회용: 디코이 관리 주소에 세 IP가 왔고 그중 하나만 토큰을 넣음"""
+    def execute(self, sql, args=()):
+        now = datetime.datetime.now(datetime.timezone.utc)
+        hit = lambda ip, ev, bid: {"ip": ip, "ev": ev, "bid": bid, "n": 1, "first_seen": now, "last_seen": now}
+        self.last = [{"now": now}] if "SELECT now()" in sql else [
+            hit("192.0.2.1", "path_hit", "admin-1"), hit("192.0.2.2", "path_hit", "admin-1"),
+            hit("192.0.2.3", "path_hit", "admin-1"), hit("192.0.2.3", "token_issued", "token-1"),
+            hit("192.0.2.3", "token_reused", "admin-1"), hit("192.0.2.4", "token_reused", "diag-1"),
+        ] if "GROUP BY 1, 2, 3" in sql else []
+
+
+def test_status_counts_token_use_at_admin(app):
+    DB[0] = HitDB()
+    chains = {x["key"]: {s["key"]: s["sources"] for s in x["steps"]} for x in app.c.get("/api/decoys/status").json()["chains"]}
+    assert chains["robots"] == {"robots_served": 0, "admin_hit": 3, "admin_token": 1}   # 다른 곳에 넣은 토큰은 세지 않음
+
+
+def test_diag_stays_on_while_another_decoy_points_to_it(app):
+    def on(**off):
+        assert app.post(**off).status_code == 200
+        DB[0] = StatusDB()
+        s = app.c.get("/api/decoys/status").json()
+        DB[0] = FakeDB()
+        return {x["bait_id"]: x["on"] for x in s["baits"]}, {x["key"]: x["on"] for x in s["chains"]}
+    baits, chains = on(note=False, config=False, ops=False)
+    assert baits["diag-1"] and baits["token-1"] and not baits["note-1"] and not baits["token-2"]
+    assert chains["robots"] and not chains["note"]
+    baits, _ = on(robots=False, note=False, config=False, ops=False)
+    assert not baits["diag-1"] and not baits["token-1"]
+
+
 def test_history_keeps_who_changed(app):
     """바꾼 기록에는 요청한 IP 대신 로그인한 사람의 아이디 (docs/DASHBOARD.md 5-4절)"""
     assert app.post(robots=False).status_code == 200

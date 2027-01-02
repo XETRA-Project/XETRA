@@ -22,8 +22,8 @@ const WARN: Partial<Record<DecoyGroupKey, { on: string; off: string }>> = {
 
 // 묶음 설명 (docs/DECOY_SETUP.md 2절). impact: 켜면 서비스 응답을 얼마나 바꾸나
 const GROUPS: Record<DecoyGroupKey, { title: string; desc: string; ids: string[]; impact: "높음" | "중간" | "낮음"; impactWhy: string; names: string[] }> = {
-  robots: { title: GROUP_TITLE.robots, desc: "robots.txt 금지 줄에 디코이 관리 주소를 넣고, 들어오면 403으로 답함", ids: ["robots-1", "admin-1"],
-    impact: "중간", impactWhy: "robots.txt를 XETRA가 대신 답함", names: ["admin_path"] },
+  robots: { title: GROUP_TITLE.robots, desc: "robots.txt 금지 줄의 디코이 관리 주소 → 401과 진단 주소 안내 → 토큰을 넣으면 200", ids: ["robots-1", "admin-1"],
+    impact: "중간", impactWhy: "robots.txt를 XETRA가 대신 답함", names: ["admin_path", "diag_path"] },
   note: { title: GROUP_TITLE.note, desc: "첫 화면 HTML 주석의 진단 API 안내 → 진단 주소 → 토큰 발급", ids: ["note-1", "diag-1", "token-1"],
     impact: "높음", impactWhy: "첫 화면 HTML에 주석을 더함", names: ["diag_path"] },
   config: { title: GROUP_TITLE.config, desc: "첫 화면 태그에만 적힌 설정 파일 속 서비스 토큰", ids: ["token-2"],
@@ -38,7 +38,7 @@ const ORDER: DecoyGroupKey[] = ["robots", "note", "config", "ops", "skeleton"];
 // 이름 표 (어느 묶음이 쓰는지). 이름을 다시 뽑아도 그대로인 것은 keep
 const NAMES: { key: string; label: string; groups: DecoyGroupKey[]; keep?: string }[] = [
   { key: "admin_path", label: "디코이 관리 주소", groups: ["robots"] },
-  { key: "diag_path", label: "진단 주소", groups: ["note", "config"] },
+  { key: "diag_path", label: "진단 주소", groups: ["robots", "note", "config"] },
   { key: "config_path", label: "설정 파일", groups: ["config"] },
   { key: "ops_path", label: "직원 공지 주소", groups: ["ops"] },
   { key: "pkg_path", label: "패키지 저장소 주소", groups: ["ops"] },

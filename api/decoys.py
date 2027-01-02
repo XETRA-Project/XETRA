@@ -402,6 +402,7 @@ STATUS_RANGES = {"15m": 900, "1h": 3600, "24h": 86400, "7d": 604800}
 BAIT_GROUP = {"robots-1": "robots", "admin-1": "robots", "note-1": "note", "diag-1": "note", "token-1": "note",
               "token-2": "config", "ops-1": "ops", "token-3": "ops", "pkg-1": "ops", "decoy": "skeleton"}
 PASSIVE = {"note-1", "robots-1"}     # 받기만 한 것 (첫 화면·robots.txt는 누구나 받음). 출처 수·현황 목록에 넣지 않음
+DIAG = {"diag-1", "token-1"}          # 진단 주소 (note 묶음 이름으로 보이지만 robots·config 도 안내함)
 TOKENS = {"token-1": "note", "token-2": "config", "token-3": "ops"}
 # 출처가 어디까지 왔나 (큰 것이 더 깊음)
 LEVELS = {"hit": 1, "issued": 2, "reused": 3, "verified": 4}
@@ -462,7 +463,8 @@ def _status(cur, rng: str) -> dict:
 
     issued = {t: ips(lambda r, t=t: r["ev"] == "token_issued" and r["bid"] == t) for t in TOKENS}
     steps = {
-        "robots": [("robots_served", bid_ips("robots-1")), ("admin_hit", bid_ips("admin-1"))],
+        "robots": [("robots_served", bid_ips("robots-1")), ("admin_hit", bid_ips("admin-1")),
+                   ("admin_token", ips(lambda r: r["bid"] == "admin-1" and r["ev"] == "token_reused"))],
         "note": [("note_served", bid_ips("note-1")), ("diag_hit", bid_ips("diag-1") | issued["token-1"]),
                  ("issued", issued["token-1"]), ("reused", reused_from("note")), ("verified", verified_from("note"))],
         "config": [("issued", issued["token-2"]), ("reused", reused_from("config")), ("verified", verified_from("config"))],
@@ -475,6 +477,9 @@ def _status(cur, rng: str) -> dict:
 
     def is_on(g):     # 계획서가 손상됐으면 켜졌는지 알 수 없음 (None)
         return None if source == "damaged" else bool(on.get(g, True))
+
+    def bait_on(bid, g):     # 진단 주소는 robots·config 가 안내해도 살아 있음 (tools/bait/bait.py diag_group)
+        return any(map(is_on, ("note", "config", "robots"))) if is_on(g) is False and bid in DIAG else is_on(g)
     chains = [{"key": g, "on": is_on(g),
                "steps": [{"key": k, "sources": len(s)} for k, s in st]} for g, st in steps.items()]
 
@@ -499,7 +504,7 @@ def _status(cur, rng: str) -> dict:
             for ip in who:
                 a = inc.get(ip, {}).get("actor", "none")
                 actors[a] = actors.get(a, 0) + 1
-        baits.append({"bait_id": bid, "group": g, "on": is_on(g), "passive": bid in PASSIVE,
+        baits.append({"bait_id": bid, "group": g, "on": bait_on(bid, g), "passive": bid in PASSIVE,
                       "hits": sum(r["n"] for r in mine), "sources": len(who),
                       "last_seen": max((r["last_seen"] for r in mine), default=None), "actors": actors})
 

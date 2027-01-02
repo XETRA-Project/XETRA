@@ -20,8 +20,8 @@ function readRange(): Range {
 
 // 단계 이름. 토큰 받는 단계는 줄기마다 받는 곳이 달라 따로 씀
 const STEP_NAME: Record<DecoyStepKey, string> = {
-  robots_served: "robots.txt 받음", admin_hit: "디코이 관리 주소에 들어옴",
-  note_served: "숨긴 주석이 든 첫 화면 받음", diag_hit: "주석 속 진단 주소에 들어옴",
+  robots_served: "robots.txt 받음", admin_hit: "디코이 관리 주소에 들어옴", admin_token: "디코이 관리 주소에 토큰을 넣음",
+  note_served: "숨긴 주석이 든 첫 화면 받음", diag_hit: "진단 주소에 들어옴",
   issued: "토큰 받아 감", reused: "토큰을 다시 씀", verified: "디코이 검증",
   ops_hit: "직원 공지 주소에 들어옴", decoy_hit: "뼈대 디코이 경로에 들어옴",
 };
@@ -102,7 +102,7 @@ function Kpis({ s, range }: { s: Status["summary"]; range: Range }) {
   const when = `최근 ${RANGE_NAME[range]}`;
   const cards = [
     { tone: "neutral", name: "디코이에 들어온 IP", value: s.touched, cap: "첫 화면·robots.txt만 받은 IP는 뺌" },
-    { tone: "warn", name: "토큰을 받아 간 IP", value: s.took, cap: "주석·설정 파일·직원 공지에서" },
+    { tone: "warn", name: "토큰을 받아 간 IP", value: s.took, cap: "진단 주소·설정 파일·직원 공지에서" },
     { tone: "warn", name: "토큰을 다시 쓴 IP", value: s.reused, cap: "디코이 토큰을 들고 요청함" },
     { tone: "crit", name: "디코이 검증", value: s.verified, cap: "발급 기록과 같은 토큰 · AI 증거" },
   ];
@@ -132,12 +132,14 @@ function Chains({ data }: { data: Status }) {
         {data.chains.map((c) => {
           const max = Math.max(1, ...c.steps.map((s) => s.sources));
           const empty = c.steps.every((s) => s.sources === 0);
+          // 숨긴 주석을 꺼도 디코이 관리 주소·설정 파일이 진단 주소를 안내하면 토큰은 계속 나감
+          const diagOn = c.key === "note" && data.baits.some((b) => b.bait_id === "diag-1" && b.on);
           return (
             <section key={c.key} className={`chain${c.on === false ? " is-off" : ""}`} aria-labelledby={`ch-${c.key}`}>
               <header>
                 <h3 id={`ch-${c.key}`}>{GROUP_TITLE[c.key]}</h3>
                 <span className={`state${c.on ? " on" : ""}`}>{c.on === null ? "알 수 없음" : c.on ? "켜짐" : "꺼짐"}</span>
-                {c.on === null ? <span className="muted">계획서 손상 · 설정 탭에서 확인</span> : !c.on && <span className="muted">이 기간에 남은 기록만</span>}
+                {c.on === null ? <span className="muted">계획서 손상 · 설정 탭에서 확인</span> : !c.on && <span className="muted">{diagOn ? "숨긴 주석만 꺼짐 · 진단 주소는 다른 디코이가 안내함" : "이 기간에 남은 기록만"}</span>}
               </header>
               {empty ? <p className="chain-empty">이 기간에 아무도 오지 않았습니다.</p> : (<>
                 <StepsHead />
